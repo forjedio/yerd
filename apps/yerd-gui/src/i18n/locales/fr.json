@@ -3134,7 +3134,8 @@
       "versionAria": "version"
     },
     "update": {
-      "button": "Mettre à jour vers {version}",
+      "bannerTitle": "La version {version} est disponible",
+      "bannerBody": "Une mise à jour corrective sur la même branche. Vos données restent en place et un service en cours d'exécution redémarre sur la nouvelle version.",
       "badge": "Mise à jour",
       "available": "Mise à jour disponible : {version}",
       "done": "{name} mis à jour vers le dernier correctif",

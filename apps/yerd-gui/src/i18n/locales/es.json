@@ -3134,7 +3134,8 @@
       "versionAria": "versión"
     },
     "update": {
-      "button": "Actualizar a {version}",
+      "bannerTitle": "La versión {version} está disponible",
+      "bannerBody": "Una actualización de parche en la misma rama. Tus datos se conservan y, si el servicio está en marcha, se reinicia con la nueva versión.",
       "badge": "Actualizar",
       "available": "Actualización disponible: {version}",
       "done": "{name} actualizado al parche más reciente",

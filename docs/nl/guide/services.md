@@ -101,10 +101,10 @@ buckets. Selecteer er een om de inspector te openen:
 
 - Als er een nieuwere patch van de versie die je draait is gepubliceerd, toont
   de rij een **Update**-label naast de versie, telt de rij **Services** in de
-  zijbalk de engines waarvoor dat geldt, en voegt de feitenstrook **Bijwerken
-  naar *versie*** toe vóór **Wijzigen**. Daarmee gaat de engine naar die patch,
-  net als met [`yerd service update`](#updating-a-service), en blijft de data
-  behouden.
+  zijbalk de engines waarvoor dat geldt, en toont de inspector boven de
+  feitenstrook een banner met de nieuwe versie en een knop **Bijwerken**.
+  Daarmee gaat de engine naar die patch, net als met
+  [`yerd service update`](#updating-a-service), en blijft de data behouden.
 
 - **Databases** (SQL-engines): **Nieuwe database**, **Importeren**, een filter en **Testkopieën
   verbergen**, dat de kopieën voor parallel testen van Laravel (`app_test_1`, …)

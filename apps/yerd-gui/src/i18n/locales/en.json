@@ -3134,7 +3134,8 @@
       "versionAria": "version"
     },
     "update": {
-      "button": "Update to {version}",
+      "bannerTitle": "Version {version} is available",
+      "bannerBody": "A patch update on the same release line. Your data stays in place, and a running service restarts on the new version.",
       "badge": "Update",
       "available": "Update available: {version}",
       "done": "{name} updated to the newest patch",

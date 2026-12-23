@@ -532,7 +532,7 @@ describe("ServicesView actions", () => {
     expect(toastTitles()).toContain("Couldn't update Redis (Valkey)");
   });
 
-  it("shows the update pill and button only when a newer patch is known", async () => {
+  it("shows the update pill and banner only when a newer patch is known", async () => {
     stubIpc({ services: [svc({ ...REDIS, update_available: "9.1.1" }), MYSQL] });
     const w = await mountView();
     expect(row(w, "redis").find('[data-testid="service-update"]').exists()).toBe(true);
@@ -540,10 +540,14 @@ describe("ServicesView actions", () => {
       "Update available: 9.1.1",
     );
     expect(row(w, "mysql").find('[data-testid="service-update"]').exists()).toBe(false);
+    expect(inspector(w).find('[data-testid="service-update-banner"]').exists()).toBe(false);
     expect(inspector(w).find('button[data-action="update"]').exists()).toBe(false);
 
     await select(w, "redis");
-    expect(inspector(w).find('button[data-action="update"]').text()).toBe("Update to 9.1.1");
+    const banner = inspector(w).get('[data-testid="service-update-banner"]');
+    expect(banner.text()).toContain("Version 9.1.1 is available");
+    expect(banner.get('button[data-action="update"]').text()).toBe("Update");
+    expect(inspector(w).get('[data-testid="fact-version"]').text()).not.toContain("9.1.1");
   });
 
   it("preselects nothing and blocks Switch when only older MySQL versions exist", async () => {

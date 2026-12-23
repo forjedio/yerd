@@ -3134,7 +3134,8 @@
       "versionAria": "versie"
     },
     "update": {
-      "button": "Bijwerken naar {version}",
+      "bannerTitle": "Versie {version} is beschikbaar",
+      "bannerBody": "Een patch-update binnen dezelfde releasereeks. Je gegevens blijven behouden en een draaiende service herstart op de nieuwe versie.",
       "badge": "Update",
       "available": "Update beschikbaar: {version}",
       "done": "{name} bijgewerkt naar de nieuwste patch",
