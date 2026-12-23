@@ -8543,11 +8543,13 @@ mod tests {
                         service: "redis".into(),
                         available: vec!["7".into(), "8".into()],
                         installed: vec!["8".into()],
+                        latest: vec![],
                     },
                     ServiceAvailability {
                         service: "mysql".into(),
                         available: vec![],
                         installed: vec![],
+                        latest: vec![],
                     },
                 ],
             },

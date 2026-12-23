@@ -195,6 +195,8 @@ export interface ServiceAvailability {
   service: string;
   available: string[];
   installed: string[];
+  /** The newest label of each patch line and variant; absent from older daemons and when empty. */
+  latest?: string[];
 }
 
 /** crates/yerd-ipc/src/status.rs - AddableServiceType (the "Add Service" dialog
@@ -212,6 +214,8 @@ export interface AddableServiceType {
   /** A licence notice to show before installing (MongoDB's SSPL line); absent
    *  for every other type. */
   license_notice?: string;
+  /** The newest label of each patch line and variant; absent from older daemons and when empty. */
+  latest_versions?: string[];
 }
 
 /** crates/yerd-ipc/src/status.rs - WordPressVersionInfo. */

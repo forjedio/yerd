@@ -27,9 +27,10 @@ use yerd_ipc::{
 use yerd_platform::{ActivePortBinder, PlatformDirs, PortBinder};
 use yerd_services::mongodb::MongoHost;
 use yerd_services::{
-    available_versions, candidate_ports, credentials, current_os_arch, listing_url, newer_patch,
-    version as svc_version, Multiplicity, ReleaseSource, ServiceDefinition, ServiceError,
-    ServiceManager, ServiceProbes, ServiceRegistry, ServiceRunState as MgrRunState, ServiceVersion,
+    available_versions, candidate_ports, credentials, current_os_arch, latest_patches, listing_url,
+    newer_patch, version as svc_version, Multiplicity, ReleaseSource, ServiceDefinition,
+    ServiceError, ServiceManager, ServiceProbes, ServiceRegistry, ServiceRunState as MgrRunState,
+    ServiceVersion,
 };
 use yerd_supervise::{Downloader, SystemClock, TokioProcessSpawner};
 
@@ -144,13 +145,17 @@ async fn available_services_for(
     let services = reg
         .iter()
         .filter(|d| d.requires_version())
-        .map(|d| ServiceAvailability {
-            service: d.id().to_string(),
-            available: listed_versions(d.as_ref(), &listing, os, arch, &mongodb),
-            installed: installed_versions(d.id(), &state.dirs)
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
+        .map(|d| {
+            let available = listed_versions(d.as_ref(), &listing, os, arch, &mongodb);
+            ServiceAvailability {
+                service: d.id().to_string(),
+                latest: latest_labels(d.as_ref(), &available),
+                available,
+                installed: installed_versions(d.id(), &state.dirs)
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+            }
         })
         .collect();
     Response::AvailableServices { services }
@@ -240,10 +245,11 @@ async fn addable_service_types_for(
                 requires_site: d.requires_site(),
                 requires_version: d.requires_version(),
                 already_installed,
-                available_versions,
                 default_port: d.default_port(),
                 suggested_port,
                 license_notice: d.license_notice_id().map(|id| yerd_i18n::tr(lang, id, &[])),
+                latest_versions: latest_labels(d.as_ref(), &available_versions),
+                available_versions,
             }
         })
         .collect();
@@ -323,6 +329,18 @@ fn listed_versions(
             .collect(),
         ReleaseSource::MongoDbFeed => mongodb.to_vec(),
     }
+}
+
+/// The newest label of each patch line and variant in `labels`, per `def`'s datadir scope.
+fn latest_labels(def: &dyn ServiceDefinition, labels: &[String]) -> Vec<String> {
+    let parsed: Vec<ServiceVersion> = labels
+        .iter()
+        .filter_map(|l| l.parse::<ServiceVersion>().ok())
+        .collect();
+    latest_patches(def.datadir_scope(), &parsed)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// `install service <svc> <version>` - download + unpack (no config lock held),
@@ -2748,6 +2766,69 @@ mod tests {
                     }
                 }
                 assert!(types.iter().any(|t| t.type_id == "mongodb"));
+            }
+            other => panic!("expected AddableServices, got {other:?}"),
+        }
+    }
+
+    fn postgres_listing(versions: &[&str]) -> Vec<u8> {
+        let (os, arch) = current_os_arch().unwrap();
+        let token = yerd_services::platform_token(os, arch);
+        let rows: Vec<String> = versions
+            .iter()
+            .map(|ver| format!(r#"{{"version":"{ver}","platforms":["{token}"]}}"#))
+            .collect();
+        format!(
+            r#"{{"schema":1,"services":{{"postgres":{{"versions":[{}]}}}}}}"#,
+            rows.join(",")
+        )
+        .into_bytes()
+    }
+
+    const POSTGRES_PATCHES: &[&str] = &[
+        "17.10",
+        "17.10-full",
+        "17.12",
+        "17.12-full",
+        "18.4",
+        "18.4-full",
+        "18.7",
+        "18.7-full",
+    ];
+
+    const POSTGRES_LATEST: &[&str] = &["17.12-full", "17.12", "18.7-full", "18.7"];
+
+    #[tokio::test]
+    async fn available_services_offers_the_newest_patch_of_each_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = FakeDownloader {
+            body: Some(postgres_listing(POSTGRES_PATCHES)),
+        };
+        match available_services_for(&state, &dl, Ok(test_host())).await {
+            Response::AvailableServices { services } => {
+                let postgres = services.iter().find(|s| s.service == "postgres").unwrap();
+                assert_eq!(postgres.available.len(), POSTGRES_PATCHES.len());
+                assert_eq!(postgres.latest, POSTGRES_LATEST);
+            }
+            other => panic!("expected AvailableServices, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn addable_service_types_offers_the_newest_patch_of_each_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = FakeDownloader {
+            body: Some(postgres_listing(POSTGRES_PATCHES)),
+        };
+        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+            Response::AddableServices { types } => {
+                let postgres = types.iter().find(|t| t.type_id == "postgres").unwrap();
+                assert_eq!(postgres.available_versions.len(), POSTGRES_PATCHES.len());
+                assert_eq!(postgres.latest_versions, POSTGRES_LATEST);
+                let reverb = types.iter().find(|t| t.type_id == "reverb").unwrap();
+                assert!(reverb.latest_versions.is_empty());
             }
             other => panic!("expected AddableServices, got {other:?}"),
         }

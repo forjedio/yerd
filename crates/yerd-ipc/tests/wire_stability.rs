@@ -2009,6 +2009,7 @@ fn response_addable_services_byte_shape() {
             default_port: 8080,
             suggested_port: 8081,
             license_notice: None,
+            latest_versions: vec![],
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2033,6 +2034,7 @@ fn response_addable_services_license_notice_byte_shape() {
             default_port: 27017,
             suggested_port: 27017,
             license_notice: Some("SSPL notice".into()),
+            latest_versions: vec![],
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2041,6 +2043,38 @@ fn response_addable_services_license_notice_byte_shape() {
         r#"{"type":"addable_services","types":[{"type_id":"mongodb","display_name":"MongoDB","multiplicity":"single","requires_site":false,"requires_version":true,"already_installed":false,"available_versions":["8.0.38"],"default_port":27017,"suggested_port":27017,"license_notice":"SSPL notice"}]}"#
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_addable_services_latest_versions_byte_shape() {
+    let r = Response::AddableServices {
+        types: vec![AddableServiceType {
+            type_id: "postgres".into(),
+            display_name: "PostgreSQL".into(),
+            multiplicity: "single".into(),
+            requires_site: false,
+            requires_version: true,
+            already_installed: false,
+            available_versions: vec!["18.4".into(), "18.7-full".into(), "18.7".into()],
+            default_port: 5432,
+            suggested_port: 5432,
+            license_notice: None,
+            latest_versions: vec!["18.7-full".into(), "18.7".into()],
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"addable_services","types":[{"type_id":"postgres","display_name":"PostgreSQL","multiplicity":"single","requires_site":false,"requires_version":true,"already_installed":false,"available_versions":["18.4","18.7-full","18.7"],"default_port":5432,"suggested_port":5432,"latest_versions":["18.7-full","18.7"]}]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn addable_service_type_latest_versions_defaults_to_empty_when_absent() {
+    let json = r#"{"type_id":"redis","display_name":"Redis","multiplicity":"single","requires_site":false,"requires_version":true,"already_installed":false,"available_versions":["8.6.3"],"default_port":6379,"suggested_port":6379}"#;
+    let decoded: AddableServiceType = serde_json::from_str(json).unwrap();
+    assert!(decoded.latest_versions.is_empty());
 }
 
 #[test]
@@ -2611,12 +2645,36 @@ fn response_available_services_byte_shape() {
             service: "redis".into(),
             available: vec!["7".into(), "8".into()],
             installed: vec!["8".into()],
+            latest: vec![],
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
     let expected = r#"{"type":"available_services","services":[{"service":"redis","available":["7","8"],"installed":["8"]}]}"#;
     assert_eq!(s, expected);
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_available_services_latest_byte_shape() {
+    let r = Response::AvailableServices {
+        services: vec![ServiceAvailability {
+            service: "postgres".into(),
+            available: vec!["18.4".into(), "18.7-full".into(), "18.7".into()],
+            installed: vec!["18.4".into()],
+            latest: vec!["18.7-full".into(), "18.7".into()],
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    let expected = r#"{"type":"available_services","services":[{"service":"postgres","available":["18.4","18.7-full","18.7"],"installed":["18.4"],"latest":["18.7-full","18.7"]}]}"#;
+    assert_eq!(s, expected);
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn service_availability_latest_defaults_to_empty_when_absent() {
+    let json = r#"{"service":"redis","available":["7","8"],"installed":["8"]}"#;
+    let decoded: ServiceAvailability = serde_json::from_str(json).unwrap();
+    assert!(decoded.latest.is_empty());
 }
 
 #[test]

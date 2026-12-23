@@ -584,6 +584,11 @@ pub struct AddableServiceType {
     /// absent and defaulted on decode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license_notice: Option<String>,
+    /// The newest label of each patch line and variant in `available_versions`,
+    /// the list the GUI offers. Additive: skipped when empty, and absent from
+    /// older daemons (clients fall back to `available_versions`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub latest_versions: Vec<String>,
 }
 
 /// What versions of a service are installed vs installable, returned in
@@ -596,6 +601,11 @@ pub struct ServiceAvailability {
     pub available: Vec<String>,
     /// Versions already installed on disk, ascending.
     pub installed: Vec<String>,
+    /// The newest label of each patch line and variant in `available`, the
+    /// list the GUI offers. Additive: skipped when empty, and absent from
+    /// older daemons (clients fall back to `available`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub latest: Vec<String>,
 }
 
 /// One `WordPress` core release line, returned in

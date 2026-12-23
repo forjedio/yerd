@@ -11,6 +11,7 @@ import Switch from "@/components/ui/Switch.vue";
 import { useToast } from "@/composables/useToast";
 import { addableServiceTypes, IpcError, listSites } from "@/ipc/client";
 import type { AddableServiceType, ServiceStatus, SiteEntry } from "@/ipc/types";
+import { addableVersions } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
 /** The `addService` argument object the dialog submits. */
@@ -73,7 +74,7 @@ const siteOptions = computed(() =>
 );
 
 const versionOptions = computed(() =>
-  (selectedType.value?.available_versions ?? []).map((v) => ({ value: v, label: v })),
+  addableVersions(selectedType.value).options.map((v) => ({ value: v, label: v })),
 );
 
 function syncAddDefaults(): void {
@@ -81,8 +82,7 @@ function syncAddDefaults(): void {
   if (!entry) return;
   form.value.port = String(entry.suggested_port);
   form.value.autostart = !entry.requires_site;
-  const vers = entry.available_versions;
-  form.value.version = vers[vers.length - 1] ?? "";
+  form.value.version = addableVersions(entry).preselect;
   form.value.site = entry.requires_site ? (siteOptions.value[0]?.value ?? "") : "";
 }
 

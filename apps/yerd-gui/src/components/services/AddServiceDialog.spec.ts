@@ -145,6 +145,25 @@ describe("AddServiceDialog", () => {
     expect(w.find('[data-testid="next-free"]').exists()).toBe(false);
   });
 
+  it("offers only the newest patch of each line, base before -full, preselecting the newest base", async () => {
+    client.addableServiceTypes.mockResolvedValue([
+      type({
+        type_id: "postgres",
+        display_name: "PostgreSQL",
+        available_versions: ["17.10", "17.10-full", "17.12-full", "17.12", "18.4", "18.7-full", "18.7"],
+        latest_versions: ["17.12-full", "17.12", "18.7-full", "18.7"],
+        default_port: 5432,
+        suggested_port: 5432,
+      }),
+    ]);
+    const w = await mountDialog();
+    await pick(w, "postgres");
+    const picker = w.get('select[aria-label="Version"]');
+    const values = picker.findAll("option").map((o) => (o.element as HTMLOptionElement).value);
+    expect(values).toEqual(["17.12", "17.12-full", "18.7", "18.7-full"]);
+    expect((picker.element as HTMLSelectElement).value).toBe("18.7");
+  });
+
   it("offers Laravel sites without a Reverb as domains and names the site's PHP", async () => {
     const w = await mountDialog({ services: [reverbInstance("codestash")] });
     await pick(w, "reverb");

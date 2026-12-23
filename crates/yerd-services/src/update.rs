@@ -1,5 +1,6 @@
 //! Patch-update decisions: which published label, if any, an installed service
-//! version can move to without changing its release line or its datadir.
+//! version can move to without changing its release line or its datadir, and
+//! which labels the version pickers offer.
 //!
 //! Published labels are exact upstream patches (`17.10`, `17.12`), so an update
 //! means moving to a newer label on the same patch line. The patch line comes
@@ -47,6 +48,17 @@ pub fn newer_patch(
         .filter(|p| variant(p) == suffix && patch_line(scope, p) == line)
         .max()
         .cloned()
+}
+
+/// The labels in `published` that no other label supersedes: the newest of
+/// each patch line and variant under `scope`, in their original order.
+#[must_use]
+pub fn latest_patches(scope: DatadirScope, published: &[ServiceVersion]) -> Vec<ServiceVersion> {
+    published
+        .iter()
+        .filter(|p| newer_patch(scope, p, published).is_none())
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -133,6 +145,33 @@ mod tests {
                     "{scope:?} {installed} -> {target}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn latest_patches_keeps_the_newest_label_of_each_line_and_variant() {
+        let cases: [(DatadirScope, &[&str], &[&str]); 6] = [
+            (
+                DatadirScope::Major,
+                POSTGRES,
+                &["17.12", "17.12-full", "18.4", "18.4-full"],
+            ),
+            (DatadirScope::Shared, MYSQL, &["8.4.13.1", "9.7.4.1"]),
+            (DatadirScope::Shared, REDIS, &["9.1.0", "9.2.2"]),
+            (
+                DatadirScope::ReleaseLine,
+                MONGODB,
+                &["7.0.20", "8.0.15", "8.2.1"],
+            ),
+            (DatadirScope::Version, MEILI, MEILI),
+            (DatadirScope::Shared, &[], &[]),
+        ];
+        for (scope, published, want) in cases {
+            assert_eq!(
+                latest_patches(scope, &vs(published)),
+                vs(want),
+                "{scope:?} {published:?}"
+            );
         }
     }
 
