@@ -8361,6 +8361,7 @@ mod tests {
             error: None,
             supports_overrides: false,
             update_available: None,
+            stale_entry: false,
         }
     }
 

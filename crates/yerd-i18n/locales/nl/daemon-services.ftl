@@ -13,6 +13,7 @@ daemon-services-unknown-site = onbekende site { $site }
 daemon-services-site-not-laravel-artisan = site { $site } is geen Laravel-app (geen artisan-bestand)
 daemon-services-site-not-laravel = site { $site } is geen Laravel-app
 daemon-services-instance-exists = { $id } bestaat al
+daemon-services-instance-stale = { $name } heeft nog instellingen van een eerdere installatie. Open Diagnose en kies Veilige oplossingen uitvoeren (of voer `yerd doctor fix` uit) om ze op te ruimen en voeg { $name } daarna opnieuw toe.
 daemon-services-port-reserved = poort { $port } is al gereserveerd
 daemon-services-no-free-port = geen vrije poort beschikbaar
 daemon-services-relink-persist-failed = opslaan van de configuratie na opnieuw koppelen is mislukt

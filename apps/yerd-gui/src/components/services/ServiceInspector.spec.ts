@@ -229,6 +229,21 @@ describe("ServiceInspector facts", () => {
     expect(w.emitted("toggleAutostart")?.[0]).toEqual([false]);
   });
 
+  it("disables Edit port and autostart for an engine with no installed version", async () => {
+    const w = await mountInspector({
+      service: svc({ installed_versions: [], selected_version: null, state: "stopped", pid: null, listen: null }),
+    });
+    const facts = w.get('[data-testid="service-facts"]');
+    const editPort = facts.findAll("button").find((b) => b.text() === "Edit port")!;
+    expect(editPort.attributes("disabled")).toBeDefined();
+    const autostart = w.get('[aria-label="Start PostgreSQL with Yerd"]');
+    expect(autostart.attributes("disabled")).toBeDefined();
+    await editPort.trigger("click");
+    await autostart.trigger("click");
+    expect(w.emitted("editPort")).toBeUndefined();
+    expect(w.emitted("toggleAutostart")).toBeUndefined();
+  });
+
   it("shows the site with Open for a per-site instance, disabled when the site is gone", async () => {
     const w = await mountInspector({ service: reverb });
     const site = w.get('[data-testid="fact-site"]');

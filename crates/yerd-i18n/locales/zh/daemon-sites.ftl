@@ -128,7 +128,6 @@ daemon-project-start = 启动 { $engine }
 daemon-project-start-failed = 启动 { $engine } 失败：{ $message }
 daemon-project-service-mismatch = 已安装 { $engine } { $current }，{ $file } 要求版本 { $prefix }。请运行 `yerd service change-version { $engine } <version>` 切换
 daemon-project-service-unavailable = 当前平台上没有符合 { $prefix } 的 { $engine } 版本
-daemon-project-service-stale = { $engine }：{ $message }（使用 `yerd service remove { $engine }` 清除过时的条目）
 daemon-project-ext-php-missing = 尚未安装 PHP { $php }，无法检查扩展
 daemon-project-ext-no-modules = PHP { $php } 未列出模块，无法检查扩展
 daemon-project-ext = 扩展 { $name }

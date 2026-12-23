@@ -9,7 +9,7 @@ Les deux lisent les données du démon, qui détient tout l'état d'exécution. 
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-La page **Diagnostic** (épinglée en bas de la barre latérale) reprend le diagnostic de la CLI sous forme de liste, avec un panneau de détails à côté. La liste regroupe chaque constat sous **Problèmes**, **Avertissements** et **Infos** ; sélectionnez-en un pour voir tous ses détails et une commande de correction à copier. **Appliquer les corrections sûres**, dans la barre d'outils, applique les réparations sûres en un clic (redémarrage d'un pool PHP-FPM en échec), et **Revérifier** relance le diagnostic. Sur une machine en bonne santé, le panneau affiche **Aucun problème détecté** ; si le démon ne peut pas exécuter le diagnostic, il affiche **Diagnostic indisponible** avec un bouton **Revérifier**.
+La page **Diagnostic** (épinglée en bas de la barre latérale) reprend le diagnostic de la CLI sous forme de liste, avec un panneau de détails à côté. La liste regroupe chaque constat sous **Problèmes**, **Avertissements** et **Infos** ; sélectionnez-en un pour voir tous ses détails et une commande de correction à copier. **Appliquer les corrections sûres**, dans la barre d'outils, applique les réparations sûres en un clic (redémarrage d'un pool PHP-FPM en échec, ou suppression des paramètres résiduels d'un service), et **Revérifier** relance le diagnostic. Sur une machine en bonne santé, le panneau affiche **Aucun problème détecté** ; si le démon ne peut pas exécuter le diagnostic, il affiche **Diagnostic indisponible** avec un bouton **Revérifier**.
 
 <ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="La page Diagnostic de l'application de bureau Yerd, avec un avertissement de mise à jour de PHP sélectionné et sa commande de correction" />
 
@@ -144,6 +144,7 @@ Quand tout va bien :
 | `NoSites` | `Ok` | Aucun site n'est encore configuré. | `yerd park <dir>` ou `yerd link <name> <dir>` |
 | `DomainShadowed` | `Warn` | Deux sites revendiquent le même domaine, l'un a donc été retiré du routage. Le site qui l'emporte peut dépendre de l'ordre d'analyse des répertoires et donc changer au redémarrage (c'est généralement le résultat d'une configuration modifiée à la main). | Rendez les domaines de chaque site uniques avec `yerd domain remove` ou `yerd domain primary` |
 | `ServiceOverrideInvalid` | `Warn` | Une ligne du fichier `conf.d/50-local.<ext>` d'un service, modifié à la main, désigne une directive que Yerd gère lui-même, ou ne ressemble à aucune directive. Un constat par ligne incorrecte, avec le nom du fichier et le numéro de ligne. | Modifiez le fichier (Yerd ne le réécrit jamais), puis `yerd service restart <SVC>` |
+| `StaleServiceEntry` | `Warn` | Un service n'a aucune version installée, mais Yerd conserve encore ses paramètres, généralement laissés par une désinstallation dans une ancienne version de Yerd : Ajouter un service le refuse donc. **Corrigeable automatiquement** ; les données sont conservées. | `yerd doctor fix` |
 | `OutboundProxyUnreachable` | `Warn` | Le proxy sortant utilisé par Yerd (manuel ou détecté) n'a pas accepté de connexion TCP : les téléchargements et les vérifications de mises à jour échoueront. Le message nomme le proxy (mot de passe masqué) et sa provenance. | `yerd network proxy test`, puis corrigez le proxy ou lancez `yerd network proxy off` |
 | `OutboundProxyPacUnsupported` | `Warn` | Le mode Système a trouvé un script PAC ou WPAD et aucun proxy fixe. Yerd ne peut pas évaluer PAC, il se connecte donc directement. Consultez [Proxy sortant](./corporate-networks). | Définissez le proxy manuellement, ou lancez un proxy local compatible PAC comme px : `yerd network proxy set http://127.0.0.1:3128` |
 | `AllGood` | `Ok` | Rien d'autre ne pose problème. | _(aucune)_ |
@@ -177,7 +178,7 @@ no automatic fixes were applicable
 
 #### Les corrections automatiques sont uniquement sûres {#auto-fixes-are-safe-only}
 
-`doctor fix` n'applique de lui-même que des réparations rapides, idempotentes et sans privilèges : **redémarrer un pool PHP-FPM en échec** et **reconstruire le bundle d'AC du PHP fourni** (`cacert.pem`) lorsqu'il est manquant ou obsolète. Tout ce qui est privilégié ou lourd de conséquences vous est laissé, affiché sous « still needs attention » avec la commande exacte :
+`doctor fix` n'applique de lui-même que des réparations rapides, idempotentes et sans privilèges : **redémarrer un pool PHP-FPM en échec**, **reconstruire le bundle d'AC du PHP fourni** (`cacert.pem`) lorsqu'il est manquant ou obsolète, et **supprimer les paramètres résiduels d'un service** (ses données sont conservées). Tout ce qui est privilégié ou lourd de conséquences vous est laissé, affiché sous « still needs attention » avec la commande exacte :
 
 - Approuver l'AC (`sudo yerd elevate trust`)
 - Installer le résolveur DNS (`sudo yerd elevate resolver`)
@@ -192,7 +193,7 @@ no automatic fixes were applicable
 
 ```text
 1. daemon builds a StatusReport
-2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle
+2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle; a stale service entry becomes ClearStaleServiceEntry
 3. daemon performs each restart, recording success/failure  ->  "applied fixes"
 4. daemon re-builds a fresh StatusReport and re-diagnoses
 5. remaining Warn/Fail findings  ->  "still needs attention"

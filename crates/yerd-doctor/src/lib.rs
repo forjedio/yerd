@@ -36,6 +36,10 @@ pub enum FixAction {
     /// Rebuild the managed PHP CA bundle (`{data}/cacert.pem`) so the bundled
     /// PHP trusts the Yerd CA again. Unprivileged: writes only a user-owned file.
     RebuildPhpCaBundle,
+    /// Drop a single-instance engine's leftover config entry (its wire id) so
+    /// Add Service accepts the engine again. Unprivileged, and keeps all data:
+    /// the datadir, credentials and logs stay.
+    ClearStaleServiceEntry(String),
 }
 
 /// Run every check against `report` and return the findings.
@@ -73,6 +77,7 @@ pub fn diagnose(
     out.extend(trust_findings(report));
     out.extend(php_state_findings(report));
     out.extend(service_findings(report));
+    out.extend(stale_service_findings(report));
     out.extend(service_override_findings(lang, local_override_files));
     out.extend(php_update_findings(report));
     out.extend(resolver_backup_finding(report));
@@ -478,6 +483,29 @@ fn service_findings(report: &StatusReport) -> Vec<Diagnosis> {
     out
 }
 
+/// One `Warn` per single-instance service whose config entry outlived its last
+/// installed version; such an entry blocks Add Service until cleared.
+fn stale_service_findings(report: &StatusReport) -> Vec<Diagnosis> {
+    let lang = report.lang();
+    report
+        .services
+        .iter()
+        .filter(|svc| svc.stale_entry)
+        .map(|svc| {
+            warn(
+                DiagnosisCode::StaleServiceEntry,
+                tr!(lang, "doctor-stale-service-title"),
+                tr!(
+                    lang,
+                    "doctor-stale-service-detail",
+                    service = svc.display_name.as_str()
+                ),
+                "yerd doctor fix",
+            )
+        })
+        .collect()
+}
+
 /// One `Warn` per line of a hand-edited `50-local.<ext>` file that names a
 /// directive Yerd manages itself, or that reads as no directive at all.
 ///
@@ -593,9 +621,11 @@ fn resolver_backup_finding(report: &StatusReport) -> Option<Diagnosis> {
 
 /// Return the safe, unprivileged fixes the daemon may apply for `report`.
 ///
-/// Conservative by design: only failed FPM pools (restartable without
-/// privilege) are auto-fixable. Privileged or slow remediation (CA trust,
-/// resolver, setcap, PHP install) is left for the user to run.
+/// Conservative by design: only three fixes are automatic, all unprivileged:
+/// restarting failed FPM pools, rebuilding the PHP CA bundle, and clearing a
+/// single-instance service's leftover config entry (data is kept). Privileged
+/// or slow remediation (CA trust, resolver, setcap, PHP install) is left for
+/// the user to run.
 #[must_use]
 pub fn plan_auto_fixes(report: &StatusReport) -> Vec<FixAction> {
     let mut fixes: Vec<FixAction> = report
@@ -607,6 +637,13 @@ pub fn plan_auto_fixes(report: &StatusReport) -> Vec<FixAction> {
     if report.ca.php_trusts_ca == Some(false) {
         fixes.push(FixAction::RebuildPhpCaBundle);
     }
+    fixes.extend(
+        report
+            .services
+            .iter()
+            .filter(|svc| svc.stale_entry)
+            .map(|svc| FixAction::ClearStaleServiceEntry(svc.service.clone())),
+    );
     fixes
 }
 
@@ -616,7 +653,9 @@ pub fn plan_auto_fixes(report: &StatusReport) -> Vec<FixAction> {
 pub fn is_auto_fixable(code: DiagnosisCode) -> bool {
     matches!(
         code,
-        DiagnosisCode::FpmPoolFailed | DiagnosisCode::PhpCaNotTrusted
+        DiagnosisCode::FpmPoolFailed
+            | DiagnosisCode::PhpCaNotTrusted
+            | DiagnosisCode::StaleServiceEntry
     )
 }
 
@@ -963,6 +1002,66 @@ mod tests {
 
     fn codes(ds: &[Diagnosis]) -> Vec<DiagnosisCode> {
         ds.iter().map(|d| d.code).collect()
+    }
+
+    fn svc(id: &str, installed: &[&str], stale: bool) -> yerd_ipc::ServiceStatus {
+        yerd_ipc::ServiceStatus {
+            service: id.into(),
+            display_name: id.to_uppercase(),
+            installed_versions: installed.iter().map(|v| (*v).to_owned()).collect(),
+            selected_version: None,
+            state: ServiceRunState::Stopped,
+            pid: None,
+            listen: None,
+            port: 3306,
+            enabled: true,
+            supports_databases: true,
+            type_id: id.into(),
+            site: None,
+            error: None,
+            supports_overrides: false,
+            update_available: None,
+            stale_entry: stale,
+        }
+    }
+
+    #[test]
+    fn stale_service_entries_warn_and_plan_a_clear() {
+        let cases: Vec<(Vec<yerd_ipc::ServiceStatus>, Vec<&str>)> = vec![
+            (vec![], vec![]),
+            (vec![svc("mariadb", &[], true)], vec!["mariadb"]),
+            (vec![svc("mysql", &["9.7"], false)], vec![]),
+            (
+                vec![svc("mariadb", &[], true), svc("meilisearch", &[], true)],
+                vec!["mariadb", "meilisearch"],
+            ),
+        ];
+        for (services, stale) in cases {
+            let mut report = healthy();
+            report.services = services;
+            let ds = diagnose(&report, None, &[], None);
+            let found: Vec<&Diagnosis> = ds
+                .iter()
+                .filter(|d| d.code == DiagnosisCode::StaleServiceEntry)
+                .collect();
+            assert_eq!(found.len(), stale.len(), "{stale:?}");
+            for (d, id) in found.iter().zip(&stale) {
+                assert_eq!(d.severity, Severity::Warn);
+                assert_eq!(d.remedy.as_deref(), Some("yerd doctor fix"));
+                assert!(d.detail.contains(&id.to_uppercase()), "{}", d.detail);
+            }
+            let expected: Vec<FixAction> = stale
+                .iter()
+                .map(|id| FixAction::ClearStaleServiceEntry((*id).to_owned()))
+                .collect();
+            assert_eq!(plan_auto_fixes(&report), expected);
+            assert_eq!(
+                ds.iter().any(|d| d.code == DiagnosisCode::AllGood),
+                stale.is_empty(),
+                "{stale:?}"
+            );
+        }
+        assert!(is_auto_fixable(DiagnosisCode::StaleServiceEntry));
     }
 
     #[test]

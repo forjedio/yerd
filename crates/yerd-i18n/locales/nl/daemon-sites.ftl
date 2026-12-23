@@ -134,7 +134,6 @@ daemon-project-start = { $engine } starten
 daemon-project-start-failed = { $engine } starten: { $message }
 daemon-project-service-mismatch = { $engine } { $current } is geïnstalleerd, maar { $file } vraagt om { $prefix }; wissel met `yerd service change-version { $engine } <version>`
 daemon-project-service-unavailable = er is geen { $engine }-versie die overeenkomt met { $prefix } beschikbaar voor dit platform
-daemon-project-service-stale = { $engine }: { $message } (verwijder een verouderde vermelding met `yerd service remove { $engine }`)
 daemon-project-ext-php-missing = kan extensies niet controleren: PHP { $php } is niet geïnstalleerd
 daemon-project-ext-no-modules = kan extensies niet controleren: PHP { $php } heeft zijn modules niet opgesomd
 daemon-project-ext = extensie { $name }

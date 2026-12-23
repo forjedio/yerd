@@ -41,6 +41,8 @@ doctor-fpm-failed-remedy = wordt automatisch opgelost door `yerd doctor fix`, of
 doctor-service-failed-title = Service is mislukt
 doctor-service-failed-detail = De service { $service } draait niet.
 doctor-service-failed-remedy = herstart met `yerd service restart { $id }`
+doctor-stale-service-title = Achtergebleven service-instellingen
+doctor-stale-service-detail = { $service } is niet geïnstalleerd, maar Yerd bewaart nog de instellingen van een eerdere installatie, dus je kunt de service niet opnieuw toevoegen via Service toevoegen. Veilige oplossingen uitvoeren ruimt ze op; de gegevens blijven bewaard.
 
 doctor-override-title = Service-override heeft aandacht nodig
 doctor-override-detail-key = { $path } regel { $line }: { $key } - { $problem }

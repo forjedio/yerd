@@ -1126,6 +1126,12 @@ async fn site_target(
 
 /// Refuses a `wire` instance that already exists, or a second instance of a
 /// single-instance type that has a version installed.
+///
+/// A single-instance engine whose config entry outlived its last installed
+/// version (see [`is_stale_entry`]) gets its own message pointing at Doctor and
+/// `yerd doctor fix`, which clear the entry. Both refusals carry
+/// [`ErrorCode::InstanceAlreadyExists`]. A failed install scan never reads as
+/// stale, so it keeps the generic message.
 async fn check_instance_absent(
     def: &dyn ServiceDefinition,
     wire: &str,
@@ -1133,9 +1139,20 @@ async fn check_instance_absent(
     state: &DaemonState,
 ) -> Result<(), Response> {
     let cfg = state.config.lock().await;
-    let exists = cfg.services.instances.contains_key(wire)
-        || (matches!(def.multiplicity(), Multiplicity::Single)
-            && !installed_versions(def.id(), &state.dirs).is_empty());
+    let has_entry = cfg.services.instances.contains_key(wire);
+    let single = matches!(def.multiplicity(), Multiplicity::Single);
+    if entry_is_stale(def, has_entry, &state.dirs) {
+        return Err(err(
+            ErrorCode::InstanceAlreadyExists,
+            &tr!(
+                lang,
+                "daemon-services-instance-stale",
+                name = def.display_name(),
+                id = wire
+            ),
+        ));
+    }
+    let exists = has_entry || (single && !installed_versions(def.id(), &state.dirs).is_empty());
     if exists {
         return Err(err(
             ErrorCode::InstanceAlreadyExists,
@@ -1220,6 +1237,12 @@ pub async fn set_service_autostart(
     enabled: bool,
     state: &DaemonState,
 ) -> Response {
+    let (type_id, _) = parse_wire_id(service_id);
+    if let Some(def) = registry().get(&type_id) {
+        if let Err(resp) = require_installed(&def, state.lang(), &state.dirs) {
+            return resp;
+        }
+    }
     persist_instance(state, service_id, |inst| inst.enabled = enabled)
         .await
         .unwrap_or_else(|resp| resp)
@@ -1494,6 +1517,9 @@ pub async fn set_service_port(service_id: &str, port: u16, state: &DaemonState) 
             );
         }
     }
+    if let Err(resp) = require_installed(&def, lang, &state.dirs) {
+        return resp;
+    }
     let resp = persist_instance(state, service_id, |inst| inst.port = Some(port))
         .await
         .unwrap_or_else(|resp| resp);
@@ -1552,6 +1578,9 @@ pub async fn set_service_overrides(
         if let Err(e) = service_directives::validate_value(dialect, value) {
             return err(ErrorCode::InvalidPath, &e.to_string());
         }
+    }
+    if let Err(resp) = require_installed(&def, lang, &state.dirs) {
+        return resp;
     }
     persist_instance(state, service_id, |inst| {
         for (key, value) in overrides {
@@ -1674,6 +1703,7 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
         let inst = instances.get(def.id());
         let versions = versions_of(def.id());
         let mut row = build_status(lang, def, def.id(), None, inst, &snapshots, versions);
+        row.stale_entry = entry_is_stale(&**def, inst.is_some(), &state.dirs);
         if def.requires_version() {
             let selected = inst.and_then(|i| i.version.as_deref());
             row.update_available =
@@ -1745,6 +1775,7 @@ fn build_status(
         error,
         supports_overrides: def.override_capability().is_some(),
         update_available: None,
+        stale_entry: false,
     }
 }
 
@@ -1754,8 +1785,9 @@ fn build_status(
 /// Boot autostart **honours `enabled`**, which `stop` never changes.
 /// `set-autostart` and `add` set it explicitly, and `persist_instance` creates
 /// a missing entry with `enabled = true` the first time any setting is saved
-/// (start, restart, change-version, port, overrides). An installed engine with
-/// no entry is not boot-started.
+/// (start, restart, change-version, port, overrides). The setters only do so
+/// once the engine is installed. An installed engine with no entry is not
+/// boot-started.
 pub async fn auto_start_installed(state: Arc<DaemonState>) {
     let enabled: Vec<String> = {
         let cfg = state.config.lock().await;
@@ -1954,6 +1986,123 @@ fn installed_versions(type_id: &str, dirs: &PlatformDirs) -> Vec<ServiceVersion>
         .unwrap_or_default()
 }
 
+/// Whether a single-instance engine's config entry outlived its last installed
+/// version: a versioned engine with a server binary, an entry, and a clean
+/// install scan (`installed`) that found nothing. A failed scan (`None`) is
+/// never stale, so a transient I/O error can't get an installed engine's entry
+/// cleared by the doctor's auto-fix.
+fn is_stale_entry(
+    def: &dyn ServiceDefinition,
+    has_entry: bool,
+    installed: Option<&[ServiceVersion]>,
+) -> bool {
+    matches!(def.multiplicity(), Multiplicity::Single)
+        && def.requires_version()
+        && def.server_binary().is_some()
+        && has_entry
+        && installed.is_some_and(<[ServiceVersion]>::is_empty)
+}
+
+/// [`is_stale_entry`] against a fresh scan of this engine alone. Detection
+/// (`service_statuses`), the Add Service message and the doctor's fix all go
+/// through here, so they agree, and another engine's unreadable install dir
+/// can't hide this one's stale entry. A scan error on this engine is not
+/// stale (fails closed); see [`engine_installed_versions`].
+fn entry_is_stale(def: &dyn ServiceDefinition, has_entry: bool, dirs: &PlatformDirs) -> bool {
+    if !has_entry || !matches!(def.multiplicity(), Multiplicity::Single) || !def.requires_version()
+    {
+        return false;
+    }
+    let scan = engine_installed_versions(def, dirs);
+    is_stale_entry(def, has_entry, scan.as_deref())
+}
+
+/// Installed versions of this one engine, or `None` when that can't be known.
+///
+/// Stricter than [`svc_version::installed_versions`], which counts a server
+/// binary it can't stat as absent: here only a `NotFound` on the service root
+/// or on a version's binary means "not installed", and any other I/O error
+/// gives `None`, so a permission problem never makes an installed engine look
+/// absent to the stale-entry check or the setter guard.
+fn engine_installed_versions(
+    def: &dyn ServiceDefinition,
+    dirs: &PlatformDirs,
+) -> Option<Vec<ServiceVersion>> {
+    let binary = def.server_binary()?;
+    let entries = match std::fs::read_dir(svc_version::service_root(dirs, def.id())) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let mut versions = Vec::new();
+    for entry in entries {
+        let name = entry.ok()?.file_name();
+        let Some(version) = name.to_str().and_then(|n| n.parse::<ServiceVersion>().ok()) else {
+            continue;
+        };
+        match std::fs::metadata(svc_version::server_path(dirs, def.id(), binary, &version)) {
+            Ok(meta) if meta.is_file() => versions.push(version),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    versions.sort();
+    Some(versions)
+}
+
+/// Refuses a setter on a single-instance versioned engine with nothing
+/// installed, so a setting can't create a version-less entry that then blocks
+/// Add Service. Only this engine is scanned, so another engine's unreadable
+/// install dir can't block it; a failed scan of this engine reads as not
+/// installed (fails closed). Any other type passes.
+fn require_installed(
+    def: &Arc<dyn ServiceDefinition>,
+    lang: Language,
+    dirs: &PlatformDirs,
+) -> Result<(), Response> {
+    if !matches!(def.multiplicity(), Multiplicity::Single) || !def.requires_version() {
+        return Ok(());
+    }
+    match engine_installed_versions(&**def, dirs) {
+        Some(versions) if !versions.is_empty() => Ok(()),
+        _ => Err(version_not_installed(lang, def)),
+    }
+}
+
+/// Doctor's auto-fix for [`DiagnosisCode::StaleServiceEntry`](yerd_ipc::DiagnosisCode):
+/// drop a single-instance engine's leftover config entry. Returns `None` when
+/// there is nothing to clear, else whether the entry is gone.
+///
+/// The status report the doctor planned from may be stale by the time this
+/// runs, so it re-checks under the service install lock (no install can land
+/// mid-check) with a fresh scan, and skips on a scan error or any installed
+/// version. The engine is stopped first; if that fails the entry is kept and
+/// `Some(false)` is returned. The datadir, credentials, logs and `conf.d` files
+/// are never touched.
+pub(crate) async fn clear_stale_entry(type_id: &str, state: &DaemonState) -> Option<bool> {
+    let reg = registry();
+    let def = reg.get(type_id)?;
+    let _installing = service_install::install_lock().await;
+    let has_entry = state
+        .config
+        .lock()
+        .await
+        .services
+        .instances
+        .contains_key(def.id());
+    if !entry_is_stale(&*def, has_entry, &state.dirs) {
+        return None;
+    }
+    let stopped = state.service_manager.lock().await.stop(def.id()).await;
+    if let Err(e) = stopped {
+        tracing::warn!(service = def.id(), error = %e,
+            "couldn't stop the engine before clearing its stale config entry");
+        return Some(false);
+    }
+    Some(forget_instance(&*def, state).await)
+}
+
 /// Resolve the version to run: the configured one if installed, else the latest
 /// installed; error if nothing is installed.
 pub(crate) fn resolve_version(
@@ -1963,15 +2112,19 @@ pub(crate) fn resolve_version(
     dirs: &PlatformDirs,
 ) -> Result<ServiceVersion, Response> {
     yerd_services::client::select_version(installed_versions(def.id(), dirs), configured)
-        .ok_or_else(|| Response::Error {
-            code: ErrorCode::NotFound,
-            message: tr!(
-                lang,
-                "daemon-services-version-not-installed",
-                name = def.display_name(),
-                id = def.id()
-            ),
-        })
+        .ok_or_else(|| version_not_installed(lang, def))
+}
+
+fn version_not_installed(lang: Language, def: &Arc<dyn ServiceDefinition>) -> Response {
+    Response::Error {
+        code: ErrorCode::NotFound,
+        message: tr!(
+            lang,
+            "daemon-services-version-not-installed",
+            name = def.display_name(),
+            id = def.id()
+        ),
+    }
 }
 
 /// Apply a mutation to a service instance's config, validate, and persist.
@@ -2067,7 +2220,8 @@ fn install_identity(dir: &std::path::Path, version: &ServiceVersion) -> Option<S
 }
 
 /// Drop the engine's config entry (clone, validate, save, commit), reporting
-/// whether it is gone. A failed save warns and keeps the entry.
+/// whether it is gone. A failed save warns and keeps the entry. Used after
+/// uninstalling the last version and by [`clear_stale_entry`].
 async fn forget_instance(def: &dyn ServiceDefinition, state: &DaemonState) -> bool {
     let mut cfg = state.config.lock().await;
     if !cfg.services.instances.contains_key(def.id()) {
@@ -2082,7 +2236,7 @@ async fn forget_instance(def: &dyn ServiceDefinition, state: &DaemonState) -> bo
         }
         other => {
             tracing::warn!(service = def.id(), response = ?other,
-                "uninstalled the last version but couldn't save the config; keeping its config entry");
+                "couldn't save the config; keeping its config entry");
             false
         }
     }
@@ -3095,6 +3249,7 @@ mod tests {
     async fn set_service_autostart_persists() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "8");
         assert!(matches!(
             set_service_autostart("redis", false, &state).await,
             Response::Ok
@@ -3139,6 +3294,7 @@ mod tests {
     async fn set_service_port_persists_port() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
             set_service_port("mysql", 13306, &state).await,
             Response::Ok
@@ -3182,6 +3338,7 @@ mod tests {
     async fn set_service_overrides_persists_and_reads_back() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
             set_service_overrides("mysql", one_override("max_connections", " 500 "), &state).await,
             Response::Ok
@@ -3232,6 +3389,7 @@ mod tests {
     async fn set_service_overrides_removes_on_an_empty_value() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
             set_service_overrides("mysql", one_override("max_connections", "500"), &state).await,
             Response::Ok
@@ -3257,6 +3415,7 @@ mod tests {
     async fn set_service_overrides_treats_a_blank_value_as_a_removal() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
             set_service_overrides("mysql", one_override("max_connections", "500"), &state).await,
             Response::Ok
@@ -3272,6 +3431,7 @@ mod tests {
     async fn set_service_overrides_stores_a_trimmed_value() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
             set_service_overrides("mysql", one_override("max_connections", "  500  "), &state)
                 .await,
@@ -3305,6 +3465,7 @@ mod tests {
     async fn set_service_overrides_does_not_change_the_run_state() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
         {
             let mut cfg = state.config.lock().await;
             cfg.services.instances.insert(
@@ -3327,6 +3488,255 @@ mod tests {
         let inst = cfg.services.instances.get("mysql").unwrap();
         assert!(inst.enabled);
         assert_eq!(inst.version.as_deref(), Some("9.7"));
+    }
+
+    async fn seed_entry(state: &DaemonState, wire: &str) {
+        let mut cfg = state.config.lock().await;
+        cfg.services
+            .instances
+            .insert(wire.to_owned(), ServiceInstance::default());
+    }
+
+    async fn has_entry(state: &DaemonState, wire: &str) -> bool {
+        state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key(wire)
+    }
+
+    #[test]
+    fn is_stale_entry_needs_an_entry_and_a_clean_empty_scan() {
+        let installed = [ver("11.4")];
+        let cases: [(&str, bool, Option<&[ServiceVersion]>, bool); 5] = [
+            ("mariadb", true, Some(&[]), true),
+            ("mariadb", true, Some(&installed), false),
+            ("mariadb", true, None, false),
+            ("mariadb", false, Some(&[]), false),
+            ("reverb", true, Some(&[]), false),
+        ];
+        for (id, entry, scan, expected) in cases {
+            assert_eq!(
+                is_stale_entry(&*def_of(id), entry, scan),
+                expected,
+                "{id} entry={entry} scan={scan:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn check_instance_absent_points_a_stale_entry_at_doctor() {
+        let old = tr!(
+            Language::En,
+            "daemon-services-instance-exists",
+            id = "mysql"
+        );
+        let cases: [(bool, bool, Option<&str>); 4] = [
+            (true, false, Some("yerd doctor fix")),
+            (true, true, Some(old.as_str())),
+            (false, true, Some(old.as_str())),
+            (false, false, None),
+        ];
+        for (entry, installed, expected) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            if entry {
+                seed_entry(&state, "mysql").await;
+            }
+            if installed {
+                install_fake(&state.dirs, "mysql", "9.7");
+            }
+            let result =
+                check_instance_absent(&*def_of("mysql"), "mysql", Language::En, &state).await;
+            match (result, expected) {
+                (Ok(()), None) => {}
+                (Err(resp), Some(text)) => {
+                    let (code, message) = err_parts(resp);
+                    assert_eq!(code, ErrorCode::InstanceAlreadyExists);
+                    assert!(message.contains(text), "{message}");
+                    assert_eq!(message == old, text == old, "{message}");
+                }
+                (other, _) => panic!("entry={entry} installed={installed}: {other:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn service_statuses_flags_only_a_stale_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        seed_entry(&state, "versitygw").await;
+        install_fake(&state.dirs, "versitygw", "1.0.0");
+        let statuses = service_statuses(&state).await;
+        let is_flagged = |id: &str| {
+            statuses
+                .iter()
+                .find(|s| s.service == id)
+                .unwrap()
+                .stale_entry
+        };
+        assert!(is_flagged("mariadb"));
+        assert!(!is_flagged("versitygw"));
+        assert!(!is_flagged("redis"));
+    }
+
+    #[tokio::test]
+    async fn another_engines_unreadable_install_dir_does_not_hide_a_stale_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        let blocker = svc_version::service_root(&state.dirs, "postgres");
+        std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        assert!(svc_version::discover_installed(&state.dirs, &registry()).is_err());
+
+        let mariadb = service_statuses(&state)
+            .await
+            .into_iter()
+            .find(|s| s.service == "mariadb")
+            .unwrap();
+        assert!(mariadb.stale_entry);
+        let (_, message) = err_parts(
+            check_instance_absent(&*def_of("mariadb"), "mariadb", Language::En, &state)
+                .await
+                .unwrap_err(),
+        );
+        assert!(message.contains("yerd doctor fix"), "{message}");
+        assert_eq!(clear_stale_entry("mariadb", &state).await, Some(true));
+        assert!(!has_entry(&state, "mariadb").await);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn entry_is_stale_fails_closed_when_a_binary_cannot_be_checked() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        install_fake(&dirs, "mariadb", "11.4");
+        let def = def_of("mariadb");
+        let version_dir = svc_version::install_dir(&dirs, "mariadb", &ver("11.4"));
+        std::fs::set_permissions(&version_dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let binary =
+            svc_version::server_path(&dirs, "mariadb", def.server_binary().unwrap(), &ver("11.4"));
+        let blocked = std::fs::metadata(&binary).is_err();
+        let stale = entry_is_stale(&*def, true, &dirs);
+        let scan = engine_installed_versions(&*def, &dirs);
+        std::fs::set_permissions(&version_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if blocked {
+            assert!(!stale);
+            assert_eq!(scan, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn another_engines_unreadable_install_dir_does_not_block_a_setter() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
+        let blocker = svc_version::service_root(&state.dirs, "postgres");
+        std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        assert!(svc_version::discover_installed(&state.dirs, &registry()).is_err());
+        assert!(matches!(
+            set_service_port("mysql", 13306, &state).await,
+            Response::Ok
+        ));
+        let (code, _) = err_parts(set_service_port("mariadb", 13307, &state).await);
+        assert_eq!(code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn entry_is_stale_fails_closed_on_this_engines_scan_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let def = def_of("mariadb");
+        assert!(entry_is_stale(&*def, true, &dirs));
+        assert!(!entry_is_stale(&*def, false, &dirs));
+        let root = svc_version::service_root(&dirs, "mariadb");
+        std::fs::create_dir_all(root.parent().unwrap()).unwrap();
+        std::fs::write(&root, b"not a directory").unwrap();
+        assert!(!entry_is_stale(&*def, true, &dirs));
+        std::fs::remove_file(&root).unwrap();
+        install_fake(&dirs, "mariadb", "11.4");
+        assert!(!entry_is_stale(&*def, true, &dirs));
+        assert!(!entry_is_stale(&*def_of("reverb"), true, &dirs));
+    }
+
+    #[tokio::test]
+    async fn clear_stale_entry_drops_the_entry_and_keeps_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        let data = svc_version::service_root(&state.dirs, "mariadb")
+            .join("data")
+            .join("ibdata1");
+        std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+        std::fs::write(&data, b"rows").unwrap();
+        assert_eq!(clear_stale_entry("mariadb", &state).await, Some(true));
+        assert!(!has_entry(&state, "mariadb").await);
+        assert!(data.is_file());
+
+        seed_entry(&state, "versitygw").await;
+        let creds = svc_version::credentials_path(&state.dirs, "versitygw");
+        std::fs::create_dir_all(creds.parent().unwrap()).unwrap();
+        std::fs::write(&creds, b"keys").unwrap();
+        assert_eq!(clear_stale_entry("versitygw", &state).await, Some(true));
+        assert!(!has_entry(&state, "versitygw").await);
+        assert!(creds.is_file());
+    }
+
+    #[tokio::test]
+    async fn clear_stale_entry_skips_what_is_not_stale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mysql").await;
+        install_fake(&state.dirs, "mysql", "9.7");
+        assert_eq!(clear_stale_entry("mysql", &state).await, None);
+        assert!(has_entry(&state, "mysql").await);
+
+        assert_eq!(clear_stale_entry("mariadb", &state).await, None);
+
+        seed_entry(&state, "reverb:blog").await;
+        assert_eq!(clear_stale_entry("reverb:blog", &state).await, None);
+        assert!(has_entry(&state, "reverb:blog").await);
+    }
+
+    #[tokio::test]
+    async fn a_cleared_stale_entry_unblocks_add_service() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        let dl = FakeDownloader { body: None };
+        let (code, message) = err_parts(
+            add_service("mariadb", None, None, Some("11.4"), Some(true), &state, &dl).await,
+        );
+        assert_eq!(code, ErrorCode::InstanceAlreadyExists);
+        assert!(message.contains("yerd doctor fix"), "{message}");
+        assert_eq!(clear_stale_entry("mariadb", &state).await, Some(true));
+        assert!(
+            check_instance_absent(&*def_of("mariadb"), "mariadb", Language::En, &state)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn setters_refuse_an_engine_with_nothing_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let responses = [
+            set_service_port("mariadb", 13307, &state).await,
+            set_service_overrides("mariadb", one_override("max_connections", "500"), &state).await,
+            set_service_autostart("mariadb", true, &state).await,
+        ];
+        for resp in responses {
+            let (code, _) = err_parts(resp);
+            assert_eq!(code, ErrorCode::NotFound);
+        }
+        assert!(!has_entry(&state, "mariadb").await);
     }
 
     #[tokio::test]

@@ -71,6 +71,8 @@ yerd service restart postgres
 | `yerd service overrides <SVC>` | 列出当前为服务设置的指令（没有时显示 `暂无配置覆盖项`）。 | `yerd service overrides mysql` |
 | `yerd service logs <SVC> [--lines <N>]` | 输出服务日志的末尾内容。`--lines` 默认为 100。 | `yerd service logs mysql --lines 200` |
 
+`set-port`、`set` / `unset` 和 `set-autostart` 需要先安装该引擎：对没有任何已安装版本的引擎，这些命令会被拒绝，并给出需要运行的 `yerd service install` 命令。
+
 ```sh
 yerd service set-port redis 6380
 yerd service logs mysql              # last 100 lines

@@ -13,6 +13,7 @@ daemon-services-unknown-site = site inconnu { $site }
 daemon-services-site-not-laravel-artisan = le site { $site } n'est pas une application Laravel (aucun fichier artisan)
 daemon-services-site-not-laravel = le site { $site } n'est pas une application Laravel
 daemon-services-instance-exists = { $id } existe déjà
+daemon-services-instance-stale = { $name } a encore des paramètres d'une installation précédente. Ouvrez Diagnostic et choisissez Appliquer les corrections sûres (ou exécutez `yerd doctor fix`) pour les supprimer, puis ajoutez de nouveau { $name }.
 daemon-services-port-reserved = le port { $port } est déjà réservé
 daemon-services-no-free-port = aucun port libre disponible
 daemon-services-relink-persist-failed = échec de l'enregistrement de la configuration après la nouvelle liaison

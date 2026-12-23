@@ -177,6 +177,9 @@ export interface ServiceStatus {
   /** The newer patch label on the installed release line, from the daemon's
    *  cached update check. Absent when up to date or unknown. */
   update_available?: string | null;
+  /** A single-instance engine whose config entry outlived its last installed
+   *  version, which blocks Add Service. Omitted by the daemon when false. */
+  stale_entry?: boolean;
   /** Service type id (`"redis"`, `"reverb"`), distinct from `service` (the
    *  instance wire id, e.g. `"reverb:blog"`). Falls back to `service` when
    *  omitted by an older daemon. */
@@ -432,6 +435,7 @@ export type DiagnosisCode =
   | "legacy_port_redirect"
   | "outbound_proxy_unreachable"
   | "outbound_proxy_pac_unsupported"
+  | "stale_service_entry"
   | "all_good";
 
 export interface Diagnosis {
