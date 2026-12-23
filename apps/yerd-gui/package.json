@@ -1,7 +1,7 @@
 {
   "name": "yerd-gui",
   "private": true,
-  "version": "2.1.2-rc.2",
+  "version": "2.1.2",
   "type": "module",
   "description": "Yerd desktop GUI — a thin IPC client of the yerdd daemon.",
   "scripts": {
