@@ -3206,6 +3206,7 @@
       "backup": "备份到文件…",
       "restoreFrom": "从文件恢复…",
       "useInConnect": "选入连接配置",
+      "useInConnectFor": "将 {name} 选入连接配置",
       "openInAdminer": "在 Adminer 中打开",
       "adminerFailed": "打开 Adminer 失败",
       "delete": "删除数据库",

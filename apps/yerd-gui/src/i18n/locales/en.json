@@ -3206,6 +3206,7 @@
       "backup": "Back up to file…",
       "restoreFrom": "Restore from file…",
       "useInConnect": "Use in Connect",
+      "useInConnectFor": "Use {name} in Connect",
       "openInAdminer": "Open in Adminer",
       "adminerFailed": "Couldn't open Adminer",
       "delete": "Delete database",

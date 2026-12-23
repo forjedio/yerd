@@ -228,6 +228,10 @@ async function doOpenAdminer(name: string): Promise<void> {
   }
 }
 
+function selectForConnect(name: string): void {
+  if (!busy.value) emit("useInConnect", name);
+}
+
 function askDrop(name: string): void {
   later(() => {
     confirm.value = { kind: "drop", name };
@@ -660,7 +664,21 @@ async function doImport(): Promise<void> {
           </div>
           <div
             v-else
-            :class="cn(ROW, 'mx-1.5 rounded-md', row.name === connectDb && 'bg-brand/[0.08]')"
+            role="button"
+            tabindex="0"
+            :aria-pressed="row.name === connectDb"
+            :aria-label="$t('services.databases.useInConnectFor', { name: row.name })"
+            data-testid="database-row"
+            :class="
+              cn(
+                ROW,
+                'mx-1.5 cursor-pointer rounded-md transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                row.name === connectDb ? 'bg-brand/[0.08]' : 'hover:bg-accent/60',
+              )
+            "
+            @click="selectForConnect(row.name)"
+            @keydown.enter.self.prevent="selectForConnect(row.name)"
+            @keydown.space.self.prevent="selectForConnect(row.name)"
           >
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ row.name }}</span>
             <span
@@ -678,6 +696,7 @@ async function doImport(): Promise<void> {
               <DropdownMenuTrigger as-child>
                 <button
                   type="button"
+                  @click.stop
                   class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   :aria-label="$t('services.databases.actionsFor', { name: row.name })"
                 >

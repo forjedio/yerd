@@ -242,6 +242,19 @@ describe("ServiceDatabasesCard", () => {
     expect(toasts()).toContainEqual(["Backed up app", "Saved to /tmp/app.sql"]);
   });
 
+  it("selects a database for Connect by clicking or keying its row, not its menu button", async () => {
+    const w = await mountCard();
+    const row = w.get('[data-db="blog"] [data-testid="database-row"]');
+
+    await row.trigger("click");
+    await row.trigger("keydown", { key: "Enter" });
+    await row.trigger("keydown", { key: " " });
+    expect(w.emitted("useInConnect")).toEqual([["blog"], ["blog"], ["blog"]]);
+
+    await w.get('[data-db="app"] [aria-label="Actions for app"]').trigger("click");
+    expect(w.emitted("useInConnect")).toHaveLength(3);
+  });
+
   it("emits Use in Connect and reports an open row menu as a layer", async () => {
     const w = await mountCard();
     await menu(w, "blog", "use");
