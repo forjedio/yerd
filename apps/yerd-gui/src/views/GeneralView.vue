@@ -706,7 +706,9 @@ async function toggleStopOnQuit(on: boolean): Promise<void> {
         <SettingsGroup :label="$t('settings.general.startup.group')">
           <SettingRow :label="$t('settings.general.startup.daemon')">
             <template #description>
-              {{ autostart?.daemonSupported === false
+              {{ autostart?.daemonSystemManaged
+                ? $t("settings.general.startup.daemonSystem")
+                : autostart?.daemonSupported === false
                 ? $t("settings.general.startup.daemonUnsupported")
                 : isMac
                   ? $t("settings.general.startup.daemonMac", { tld })
@@ -714,6 +716,7 @@ async function toggleStopOnQuit(on: boolean): Promise<void> {
             </template>
             <template #control>
               <Switch
+                v-if="!autostart?.daemonSystemManaged"
                 :model-value="autostart?.daemon ?? false"
                 :disabled="busy === 'login:daemon' || autostart?.daemonSupported === false"
                 :aria-label="$t('settings.general.startup.daemonAria')"

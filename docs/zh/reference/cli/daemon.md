@@ -37,7 +37,7 @@ sudo ~/.yerd/bin/yerd daemon start
 
 | 动作 | Linux | macOS |
 | --- | --- | --- |
-| `install` | 写入 systemd 用户单元 `yerd.service`（位于 `$XDG_CONFIG_HOME/systemd/user` 或 `~/.config/systemd/user` 下），运行 `systemctl --user enable --now yerd`，并启用 lingering，使其在无人登录时也能开机启动。会先停止手动启动的 `yerdd`。在 `sudo` 下会拒绝执行。 | 使用 `sudo` 运行。让 `yerd-helper` 写入 `/Library/LaunchDaemons/dev.yerd.daemon.plist`（属主为 root，`UserName` 为你）并加载它，使其立即启动，并在开机时以你的用户身份启动。手动启动的 `yerdd` 正在运行时会拒绝执行。 |
+| `install` | 写入 systemd 用户单元 `yerd.service`（位于 `$XDG_CONFIG_HOME/systemd/user` 或 `~/.config/systemd/user` 下），运行 `systemctl --user enable --now yerd`，并启用 lingering，使其在无人登录时也能开机启动。会先停止手动启动的 `yerdd`，如果注册单元失败，会重新启动它。在 `sudo` 下会拒绝执行。如果系统配置提供了 `/etc/systemd/user/yerd.service`，则不写入用户单元：删除 Yerd 之前写入的单元，然后启用并启动系统单元。你修改过的单元会被保留，并且由于它会遮盖系统单元，被启用和启动的是它（见[来自系统配置的单元](../../guide/daemon#a-unit-from-the-system-configuration)）。 | 使用 `sudo` 运行。让 `yerd-helper` 写入 `/Library/LaunchDaemons/dev.yerd.daemon.plist`（属主为 root，`UserName` 为你）并加载它，使其立即启动，并在开机时以你的用户身份启动。手动启动的 `yerdd` 正在运行时会拒绝执行。 |
 | `start` | 启动 `yerd` 用户服务。 | 使用 `sudo` 运行：重新加载 LaunchDaemon，从而启动它。如果已注册的任务运行的是另一个 `yerdd` 或另一个账号，会拒绝执行，而不是接管它。在没有 `sudo` 且尚未 `install` 时，会拒绝执行并提示你运行 `sudo <path>/yerd daemon install`。 |
 | `stop` | 停止守护进程。它会保持停止，直到被启动或下次开机。 | 相同。不使用 `sudo` 运行。 |
 
@@ -48,7 +48,7 @@ sudo ~/.yerd/bin/yerd daemon start
 - 你运行的 `yerd` 属于桌面应用，由桌面应用自行管理守护进程；
 - 存在桌面应用（位于 `/Applications` 或 `~/Applications`）或它的守护进程注册（已加载的 launchd 代理或其 plist）；
 - 在 macOS 上，LaunchDaemon 已为另一个账号注册；
-- 在 Linux 上，`yerd.service` 已存在并运行另一个 `yerdd`，或者不是由 Yerd 写入的；
+- 在 Linux 上，你的单元目录中已存在 `yerd.service` 并运行另一个 `yerdd`，或者不是由 Yerd 写入的（如果系统配置提供了该单元，Yerd 写入的单元会被删除，而不是拒绝执行）；
 - 在 Linux 上，安装路径包含空白字符、`%`、`$`、引号或反斜杠（systemd 的 `ExecStart=` 会改写它），此时请把 `YERD_INSTALL_DIR` 设为普通路径后重新安装；
 - 在 Linux 上，无法连接 systemd 用户管理器，或单元目录不可写。这些检查在停止正在运行的守护进程之前进行，因此守护进程会继续运行。
 

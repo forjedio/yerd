@@ -47,6 +47,8 @@ the Linux no-systemd fallback) and exposes `stop`, `start`, and `restart`:
   `restart` falls back to `stop` → poll for the process to exit (bounded to
   ~5s) → `start`, and `start` spawns a detached `yerdd serve` in its own
   process group so it survives the caller exiting.
+  The `yerd.service` unit may be the user's own or one that the system
+  configuration provides (`SYSTEM_UNIT_PATH`, `/etc/systemd/user/yerd.service`).
 - **Every OS** - `stop` also SIGTERMs any still-running `yerdd` pid found via
   `pgrep -x yerdd -U <uid>`, covering a bare `cargo run` / `yerdd serve` that
   no service manager supervises. This is best-effort: a `pgrep` failure or no

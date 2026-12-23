@@ -112,6 +112,7 @@
         "group": "Start",
         "daemon": "Yerd-Daemon bei der Anmeldung starten",
         "daemonUnsupported": "Nicht verfügbar - auf diesem System gibt es keinen benutzerbezogenen Dienstmanager.",
+        "daemonSystem": "Außerhalb von Yerd festgelegt: Deine Systemkonfiguration stellt yerd.service bereit und entscheidet, ob der Daemon bei der Anmeldung startet. Ersetzt eine von dir geänderte Unit sie, verwalte diese Unit mit systemctl --user.",
         "daemonMac": "Stellt deine .{tld}-Sites ab der Anmeldung bereit. Erscheint als „Yerd“ in den Anmeldeobjekten.",
         "daemonLinux": "Hält deine .{tld}-Sites nach der Anmeldung erreichbar.",
         "daemonAria": "Yerd-Daemon im Hintergrund ausführen",

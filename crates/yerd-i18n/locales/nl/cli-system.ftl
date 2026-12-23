@@ -104,6 +104,7 @@ cli-system-elevate-redirects-drop-port = de HTTP→HTTPS-omleidingen van beveili
 cli-system-elevate-forwarder-not-reaching = geïnstalleerd, maar poorten 80/443 bereiken Yerd nog niet; als een andere webserver (Apache, nginx, Valet) 80/443 bezet houdt, stop die dan en voer `sudo yerd elevate ports` opnieuw uit; zie `yerd doctor`
 cli-system-elevate-lan-forwarder-live = de LAN-poortforwarder is nu actief; andere apparaten kunnen 80/443 bereiken op { $ip }.
 cli-system-elevate-your-lan-ip = je LAN-IP
+cli-system-elevate-provided = al geleverd door de systeemconfiguratie
 cli-system-elevate-skipped-unsupported = overgeslagen (niet ondersteund op deze host)
 cli-system-elevate-linux-resolver-needs = Voor de resolverconfiguratie op Linux is systemd-resolved nodig, of NetworkManager met dnsmasq en nmcli geïnstalleerd.
 cli-system-elevate-helper-exited = yerd-helper is gestopt met status { $code }

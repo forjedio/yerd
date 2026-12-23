@@ -85,7 +85,8 @@ async fn probe_version(dirs: &PlatformDirs, path: &Path) -> Option<String> {
 
 /// Runs `<path> version` with a cleared environment (the forwarded allowlist
 /// plus `HOME={data}/tunnel`, never the zrok environment) and parses the
-/// version from stdout.
+/// version from stdout. The spawn retries Linux `ETXTBSY`, since a binary
+/// written just before (a fresh install) can be briefly busy.
 async fn probe_version_within(dirs: &PlatformDirs, path: &Path, limit: Duration) -> Option<String> {
     let mut cmd = tokio::process::Command::new(path);
     cmd.args(version_args())
@@ -93,8 +94,16 @@ async fn probe_version_within(dirs: &PlatformDirs, path: &Path, limit: Duration)
         .envs(super::forwarded_env())
         .env("HOME", install::tunnel_dir(dirs))
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
         .kill_on_drop(true);
-    let out = tokio::time::timeout(limit, cmd.output()).await.ok()?.ok()?;
+    let run = async {
+        crate::create_site::spawn_retrying_busy(&mut cmd)
+            .await?
+            .wait_with_output()
+            .await
+    };
+    let out = tokio::time::timeout(limit, run).await.ok()?.ok()?;
     parse_version_token(&String::from_utf8_lossy(&out.stdout))
 }
 

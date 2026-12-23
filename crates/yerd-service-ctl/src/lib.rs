@@ -268,6 +268,45 @@ pub fn unit_exec_start(unit: &str) -> Option<&str> {
         })
 }
 
+/// Pure: the command line in the output of `systemctl show --property=ExecStart`
+/// (`ExecStart={ path=... ; argv[]=... ; ignore_errors=... }`), without the
+/// `serve` argument like [`unit_exec_start`]. `None` when the unit has none.
+///
+/// The program is `path=`, the file systemd executes, followed by the
+/// arguments after `argv[0]`. With an `@` prefix `argv[0]` is only the name the
+/// process sees, so it can't stand for the program.
+#[must_use]
+pub fn shown_exec_start(show_out: &str) -> Option<String> {
+    let (path, command) = show_out
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart={"))?
+        .split_once(" ; argv[]=")?;
+    let path = path.trim().strip_prefix("path=")?;
+    let (argv, _) = command.split_once(" ; ignore_errors=")?;
+    let mut line = match argv.split_once(' ') {
+        Some((_, rest)) => format!("{path} {rest}"),
+        None => path.to_owned(),
+    };
+    if line.ends_with(" serve") {
+        line.truncate(line.len() - " serve".len());
+    }
+    Some(line)
+}
+
+/// Pure: the program of an `ExecStart=` value (from [`unit_exec_start`]) as a
+/// plain absolute path that can be compared with a file on disk, or `None`.
+/// The `-`, `+`, `!` and `:` prefixes don't change the program, so they are
+/// dropped. A `%` specifier, a `$` variable, a `\` escape, quotes, an `@` prefix
+/// or extra arguments need systemd's own expansion, so they give `None`.
+#[must_use]
+pub fn plain_exec_path(exec: &str) -> Option<&str> {
+    let path = exec.trim_start_matches(['-', '+', '!', ':']);
+    (path.starts_with('/')
+        && !path
+            .contains(|c: char| c.is_whitespace() || matches!(c, '%' | '$' | '\\' | '"' | '\'')))
+    .then_some(path)
+}
+
 /// True when `loginctl show-user --property=Linger` output says linger is on.
 #[must_use]
 pub fn linger_enabled(show_user_out: &str) -> bool {
@@ -296,8 +335,31 @@ pub fn systemd_unit_path() -> Option<PathBuf> {
     )
 }
 
+/// The `yerd.service` user unit that an administrator or a declarative system
+/// (such as `NixOS`) provides for every user. Yerd never writes it.
+pub const SYSTEM_UNIT_PATH: &str = "/etc/systemd/user/yerd.service";
+
+/// Whether a `yerd.service` unit exists in the user's config dir (`user_unit`)
+/// or in the system configuration. Pure over `exists`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn unit_installed(user_unit: Option<&Path>, exists: impl Fn(&Path) -> bool) -> bool {
+    user_unit.is_some_and(&exists) || exists(Path::new(SYSTEM_UNIT_PATH))
+}
+
+/// Pure: whether `unit` is exactly what [`render_systemd_unit`] writes, for any
+/// `yerdd` path. A unit the user changed in any other way is not.
+#[must_use]
+pub fn is_generated_unit(unit: &str) -> bool {
+    unit_exec_start(unit).is_some_and(|yerdd| unit == render_systemd_unit(Path::new(yerdd)))
+}
+
 /// Write the `yerd.service` user unit for `yerdd`, enable and start it, then
 /// ask for linger so it starts at boot without a login.
+///
+/// When the system configuration provides the unit ([`SYSTEM_UNIT_PATH`]), no
+/// user unit is written, since it would shadow that one. A user unit written
+/// here earlier is removed for the same reason, then disabled by name to drop its
+/// `default.target.wants` link; one the user changed is kept.
 ///
 /// Linger is requested as the user (polkit-mediated); a refusal is not an
 /// error, it is reported as [`LingerOutcome::NotEnabled`] after re-checking
@@ -314,6 +376,21 @@ pub fn install_linux_unit(yerdd: &Path) -> Result<LingerOutcome, ServiceError> {
             tool: "systemctl",
             message: "no systemd --user manager is reachable for this user".to_owned(),
         });
+    }
+    if Path::new(SYSTEM_UNIT_PATH).is_file() {
+        if let Some(path) = systemd_unit_path()
+            .filter(|path| std::fs::read_to_string(path).is_ok_and(|unit| is_generated_unit(&unit)))
+        {
+            std::fs::remove_file(&path).map_err(|e| ServiceError::Tool {
+                tool: "systemctl",
+                message: format!("cannot remove {}: {e}", path.display()),
+            })?;
+            let _ = run_ok("systemctl", &["--user", "disable", SYSTEMD_UNIT]);
+        }
+        run_ok("systemctl", &["--user", "daemon-reload"])?;
+        run_ok("systemctl", &["--user", "enable", "--now", SYSTEMD_UNIT])?;
+        let _ = run_ok("loginctl", &["enable-linger"]);
+        return Ok(query_linger());
     }
     let path = systemd_unit_path().ok_or_else(|| ServiceError::Tool {
         tool: "systemctl",
@@ -362,7 +439,7 @@ fn query_linger() -> LingerOutcome {
 /// reachable and the `yerd.service` unit file exists.
 #[cfg(target_os = "linux")]
 fn systemd_unit_usable() -> bool {
-    systemd_unit_path().is_some_and(|p| p.is_file()) && systemd_user_available()
+    unit_installed(systemd_unit_path().as_deref(), Path::is_file) && systemd_user_available()
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -469,6 +546,36 @@ mod tests {
     }
 
     #[test]
+    fn unit_installed_accepts_the_user_or_the_system_unit() {
+        let user = Path::new("/home/u/.config/systemd/user/yerd.service");
+        let system = Path::new(SYSTEM_UNIT_PATH);
+        let cases: [(Option<&Path>, &[&Path], bool); 5] = [
+            (Some(user), &[user], true),
+            (Some(user), &[system], true),
+            (None, &[system], true),
+            (Some(user), &[], false),
+            (None, &[user], false),
+        ];
+        for (user_unit, present, want) in cases {
+            let got = unit_installed(user_unit, |p| present.contains(&p));
+            assert_eq!(got, want, "{user_unit:?} {present:?}");
+        }
+    }
+
+    #[test]
+    fn is_generated_unit_accepts_only_an_unchanged_rendered_unit() {
+        let rendered = render_systemd_unit(Path::new("/nix/store/abc-yerd/bin/yerdd"));
+        assert!(is_generated_unit(&rendered));
+        assert!(!is_generated_unit(
+            &rendered.replace("Restart=on-failure", "Restart=always")
+        ));
+        assert!(!is_generated_unit(&format!(
+            "{rendered}Environment=YERD_CLI=/sw/bin/yerd\n"
+        )));
+        assert!(!is_generated_unit("[Unit]\nDescription=other\n"));
+    }
+
+    #[test]
     fn service_ctl_holds_the_yerdd_path() {
         let ctl = ServiceCtl::new("/usr/lib/yerd/yerdd");
         assert_eq!(ctl.yerdd_path, PathBuf::from("/usr/lib/yerd/yerdd"));
@@ -499,6 +606,58 @@ mod tests {
         assert!(unit.contains("WantedBy=default.target\n"), "{unit}");
         assert!(unit.contains("Restart=on-failure\n"), "{unit}");
         assert_eq!(unit_exec_start(&unit), Some("/home/u/.yerd/bin/yerdd"));
+    }
+
+    #[test]
+    fn plain_exec_path_table() {
+        let cases = [
+            ("/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("/home/u/.yerd/bin/yerdd", Some("/home/u/.yerd/bin/yerdd")),
+            ("-/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("+/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("-!/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            (":/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("%h/.yerd/bin/yerdd", None),
+            ("/opt/${YERD}/yerdd", None),
+            ("$HOME/.yerd/bin/yerdd", None),
+            ("/opt/yerd\\x2d1/yerdd", None),
+            ("@/opt/yerd/yerdd", None),
+            ("\"/opt/yerd/yerdd\"", None),
+            ("/opt/yerd/yerdd --verbose", None),
+            ("yerdd", None),
+            ("", None),
+        ];
+        for (exec, want) in cases {
+            assert_eq!(plain_exec_path(exec), want, "{exec:?}");
+        }
+    }
+
+    #[test]
+    fn shown_exec_start_table() {
+        let tail = "ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+        let cases = [
+            (
+                format!("ExecStart={{ path=/opt/yerd/yerdd ; argv[]=/opt/yerd/yerdd serve ; {tail}\n"),
+                Some("/opt/yerd/yerdd"),
+            ),
+            (
+                format!("ExecStart={{ path=/usr/bin/env ; argv[]=/usr/bin/env A=1 /opt/yerd/yerdd serve ; {tail}\n"),
+                Some("/usr/bin/env A=1 /opt/yerd/yerdd"),
+            ),
+            (
+                format!("ExecStart={{ path=/opt/other/yerdd ; argv[]=yerdd serve ; {tail}\n"),
+                Some("/opt/other/yerdd"),
+            ),
+            (
+                format!("ExecStart={{ path=/opt/yerd/yerdd ; argv[]=/opt/yerd/yerdd ; {tail}\n"),
+                Some("/opt/yerd/yerdd"),
+            ),
+            ("ExecStart=\n".to_owned(), None),
+            (String::new(), None),
+        ];
+        for (out, want) in cases {
+            assert_eq!(shown_exec_start(&out).as_deref(), want, "{out:?}");
+        }
     }
 
     #[test]

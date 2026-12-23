@@ -112,6 +112,7 @@
         "group": "Startup",
         "daemon": "Run the Yerd daemon at login",
         "daemonUnsupported": "Unavailable - no per-user service manager on this system.",
+        "daemonSystem": "Set outside Yerd: your system configuration provides yerd.service and decides whether the daemon starts at login. If a unit that you changed replaces it, manage that unit with systemctl --user.",
         "daemonMac": "Serves your .{tld} sites from login. Listed as “Yerd” in Login Items.",
         "daemonLinux": "Keeps your .{tld} sites served after you log in.",
         "daemonAria": "Run the Yerd daemon in the background",

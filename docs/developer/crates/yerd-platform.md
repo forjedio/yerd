@@ -47,9 +47,9 @@ src/
     ide_spec.rs         IDE_SPECS table (id, display_name, rank) + name/id/exec matchers
     opener_spec.rs      ordered system-opener candidates per desktop
     launchd_ports.rs    compose/parse macOS launchd port-forwarder plists, labels, paths
-    pem_match.rs        find_by_fingerprint, sha256, der_to_pem
+    pem_match.rs        find_by_fingerprint, bundle_contains, sha256, der_to_pem
     pf_anchor.rs        legacy macOS pf redirect: detection, removal, release gate
-    port_plan.rs        classify_desired / classify_fallback
+    port_plan.rs        classify_desired / classify_fallback / web_ports_unprivileged
     proc_metrics.rs     parse_vmrss_bytes / parse_loadavg (Linux /proc)
     ps_metrics.rs       parse_ps_rss_bytes (macOS `ps`)
     process_signal.rs   signal_target (pid guard) + decode_proc_cmdline / decode_ps_command
@@ -100,9 +100,16 @@ pub trait TrustStore {
     fn uninstall_system(&self, fp: &CaFingerprint) -> Result<(), PlatformError>;
     fn is_present_system(&self, fp: &CaFingerprint) -> Result<bool, PlatformError>;
     // Effectively *trusted* for SSL, not merely present. Defaulted to
-    // `Unsupported` (the only defaulted method); macOS uses `security
-    // verify-cert`, Linux delegates to `is_present_system`.
+    // `Unsupported`; macOS uses `security verify-cert`, Linux returns true when
+    // `provided_by_system` does and otherwise delegates to `is_present_system`.
     fn is_trusted(&self, ca_path: &Path, fp: &CaFingerprint) -> Result<bool, PlatformError>;
+    // Whether the system configuration itself trusts the CA, on a system whose
+    // store `yerd-helper` can't write (a declarative Linux such as NixOS).
+    // Defaulted to `false`. Linux reads the system root bundle only when none
+    // of the anchor directories that it recognizes (`ANCHOR_DIRS`) exists; with
+    // one, it returns `false` (even if the bundle has the CA), so `is_trusted`
+    // uses `is_present_system` on that anchor directory.
+    fn provided_by_system(&self, fp: &CaFingerprint) -> bool;
     fn install_firefox_nss(&self, ca_path: &Path) -> Result<NssOutcome, PlatformError>;
     fn uninstall_firefox_nss(&self) -> Result<NssOutcome, PlatformError>;
     // Whether the per-user *browser* NSS stores trust the CA. Defaulted to
@@ -141,6 +148,9 @@ pub trait ResolverInstaller {
     fn install(&self, tld: &str, addr: SocketAddr) -> Result<(), PlatformError>;
     fn uninstall(&self, tld: &str) -> Result<(), PlatformError>;
     fn is_installed(&self, tld: &str, addr: SocketAddr) -> Result<bool, PlatformError>;
+    // Whether the system configuration routes `tld` to `addr` with a file Yerd
+    // neither writes nor removes. Defaulted to `false`; Linux overrides.
+    fn provided_by_system(&self, tld: &str, addr: SocketAddr) -> bool;
 }
 ```
 
@@ -174,6 +184,9 @@ If both pairs fail, the error is `PlatformError::BindPair` carrying **all four**
 pub trait PortRedirector {
     fn is_active(&self) -> Option<bool>;
     fn foreign_web_listener(&self) -> Option<bool>; // default impl, cross-platform
+    // Whether the system lets an unprivileged daemon bind 80/443, so there is
+    // nothing to install. Defaulted to `false`; Linux overrides.
+    fn provided_by_system(&self) -> bool;
 }
 ```
 
@@ -317,7 +330,7 @@ Every function in `pure` is sync, runtime-free, and free of I/O, clock reads, an
 
 ### pem_match
 
-`find_by_fingerprint(blobs: &[(PathBuf, Vec<u8>)], fp: &[u8;32]) -> Result<Option<PemMatch>, PathBuf>` searches pre-read PEM blobs (the caller does the I/O) for the first `CERTIFICATE` block whose DER body hashes to `fp`, returning the matching path and 0-based block index. `Err(path)` signals a blob that failed PEM parsing, which the OS layer translates to `TrustStoreErrorReason::AnchorPemInvalid`. A blob with no certificate blocks (e.g. a README in an anchor dir) is `Ok(None)`, not an error. Also exports `sha256`, `der_to_pem`, and `fingerprint_of_first_cert_in_pem`.
+`find_by_fingerprint(blobs: &[(PathBuf, Vec<u8>)], fp: &[u8;32]) -> Result<Option<PemMatch>, PathBuf>` searches pre-read PEM blobs (the caller does the I/O) for the first `CERTIFICATE` block whose DER body hashes to `fp`, returning the matching path and 0-based block index. `Err(path)` signals a blob that failed PEM parsing, which the OS layer translates to `TrustStoreErrorReason::AnchorPemInvalid`. A blob with no certificate blocks (e.g. a README in an anchor dir) is `Ok(None)`, not an error. `bundle_contains(bundle, fp)` answers whether any `CERTIFICATE` block in a whole root bundle hashes to `fp` (a bundle that fails to parse contains nothing); Linux `TrustStore::provided_by_system` uses it on the system root bundle. Also exports `sha256`, `der_to_pem`, and `fingerprint_of_first_cert_in_pem`.
 
 ### launchd_ports
 
@@ -347,12 +360,14 @@ pub fn is_retry_kind(kind: ErrorKind) -> bool; // PermissionDenied | AddrInUse |
 
 The precedence is pinned by tests: a hard (non-retry) kind always beats a retry kind, and on the desired pair, `http` is inspected before `https`.
 
+`web_ports_unprivileged(port_start)` parses the text that it receives, the contents of `/proc/sys/net/ipv4/ip_unprivileged_port_start`, and answers whether an unprivileged process may bind 80 and 443; malformed text means no. It does no I/O: Linux `PortRedirector::provided_by_system` reads the file and passes the text to it.
+
 ### resolv_conf, networkmanager_dnsmasq, dns_probe, resolved_drop_in, resolver_file (DNS)
 
 - `resolv_conf` prefers systemd-resolved, selects NetworkManager only from its positive `/etc/resolv.conf` generator marker, and otherwise returns unsupported. It also validates NetworkManager's post-reload `127.0.0.1` dnsmasq nameserver.
 - `networkmanager_dnsmasq` composes and strictly matches the `[main] dns=dnsmasq` override and per-TLD `server=/test/127.0.0.1#1053` rule.
 - `dns_probe::compose_query(tld)` builds the A query for `yerd-resolver-probe.<tld>` that the helper sends to `127.0.0.1:53` after a NetworkManager reload; `response_has_loopback_a` checks the reply carries our transaction ID, `NOERROR`, and an `A 127.0.0.1` record. Keeping the packet bytes pure means the post-condition is table-testable without a socket.
-- `resolved_drop_in::compose(tld, addr)` emits the Linux drop-in `[Resolve]\nDNS=<addr>\nDomains=~<tld>\n` (`/etc/systemd/resolved.conf.d/yerd-<tld>.conf`); `parse` / `matches` tolerate comments and extra keys so the `is_installed` probe is robust against operator edits.
+- `resolved_drop_in::compose(tld, addr)` emits the Linux drop-in `[Resolve]\nDNS=<addr>\nDomains=~<tld>\n` (`/etc/systemd/resolved.conf.d/yerd-<tld>.conf`); `parse` / `matches` tolerate comments and extra keys so the `is_installed` probe is robust against operator edits. `delegate_target` finds where a `systemd.dns-delegate(5)` file that the system configuration provides routes a TLD.
 - `resolver_file::compose(addr)` emits the macOS `/etc/resolver/<tld>` body `nameserver <ip>\nport <port>\n`; `parse` / `matches` ignore comments and ordering, defaulting a missing `port` to `53` per `resolver(5)`. `restorable(text)` (= `parse(text).is_some()`) is the pure guard the helper uses before writing a backup back over `/etc/resolver/<tld>` on `unelevate resolver`, so an empty/garbage backup is never restored. `backup_filename` / `parse_backup_secs` / `latest_backup` are the path-logic for the timestamped backups (`<tld>-<unixsecs>.conf`); the macOS helper restores the newest and clears the rest, the daemon reads the newest to report `ResolverBackupSaved`.
 
 ### proc_metrics, ps_metrics

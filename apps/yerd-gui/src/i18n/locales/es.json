@@ -112,6 +112,7 @@
         "group": "Inicio",
         "daemon": "Ejecutar el demonio de Yerd al iniciar sesión",
         "daemonUnsupported": "No disponible: no hay gestor de servicios por usuario en este sistema.",
+        "daemonSystem": "Se define fuera de Yerd: la configuración de tu sistema proporciona yerd.service y decide si el demonio se inicia al iniciar sesión. Si una unidad que modificaste la reemplaza, gestiona esa unidad con systemctl --user.",
         "daemonMac": "Sirve tus sitios .{tld} desde el inicio de sesión. Aparece como “Yerd” en Ítems de inicio.",
         "daemonLinux": "Mantiene tus sitios .{tld} servidos tras iniciar sesión.",
         "daemonAria": "Ejecutar el demonio de Yerd en segundo plano",

@@ -145,6 +145,7 @@ function makeAutostart(overrides: Partial<AutostartState> = {}): AutostartState 
   return {
     daemon: true,
     daemonSupported: true,
+    daemonSystemManaged: false,
     gui: true,
     guiMinimized: false,
     daemonPendingApproval: false,
@@ -303,6 +304,17 @@ describe("GeneralView startup and appearance", () => {
     expect(mocks.setAutostartGuiMinimized).toHaveBeenCalledWith(true);
     expect(mocks.setStartDaemonWithApp).toHaveBeenCalledWith(false);
     expect(mocks.setStopDaemonOnQuit).toHaveBeenCalledWith(true);
+  });
+
+  it("hides the daemon login switch when the system configuration manages it", async () => {
+    mocks.getAutostart.mockResolvedValue(
+      makeAutostart({ daemon: false, daemonSupported: false, daemonSystemManaged: true }),
+    );
+    const w = await mountView();
+    expect(w.find('[role="switch"][aria-label="Run the Yerd daemon in the background"]').exists()).toBe(
+      false,
+    );
+    expect(w.text()).toContain("Set outside Yerd");
   });
 
   it("disables Start minimized without app-at-login", async () => {

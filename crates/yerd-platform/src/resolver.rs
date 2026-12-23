@@ -45,6 +45,12 @@ pub trait ResolverInstaller {
     /// report `false` so the redirect gets (re)installed.
     fn is_installed(&self, tld: &str, addr: SocketAddr) -> Result<bool, PlatformError>;
 
+    /// Whether the system configuration itself routes `tld` to `addr`, with a
+    /// file that Yerd neither writes nor removes. Read-only.
+    fn provided_by_system(&self, _tld: &str, _addr: SocketAddr) -> bool {
+        false
+    }
+
     /// The address the resolver file for `tld` points at, whoever wrote it.
     /// `None` when there is no file or it cannot be parsed. Read-only.
     fn resolver_target(&self, _tld: &str) -> Result<Option<SocketAddr>, PlatformError> {

@@ -1265,14 +1265,16 @@ pub(crate) fn check_daemon_dir(
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 /// Refuse when the registered daemon service runs a `yerdd` from another
 /// directory: swapping this install's files would leave that daemon on its
-/// old version. No registration (a hand-started daemon) passes.
+/// old version. No registration (a hand-started daemon) passes, and so does a
+/// registered path that is a symlink to this install's `yerdd`.
 fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), String> {
     let Some(yerdd) = registered else {
         return Ok(());
     };
     let registered_dir = yerdd.parent().unwrap_or(yerdd);
     let same = registered_dir == dir
-        || std::fs::canonicalize(registered_dir).is_ok_and(|canon| canon == dir);
+        || std::fs::canonicalize(registered_dir).is_ok_and(|canon| canon == dir)
+        || std::fs::canonicalize(yerdd).is_ok_and(|canon| canon == dir.join("yerdd"));
     if same {
         Ok(())
     } else {
@@ -1284,12 +1286,51 @@ fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), Str
     }
 }
 
-/// The `yerdd` the registered daemon service runs: the systemd user unit's
+/// The `yerdd` the registered daemon service runs: the systemd unit's
 /// `ExecStart=` on Linux, the program of the system launchd daemon on macOS.
 #[cfg(target_os = "linux")]
 fn registered_service_yerdd() -> Option<PathBuf> {
-    let unit = std::fs::read_to_string(yerd_service_ctl::systemd_unit_path()?).ok()?;
-    yerd_service_ctl::unit_exec_start(&unit).map(PathBuf::from)
+    let user_unit = yerd_service_ctl::systemd_unit_path()
+        .filter(|path| path.exists())
+        .map(|path| std::fs::read_to_string(path).unwrap_or_default());
+    let system_exec = || {
+        Path::new(yerd_service_ctl::SYSTEM_UNIT_PATH)
+            .is_file()
+            .then(loaded_exec_start)
+            .flatten()
+    };
+    effective_unit_yerdd(user_unit, system_exec)
+}
+
+/// The `ExecStart=` that systemd has loaded for `yerd.service`, with drop-ins
+/// applied. `None` when no user manager answers or the unit isn't loaded.
+#[cfg(target_os = "linux")]
+fn loaded_exec_start() -> Option<String> {
+    let out = std::process::Command::new("systemctl")
+        .args(["--user", "show", "yerd", "--property=ExecStart"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())?;
+    yerd_service_ctl::shown_exec_start(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Pure: the `yerdd` that systemd runs for `yerd.service`. A user unit
+/// (`user_unit`, present even when unreadable) shadows the system
+/// configuration's unit. The system unit counts only through the command that
+/// systemd has loaded (`system_exec`), never through its file, since a drop-in
+/// can replace the file's `ExecStart=`. Without a loaded command it passes as
+/// unregistered: when no user manager answers, the restart after an update
+/// starts this install's `yerdd` directly. The command must be a plain absolute
+/// path, since a wrapper can't be compared with the install dir.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn effective_unit_yerdd(
+    user_unit: Option<String>,
+    system_exec: impl FnOnce() -> Option<String>,
+) -> Option<PathBuf> {
+    if let Some(unit) = user_unit {
+        return yerd_service_ctl::unit_exec_start(&unit).map(PathBuf::from);
+    }
+    yerd_service_ctl::plain_exec_path(&system_exec()?).map(PathBuf::from)
 }
 
 #[cfg(target_os = "macos")]
@@ -1792,6 +1833,51 @@ mod tests {
         let err = check_daemon_dir(Some("/opt/yerd"), Some(own)).unwrap_err();
         assert!(err.contains("/opt/yerd"), "{err}");
         assert!(err.contains("Nothing was changed"), "{err}");
+    }
+
+    #[test]
+    fn effective_unit_yerdd_table() {
+        let user = "[Service]\nExecStart=/home/u/.yerd/bin/yerdd serve\n";
+        let system = "/opt/yerd/yerdd";
+        let cases = [
+            (None, None, None),
+            (Some(user), None, Some("/home/u/.yerd/bin/yerdd")),
+            (Some(user), Some(system), Some("/home/u/.yerd/bin/yerdd")),
+            (None, Some(system), Some("/opt/yerd/yerdd")),
+            (Some(""), Some(system), None),
+            (None, Some("/usr/bin/env A=1 /opt/yerd/yerdd"), None),
+        ];
+        for (user_unit, system_exec, want) in cases {
+            let got = effective_unit_yerdd(user_unit.map(str::to_owned), || {
+                system_exec.map(str::to_owned)
+            });
+            assert_eq!(
+                got.as_deref(),
+                want.map(Path::new),
+                "{user_unit:?} {system_exec:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_registered_dir_follows_a_symlink_to_this_installs_yerdd() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap().join("bin");
+        let links = tmp.path().join("links");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&links).unwrap();
+        std::fs::write(dir.join("yerdd"), b"").unwrap();
+        std::fs::write(links.join("other-yerdd"), b"").unwrap();
+        std::fs::write(dir.join("yerdd.previous"), b"").unwrap();
+        std::os::unix::fs::symlink(dir.join("yerdd"), links.join("yerdd")).unwrap();
+        std::os::unix::fs::symlink(dir.join("yerdd.previous"), links.join("old-yerdd")).unwrap();
+        assert_eq!(
+            check_registered_dir(Some(&links.join("yerdd")), &dir),
+            Ok(())
+        );
+        assert!(check_registered_dir(Some(&links.join("other-yerdd")), &dir).is_err());
+        assert!(check_registered_dir(Some(&links.join("old-yerdd")), &dir).is_err());
     }
 
     #[test]

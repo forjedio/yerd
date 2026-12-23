@@ -110,6 +110,7 @@ cli-system-elevate-redirects-drop-port = les redirections HTTP→HTTPS des sites
 cli-system-elevate-forwarder-not-reaching = installé, mais les ports 80/443 n'atteignent pas encore Yerd ; si un autre serveur web (Apache, nginx, Valet) occupe 80/443, arrêtez-le et relancez `sudo yerd elevate ports` ; voir `yerd doctor`
 cli-system-elevate-lan-forwarder-live = le redirecteur de ports LAN est actif ; les autres appareils peuvent joindre 80/443 sur { $ip }.
 cli-system-elevate-your-lan-ip = votre IP LAN
+cli-system-elevate-provided = déjà fourni par la configuration du système
 cli-system-elevate-skipped-unsupported = ignoré (non pris en charge sur cet hôte)
 cli-system-elevate-linux-resolver-needs = La configuration du résolveur sous Linux nécessite systemd-resolved, ou NetworkManager avec dnsmasq et nmcli installés.
 cli-system-elevate-helper-exited = yerd-helper s'est terminé avec le statut { $code }

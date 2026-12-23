@@ -1906,9 +1906,60 @@ async fn refresh_php_binaries(state: &DaemonState) {
 /// Absolute path to the `yerd` CLI binary, assumed a sibling of the running
 /// `yerdd` (mirrors `yerd`'s own `elevate::sibling_binaries`). This is the target
 /// the cover shims (`phpcover`/`php<ver>cover`) symlink to.
+///
+/// `YERD_CLI` overrides it for a package manager that installs each version in a
+/// new directory, where a link to the sibling breaks when that version goes.
+///
+/// An override that isn't an existing absolute `yerd` is ignored with a warning,
+/// so a typo or a profile that doesn't hold yerd can't leave every shim dangling.
 fn yerd_sibling() -> Option<std::path::PathBuf> {
-    let exe = yerd_platform::install_mode::current_exe().ok()?;
-    Some(exe.parent()?.join("yerd"))
+    let override_path =
+        match checked_override(std::env::var_os("YERD_CLI"), std::path::Path::is_file) {
+            Ok(path) => path,
+            Err(why) => {
+                tracing::warn!("{why}; linking shims to the `yerd` beside `yerdd` instead");
+                None
+            }
+        };
+    cli_path(
+        override_path.map(Into::into),
+        yerd_platform::install_mode::current_exe().ok().as_deref(),
+    )
+}
+
+/// Pure: the `YERD_CLI` value to use, `Ok(None)` when it is unset or empty, or
+/// why it was rejected: not absolute, not named `yerd`, or not an existing file
+/// (as `is_file` reports).
+fn checked_override(
+    raw: Option<std::ffi::OsString>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> Result<Option<std::path::PathBuf>, String> {
+    let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    let path = std::path::PathBuf::from(raw);
+    if !path.is_absolute() || !path.file_name().is_some_and(|name| name == "yerd") {
+        return Err(format!(
+            "YERD_CLI={} is not an absolute path to a binary named `yerd`",
+            path.display()
+        ));
+    }
+    if !is_file(&path) {
+        return Err(format!("YERD_CLI={} does not exist", path.display()));
+    }
+    Ok(Some(path))
+}
+
+/// Pure: an absolute `override_path` named `yerd`, else the `yerd` beside
+/// `daemon_exe`. The name is required because it marks a shim as Yerd's own.
+fn cli_path(
+    override_path: Option<std::ffi::OsString>,
+    daemon_exe: Option<&std::path::Path>,
+) -> Option<std::path::PathBuf> {
+    override_path
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.file_name().is_some_and(|name| name == "yerd"))
+        .or_else(|| Some(daemon_exe?.parent()?.join("yerd")))
 }
 
 /// Reconcile the managed PHP shims (`php`/`php<ver>`/`phpcover`/`php<ver>cover`),
@@ -5239,6 +5290,50 @@ mod tests {
     use yerd_platform::PlatformDirs;
 
     use crate::test_support::state_in;
+
+    #[test]
+    fn cli_path_prefers_an_absolute_override() {
+        let exe = std::path::Path::new("/opt/yerd-2/bin/yerdd");
+        let cases = [
+            (None, Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (Some("/sw/bin/yerd"), Some(exe), Some("/sw/bin/yerd")),
+            (Some("/sw/bin/yerd"), None, Some("/sw/bin/yerd")),
+            (Some("bin/yerd"), Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (Some(""), Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (
+                Some("/sw/bin/yerd-stable"),
+                Some(exe),
+                Some("/opt/yerd-2/bin/yerd"),
+            ),
+            (None, None, None),
+        ];
+        for (override_path, daemon_exe, want) in cases {
+            assert_eq!(
+                cli_path(override_path.map(Into::into), daemon_exe),
+                want.map(std::path::PathBuf::from),
+                "{override_path:?} {daemon_exe:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn checked_override_rejects_a_missing_or_misnamed_yerd() {
+        let exists = |path: &std::path::Path| path == std::path::Path::new("/sw/bin/yerd");
+        assert_eq!(checked_override(None, exists), Ok(None));
+        assert_eq!(checked_override(Some("".into()), exists), Ok(None));
+        assert_eq!(
+            checked_override(Some("/sw/bin/yerd".into()), exists),
+            Ok(Some("/sw/bin/yerd".into()))
+        );
+        for rejected in [
+            "/run/current-system/sw/bin/yerd",
+            "bin/yerd",
+            "/sw/bin/yerd-stable",
+        ] {
+            let err = checked_override(Some(rejected.into()), exists).unwrap_err();
+            assert!(err.contains(rejected), "{err}");
+        }
+    }
 
     #[test]
     fn self_forward_matches_only_loopback_on_bound_ports() {

@@ -124,6 +124,16 @@ struct GuiSettings {
     /// this field must still deserialize.
     #[serde(default)]
     daemon_stop_on_quit: bool,
+    /// Linux: the app removed its own `yerd.service` user unit, which was
+    /// enabled, and must still enable the unit from the system configuration in
+    /// its place. Kept until that `enable` succeeds, so a failed reload or
+    /// enable is retried on the next start (see `write_unit`). Dropped without
+    /// enabling when a user unit exists, since that unit replaces the system
+    /// unit and the user manages it, or when a later login choice is applied.
+    /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
+    /// this field must still deserialize.
+    #[serde(default)]
+    system_unit_enable_pending: bool,
 }
 
 /// Outcome of comparing the running GUI/daemon version against the version that
@@ -390,7 +400,7 @@ fn service_registered() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        unit_path().map(|p| p.exists()).unwrap_or(false)
+        system_unit_exists() || unit_path().map(|p| p.exists()).unwrap_or(false)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -616,6 +626,14 @@ pub(crate) fn manager_available() -> bool {
 
 // ── Linux: systemd --user unit ───────────────────────────────────────────────
 
+/// Whether an administrator or a declarative system (such as NixOS) provides
+/// `yerd.service` for every user. A unit in the user's config dir would shadow
+/// it, so the app then never writes one.
+#[cfg(target_os = "linux")]
+fn system_unit_exists() -> bool {
+    std::path::Path::new("/etc/systemd/user/yerd.service").is_file()
+}
+
 #[cfg(target_os = "linux")]
 fn unit_path() -> Result<PathBuf, GuiError> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -633,17 +651,76 @@ fn unit_path() -> Result<PathBuf, GuiError> {
 fn render_unit() -> Result<String, GuiError> {
     let yerdd = crate::daemon::resolve_yerdd()
         .ok_or_else(|| GuiError::internal("yerdd is not installed"))?;
-    Ok(format!(
-        "[Unit]\nDescription=Yerd local PHP development daemon\n\n[Service]\nType=simple\nExecStart={} serve\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
-        yerdd.display()
-    ))
+    Ok(unit_text(&yerdd.display().to_string()))
+}
+
+#[cfg(target_os = "linux")]
+fn unit_text(yerdd: &str) -> String {
+    format!(
+        "[Unit]\nDescription=Yerd local PHP development daemon\n\n[Service]\nType=simple\nExecStart={yerdd} serve\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
+    )
+}
+
+/// Pure: whether `text` is a unit the app wrote, for any `yerdd` path. A unit the
+/// user changed in any other way is not.
+#[cfg(target_os = "linux")]
+fn is_generated_unit(text: &str) -> bool {
+    text.lines()
+        .find_map(|line| line.strip_prefix("ExecStart=")?.strip_suffix(" serve"))
+        .is_some_and(|yerdd| text == unit_text(yerdd))
+}
+
+/// The user unit, when the app wrote it.
+#[cfg(target_os = "linux")]
+fn generated_user_unit() -> Option<PathBuf> {
+    let path = unit_path().ok()?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    is_generated_unit(&text).then_some(path)
+}
+
+/// Pure: what `write_unit` does with an enable of the system unit that is still
+/// pending (`pending`). `None` with nothing pending, `Some(true)` to enable the
+/// system unit, and `Some(false)` to drop the pending enable, because a user
+/// unit (`user_unit`) now replaces the system unit and the user manages it.
+#[cfg(target_os = "linux")]
+fn pending_enable(pending: bool, user_unit: bool) -> Option<bool> {
+    pending.then_some(!user_unit)
+}
+
+/// Whether `systemctl --user is-enabled yerd` reports the unit as enabled. An
+/// error when the query itself fails, so a failure is never read as disabled.
+#[cfg(target_os = "linux")]
+fn unit_enabled() -> Result<bool, GuiError> {
+    let out = Command::new("systemctl")
+        .args(["--user", "is-enabled", "yerd"])
+        .output()
+        .map_err(|e| GuiError::internal(format!("`systemctl` failed to launch: {e}")))?;
+    enablement_from(out.status.success(), &String::from_utf8_lossy(&out.stdout)).ok_or_else(|| {
+        GuiError::internal(format!(
+            "`systemctl --user is-enabled yerd` failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    })
+}
+
+/// Pure: the answer of `systemctl is-enabled` from its exit status and stdout.
+/// It prints a state (`enabled`, `disabled`, ...) and exits 0 when the unit is
+/// enabled. With no state on stdout the query failed, so `None`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn enablement_from(success: bool, stdout: &str) -> Option<bool> {
+    (!stdout.trim().is_empty()).then_some(success)
 }
 
 /// Whether the on-disk unit already matches what we'd write (same `ExecStart`
 /// etc.). Drives only the install-vs-start *label* - `write_unit` still runs
-/// unconditionally. Best-effort: any error → `false` (treat as needs-install).
+/// unconditionally. Best-effort: without a system unit, any error → `false`
+/// (treat as needs-install). A unit from the system configuration is current
+/// unless one that the app wrote earlier still shadows it.
 #[cfg(target_os = "linux")]
 fn unit_is_current() -> bool {
+    if system_unit_exists() {
+        return generated_user_unit().is_none();
+    }
     match (render_unit(), unit_path()) {
         (Ok(rendered), Ok(path)) => std::fs::read_to_string(&path)
             .map(|c| c == rendered)
@@ -652,10 +729,62 @@ fn unit_is_current() -> bool {
     }
 }
 
+/// Write the user unit, or with a unit from the system configuration, disable
+/// and remove the one the app wrote earlier and reload systemd. A unit the user
+/// changed is kept.
+///
+/// The unit is removed first, so a failed removal leaves it enabled. Disabling
+/// by name then drops the app's `default.target.wants` link, which would keep
+/// starting the system unit at login while the app shows that setting as
+/// decided by the system configuration. When the removed unit was enabled, the
+/// system unit is enabled in its place: with an `[Install]` section that keeps
+/// the daemon starting at login, without one `enable` only prints a notice.
+/// That step is recorded (`system_unit_enable_pending`) before the removal and
+/// cleared only after `enable` succeeds, so a failed reload or enable is
+/// retried on the next start, although the user unit is already gone. A failed
+/// `enable` is only logged, so it can't stop the daemon from starting. Once the
+/// generated unit is gone, a user unit that still exists is one the user
+/// manages, so the pending enable is dropped instead of acting on it. The
+/// reload runs even with nothing to remove: if the reload after an earlier
+/// removal failed, systemd still runs the removed unit, and the next start must
+/// repair that.
+///
+/// Without a system unit, a user unit that is written where none existed is
+/// enabled when the login setting is on. That covers a system unit that went
+/// away after the migration above, which left the setting on but nothing
+/// enabled, so the switch would otherwise show a login start that never
+/// happens. A failed `enable` is only logged.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
+    if system_unit_exists() {
+        if let Some(path) = generated_user_unit() {
+            if unit_enabled()? {
+                update_settings(|s| s.system_unit_enable_pending = true)?;
+            }
+            std::fs::remove_file(&path).map_err(|e| {
+                GuiError::internal(format!("cannot remove {}: {e}", path.display()))
+            })?;
+            let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
+        }
+        run_ok("systemctl", &["--user", "daemon-reload"])?;
+        let managed_user_unit = unit_path().is_ok_and(|path| path.exists());
+        let pending = load_settings().system_unit_enable_pending;
+        if let Some(enable) = pending_enable(pending, managed_user_unit) {
+            if enable {
+                if let Err(e) = run_ok("systemctl", &["--user", "enable", "yerd"]) {
+                    tracing::warn!(
+                        "enabling the system unit failed, retrying on the next start: {e}"
+                    );
+                    return Ok(());
+                }
+            }
+            update_settings(|s| s.system_unit_enable_pending = false)?;
+        }
+        return Ok(());
+    }
     let unit = render_unit()?;
     let path = unit_path()?;
+    let created = !path.exists();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| GuiError::internal(format!("cannot create {}: {e}", parent.display())))?;
@@ -663,6 +792,11 @@ fn write_unit() -> Result<(), GuiError> {
     std::fs::write(&path, unit)
         .map_err(|e| GuiError::internal(format!("cannot write {}: {e}", path.display())))?;
     let _ = run_ok("systemctl", &["--user", "daemon-reload"]);
+    if created && load_settings().daemon_autostart {
+        if let Err(e) = run_ok("systemctl", &["--user", "enable", "yerd"]) {
+            tracing::warn!("enabling the rewritten user unit for login start failed: {e}");
+        }
+    }
     Ok(())
 }
 
@@ -1424,10 +1558,23 @@ pub(crate) fn daemon_stop() {
 
 /// Enable/disable launch at login. `nudge` (macOS) gates the auto-open of Login
 /// Items on `requiresApproval` so onboarding can open it just once.
+///
+/// On Linux a unit from the system configuration is refused: NixOS-style units
+/// have no `[Install]` section, so `systemctl --user enable|disable` only prints
+/// a notice, and the system configuration decides. This is also so when a user
+/// unit that the user changed shadows it: the system configuration's global
+/// links can still start the daemon at login after a user-scoped `disable`, and
+/// an edited unit without `[Install]` can't be enabled, so a toggle here could
+/// show a state that isn't true. The user manages that unit with `systemctl`.
 fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
     #[cfg(target_os = "linux")]
     {
         let _ = nudge;
+        if system_unit_exists() {
+            return Err(GuiError::internal(
+                "the system configuration provides yerd.service and decides whether it starts at login",
+            ));
+        }
         if !systemd_user_available() {
             return Err(GuiError::internal(
                 "systemd --user is unavailable; cannot manage daemon autostart",
@@ -1506,6 +1653,10 @@ pub struct AutostartState {
     pub daemon: bool,
     /// Whether daemon autostart is even possible (a service manager exists).
     pub daemon_supported: bool,
+    /// Linux only: the system configuration provides `yerd.service`, so it, not
+    /// this toggle, decides whether the daemon starts at login. `daemon_supported`
+    /// is then false.
+    pub daemon_system_managed: bool,
     /// GUI-at-login: SMAppService.mainApp registration on the bundled macOS path,
     /// else the autostart plugin's state.
     pub gui: bool,
@@ -1534,6 +1685,19 @@ fn daemon_enabled(settings: &GuiSettings, supported: bool) -> bool {
         return smapp_registered() || legacy;
     }
     supported && settings.daemon_autostart
+}
+
+/// Whether the system configuration provides the daemon's unit (Linux only), so
+/// the daemon-at-login toggle can't change anything.
+fn daemon_system_managed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        system_unit_exists()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }
 
 /// macOS SMAppService `requiresApproval` - registered but pending the user's
@@ -1566,11 +1730,13 @@ fn gui_login_enabled(app: &tauri::AppHandle) -> Result<bool, GuiError> {
 #[tauri::command]
 pub fn get_autostart(app: tauri::AppHandle) -> Result<AutostartState, GuiError> {
     let settings = load_settings();
-    let supported = manager_available();
+    let system_managed = daemon_system_managed();
+    let supported = manager_available() && !system_managed;
     let gui = gui_login_enabled(&app)?;
     Ok(AutostartState {
         daemon: daemon_enabled(&settings, supported),
         daemon_supported: supported,
+        daemon_system_managed: system_managed,
         gui,
         gui_minimized: settings.gui_minimized,
         daemon_pending_approval: daemon_pending_approval(),
@@ -1581,7 +1747,14 @@ pub fn get_autostart(app: tauri::AppHandle) -> Result<AutostartState, GuiError> 
 #[tauri::command]
 pub fn set_autostart_daemon(on: bool, nudge: bool) -> Result<(), GuiError> {
     daemon_set_login(on, nudge)?;
-    update_settings(|s| s.daemon_autostart = on)
+    update_settings(|s| apply_login_choice(s, on))
+}
+
+/// Pure: record a login choice that was applied. It supersedes an enable that
+/// `write_unit` still had pending from an earlier migration.
+fn apply_login_choice(s: &mut GuiSettings, on: bool) {
+    s.daemon_autostart = on;
+    s.system_unit_enable_pending = false;
 }
 
 #[tauri::command]
@@ -1745,10 +1918,10 @@ pub(crate) fn prune_site_ide_overrides(known: &[String]) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{
-        app_lifecycle, daemon_self_repair_busy, decide, prune_site_overrides, read_settings_at,
-        reg_action, reg_plan, temp_settings_path, update_settings_if_at, write_settings_atomic,
-        AppLifecycle, Decision, GuiSettings, RegAction, StartPhase, TitleBarStyle,
-        DAEMON_SELF_REPAIR_BUSY,
+        app_lifecycle, apply_login_choice, daemon_self_repair_busy, decide, enablement_from,
+        prune_site_overrides, read_settings_at, reg_action, reg_plan, temp_settings_path,
+        update_settings_if_at, write_settings_atomic, AppLifecycle, Decision, GuiSettings,
+        RegAction, StartPhase, TitleBarStyle, DAEMON_SELF_REPAIR_BUSY,
     };
     use crate::tray::TrayIconVariant;
     use semver::Version;
@@ -1800,6 +1973,53 @@ mod tests {
         let s: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
         assert_eq!(s.preferred_ide, None);
         assert!(s.site_ide_overrides.is_empty());
+    }
+
+    #[test]
+    fn gui_settings_keep_a_pending_system_unit_enable() {
+        let s: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
+        assert!(!s.system_unit_enable_pending);
+        let pending = GuiSettings {
+            system_unit_enable_pending: true,
+            ..GuiSettings::default()
+        };
+        let json = serde_json::to_string(&pending).unwrap();
+        let back: GuiSettings = serde_json::from_str(&json).unwrap();
+        assert!(back.system_unit_enable_pending);
+    }
+
+    #[test]
+    fn a_login_choice_supersedes_a_pending_system_unit_enable() {
+        for on in [true, false] {
+            let mut s = GuiSettings {
+                daemon_autostart: !on,
+                system_unit_enable_pending: true,
+                ..GuiSettings::default()
+            };
+            apply_login_choice(&mut s, on);
+            assert_eq!(s.daemon_autostart, on);
+            assert!(!s.system_unit_enable_pending);
+        }
+    }
+
+    #[test]
+    fn enablement_from_table() {
+        let cases = [
+            (true, "enabled\n", Some(true)),
+            (true, "static\n", Some(true)),
+            (false, "disabled\n", Some(false)),
+            (false, "masked\n", Some(false)),
+            (false, "", None),
+            (false, "  \n", None),
+            (true, "", None),
+        ];
+        for (success, stdout, want) in cases {
+            assert_eq!(
+                enablement_from(success, stdout),
+                want,
+                "{success} {stdout:?}"
+            );
+        }
     }
 
     #[test]
@@ -2152,6 +2372,44 @@ mod tests {
         ];
         for (decision, phantom, expected) in cases {
             assert_eq!(reg_action(decision, phantom), expected);
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod system_unit_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unchanged_unit_counts_as_generated() {
+        let ours = unit_text("/opt/old yerd/yerdd");
+        let cases = [
+            (ours.clone(), true),
+            (unit_text("/usr/bin/yerdd"), true),
+            (ours.replace("on-failure", "always"), false),
+            (format!("{ours}# mine\n"), false),
+            (ours.replace(" serve", ""), false),
+            (String::new(), false),
+        ];
+        for (text, want) in cases {
+            assert_eq!(is_generated_unit(&text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_user_unit_drops_a_pending_system_unit_enable() {
+        let cases = [
+            (false, false, None),
+            (false, true, None),
+            (true, false, Some(true)),
+            (true, true, Some(false)),
+        ];
+        for (pending, user_unit, want) in cases {
+            assert_eq!(
+                pending_enable(pending, user_unit),
+                want,
+                "pending={pending} user_unit={user_unit}"
+            );
         }
     }
 }

@@ -37,7 +37,7 @@ sudo ~/.yerd/bin/yerd daemon start
 
 | Verbo | Linux | macOS |
 | --- | --- | --- |
-| `install` | Escribe la unidad de usuario de systemd `yerd.service` (en `$XDG_CONFIG_HOME/systemd/user` o `~/.config/systemd/user`), ejecuta `systemctl --user enable --now yerd` y activa lingering para que arranque con el sistema sin que nadie haya iniciado sesión. Detiene antes un `yerdd` iniciado a mano. Se niega a ejecutarse con `sudo`. | Ejecútalo con `sudo`. Hace que `yerd-helper` escriba `/Library/LaunchDaemons/dev.yerd.daemon.plist` (propiedad de root, `UserName` = tú) y lo cargue, para que arranque ahora y con el sistema como tu usuario. Se niega mientras haya un `yerdd` iniciado a mano en ejecución. |
+| `install` | Escribe la unidad de usuario de systemd `yerd.service` (en `$XDG_CONFIG_HOME/systemd/user` o `~/.config/systemd/user`), ejecuta `systemctl --user enable --now yerd` y activa lingering para que arranque con el sistema sin que nadie haya iniciado sesión. Detiene antes un `yerdd` iniciado a mano y lo vuelve a iniciar si falla el registro de la unidad. Se niega a ejecutarse con `sudo`. Cuando la configuración del sistema proporciona `/etc/systemd/user/yerd.service`, no escribe ninguna unidad de usuario: elimina la que Yerd escribió antes y habilita e inicia la unidad del sistema. Una unidad que hayas modificado se conserva y, como oculta la unidad del sistema, es la que se habilita e inicia (consulta [Una unidad de la configuración del sistema](../../guide/daemon#a-unit-from-the-system-configuration)). | Ejecútalo con `sudo`. Hace que `yerd-helper` escriba `/Library/LaunchDaemons/dev.yerd.daemon.plist` (propiedad de root, `UserName` = tú) y lo cargue, para que arranque ahora y con el sistema como tu usuario. Se niega mientras haya un `yerdd` iniciado a mano en ejecución. |
 | `start` | Inicia el servicio de usuario `yerd`. | Ejecútalo con `sudo`: recarga el LaunchDaemon, lo que lo inicia. Se niega si el trabajo registrado ejecuta un `yerdd` distinto o con otra cuenta, en lugar de apropiárselo. Sin `sudo` y antes de `install`, se niega y te remite a `sudo <path>/yerd daemon install`. |
 | `stop` | Detiene el demonio. Sigue detenido hasta que se inicie o hasta el siguiente arranque. | Igual. Ejecútalo sin `sudo`. |
 
@@ -48,7 +48,7 @@ Usa la ruta absoluta con `sudo`: su `secure_path` no incluye `~/.yerd/bin`.
 - el `yerd` que ejecutaste pertenece a la aplicación de escritorio, que gestiona el demonio por sí misma;
 - está presente la aplicación de escritorio (en `/Applications` o `~/Applications`) o su registro del demonio (un agente de launchd cargado o su plist);
 - en macOS, el LaunchDaemon ya está registrado para otra cuenta;
-- en Linux, `yerd.service` ya existe y ejecuta un `yerdd` distinto, o no lo escribió Yerd;
+- en Linux, `yerd.service` ya existe en tu directorio de unidades y ejecuta un `yerdd` distinto, o no lo escribió Yerd (una unidad que escribió Yerd se elimina en su lugar cuando la configuración del sistema proporciona la unidad);
 - en Linux, la ruta de instalación contiene espacios en blanco, `%`, `$`, comillas o barras invertidas (el `ExecStart=` de systemd la reescribiría), así que vuelve a instalar con `YERD_INSTALL_DIR` apuntando a una ruta sencilla;
 - en Linux, no se puede contactar con ningún gestor de usuario de systemd o no se puede escribir en el directorio de unidades. Esto se comprueba antes de detener un demonio en ejecución, así que este sigue funcionando.
 

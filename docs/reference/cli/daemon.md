@@ -37,7 +37,7 @@ sudo ~/.yerd/bin/yerd daemon start
 
 | Verb | Linux | macOS |
 | --- | --- | --- |
-| `install` | Writes the systemd user unit `yerd.service` (under `$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user`), runs `systemctl --user enable --now yerd`, and enables lingering so it starts at boot with nobody logged in. Stops a hand-started `yerdd` first. Refuses under `sudo`. | Run with `sudo`. Has `yerd-helper` write `/Library/LaunchDaemons/dev.yerd.daemon.plist` (owned by root, `UserName` = you) and load it, so it starts now and at boot as your user. Refuses while a hand-started `yerdd` is running. |
+| `install` | Writes the systemd user unit `yerd.service` (under `$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user`), runs `systemctl --user enable --now yerd`, and enables lingering so it starts at boot with nobody logged in. Stops a hand-started `yerdd` first, and starts it again if registering the unit fails. Refuses under `sudo`. When the system configuration provides `/etc/systemd/user/yerd.service`, it writes no user unit: it removes one that Yerd wrote earlier and enables and starts the system unit. A unit that you changed is kept, and because it shadows the system unit, it is the one enabled and started (see [A unit from the system configuration](../../guide/daemon#a-unit-from-the-system-configuration)). | Run with `sudo`. Has `yerd-helper` write `/Library/LaunchDaemons/dev.yerd.daemon.plist` (owned by root, `UserName` = you) and load it, so it starts now and at boot as your user. Refuses while a hand-started `yerdd` is running. |
 | `start` | Starts the `yerd` user service. | Run with `sudo`: reloads the LaunchDaemon, which starts it. Refuses if the registered job runs a different `yerdd` or a different account, rather than taking it over. Without `sudo` and before `install`, it refuses and points you at `sudo <path>/yerd daemon install`. |
 | `stop` | Stops the daemon. It stays down until started or the next boot. | Same. Run without `sudo`. |
 
@@ -48,7 +48,7 @@ Use the absolute path with `sudo`: its `secure_path` doesn't include `~/.yerd/bi
 - the `yerd` you ran belongs to the desktop app, which manages the daemon itself;
 - the desktop app (in `/Applications` or `~/Applications`), or its daemon registration (a loaded launchd agent or its plist), is present;
 - on macOS, the LaunchDaemon is already registered for another account;
-- on Linux, `yerd.service` already exists and runs a different `yerdd`, or wasn't written by Yerd;
+- on Linux, `yerd.service` already exists in your unit directory and runs a different `yerdd`, or wasn't written by Yerd (a unit that Yerd wrote is removed instead when the system configuration provides the unit);
 - on Linux, the install path contains whitespace, `%`, `$`, quotes or backslashes (systemd's `ExecStart=` would rewrite it), so reinstall with `YERD_INSTALL_DIR` set to a plain path;
 - on Linux, no systemd user manager is reachable or the unit directory isn't writable. These are checked before a running daemon is stopped, so it keeps running.
 

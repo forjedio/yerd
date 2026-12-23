@@ -140,6 +140,84 @@ fn linux_install_check(
     }
 }
 
+/// What Linux `install` does with the `yerd.service` user unit. This matches
+/// what `yerd_service_ctl::install_linux_unit` does.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinuxUnitPlan {
+    /// No unit from the system configuration: write the user unit.
+    Write,
+    /// A system unit exists, and the user unit is one that Yerd wrote: remove
+    /// it, because it shadows the system unit.
+    RemoveGenerated,
+    /// A system unit exists, but the user changed the user unit: keep it. It
+    /// still shadows the system unit.
+    KeepUser,
+    /// A system unit exists and no user unit: systemd runs the system unit.
+    UseSystem,
+}
+
+/// Pure: the [`LinuxUnitPlan`] for a system unit that exists or not
+/// (`system_unit`) and the current user unit (`existing`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_unit_plan(system_unit: bool, existing: Option<&str>) -> LinuxUnitPlan {
+    match existing {
+        _ if !system_unit => LinuxUnitPlan::Write,
+        Some(unit) if yerd_service_ctl::is_generated_unit(unit) => LinuxUnitPlan::RemoveGenerated,
+        Some(_) => LinuxUnitPlan::KeepUser,
+        None => LinuxUnitPlan::UseSystem,
+    }
+}
+
+/// Pure: whether `systemctl --user enable yerd` may write links to the user's
+/// unit directory, from the output of `systemctl --user is-enabled yerd`. Only
+/// a unit that is already enabled, or that `enable` doesn't link, needs no
+/// write. Any other or unknown state does.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn enable_needs_write(is_enabled: &str) -> bool {
+    !matches!(
+        is_enabled.trim(),
+        "enabled" | "static" | "generated" | "transient" | "alias"
+    )
+}
+
+/// The refusal message when Linux `install` can't register the unit after it
+/// stopped the daemon, with the result of the attempt to start it again.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn register_failure_message(error: String, restart: Result<(), String>) -> String {
+    match restart {
+        Ok(()) => crate::t!("cli-commands-daemon-register-failed", error = error),
+        Err(restart) => crate::t!(
+            "cli-commands-daemon-register-failed-not-restarted",
+            error = error,
+            restart = restart
+        ),
+    }
+}
+
+/// Pure: the `yerdd` that the system unit runs (`system_unit` is its text), when
+/// `plan` leaves systemd running that unit and `is_own` says it isn't this
+/// install's `yerdd`. `None` for any other plan, and when the `ExecStart=`
+/// value is missing or not a plain absolute path (see
+/// [`yerd_service_ctl::plain_exec_path`]), since it can't be compared without
+/// systemd's own expansion. `is_own` lets the caller resolve symlinks.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn foreign_system_yerdd(
+    plan: LinuxUnitPlan,
+    system_unit: Option<&str>,
+    is_own: impl Fn(&Path) -> bool,
+) -> Option<&str> {
+    if !matches!(
+        plan,
+        LinuxUnitPlan::UseSystem | LinuxUnitPlan::RemoveGenerated
+    ) {
+        return None;
+    }
+    yerd_service_ctl::unit_exec_start(system_unit?)
+        .and_then(yerd_service_ctl::plain_exec_path)
+        .filter(|exec| !is_own(Path::new(exec)))
+}
+
 /// Linux `install`, checked before the running daemon is stopped so a failure
 /// leaves it up: a systemd user manager must be reachable and the unit
 /// directory writable (`unit_writable` carries the probe's error).
@@ -399,34 +477,74 @@ mod unix_impl {
         }
     }
 
+    /// Probe only the file operations that `plan` needs, without changes. To
+    /// remove a file, its directory must be writable, so that is probed as for
+    /// a new unit. `enable` writes its links to the same directory, unless the
+    /// unit is already enabled or can't be enabled.
+    #[cfg(target_os = "linux")]
+    fn probe_for_plan(
+        plan: super::LinuxUnitPlan,
+        unit_path: &std::path::Path,
+        exists: bool,
+    ) -> Result<(), String> {
+        match plan {
+            super::LinuxUnitPlan::Write => os::probe_unit_writable(unit_path, exists),
+            super::LinuxUnitPlan::RemoveGenerated => os::probe_unit_writable(unit_path, false),
+            super::LinuxUnitPlan::KeepUser | super::LinuxUnitPlan::UseSystem => {
+                if super::enable_needs_write(&os::unit_enable_state()) {
+                    os::probe_unit_writable(unit_path, false)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    /// Whether `exec` names the same binary as `yerdd`, directly or through a
+    /// symlink.
+    #[cfg(target_os = "linux")]
+    fn same_binary(exec: &std::path::Path, yerdd: &std::path::Path) -> bool {
+        exec == yerdd
+            || std::fs::canonicalize(exec)
+                .is_ok_and(|exec| std::fs::canonicalize(yerdd).is_ok_and(|own| exec == own))
+    }
+
+    /// The unit that systemd runs after the install, read from the files rather
+    /// than from the plan: a user unit shadows the system unit.
+    #[cfg(target_os = "linux")]
+    fn running_unit(unit_path: &std::path::Path) -> String {
+        if unit_path.is_file() {
+            unit_path.display().to_string()
+        } else {
+            yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned()
+        }
+    }
+
+    /// Linux `install`. A generated user unit that the system unit replaces is
+    /// removed rather than overwritten, so it isn't another install's
+    /// registration to protect. When the system unit runs another `yerdd`, a
+    /// warning says so. If registering fails after the old daemon stopped, the
+    /// daemon is started again so the user isn't left without one.
     #[cfg(target_os = "linux")]
     fn install() -> Result<(), Refusal> {
-        use yerd_service_ctl::LingerOutcome;
-
         super::check_receipt(install_mode::detect())?;
         let yerdd = own_dir()?.join("yerdd");
         let unit_path = yerd_service_ctl::systemd_unit_path()
             .ok_or_else(|| Refusal::new(crate::t!("cli-commands-daemon-no-unit-dir"), EX_CONFIG))?;
-        let existing = match std::fs::read_to_string(&unit_path) {
-            Ok(content) => Some(content),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => {
-                return Err(Refusal::new(
-                    crate::t!(
-                        "cli-commands-daemon-cannot-read",
-                        path = unit_path.display().to_string(),
-                        error = e.to_string()
-                    ),
-                    EX_CONFIG,
-                ));
-            }
-        };
+        let existing = read_existing_unit(&unit_path)?;
         let desktop_yerdd = std::path::Path::new(super::LINUX_DESKTOP_YERDD);
         let desktop_app = desktop_yerdd.exists() && yerdd != desktop_yerdd;
+        let plan = super::linux_unit_plan(
+            std::path::Path::new(yerd_service_ctl::SYSTEM_UNIT_PATH).is_file(),
+            existing.as_deref(),
+        );
+        let protected = existing
+            .as_deref()
+            .filter(|_| plan != super::LinuxUnitPlan::RemoveGenerated);
         super::linux_install_check(
             elevate::is_root(),
             desktop_app,
-            existing.as_deref(),
+            protected,
             &unit_path,
             &yerdd,
         )?;
@@ -441,8 +559,22 @@ mod unix_impl {
         }
         super::linux_register_preconditions(
             yerd_service_ctl::systemd_user_manager_reachable(),
-            os::probe_unit_writable(&unit_path, existing.is_some()),
+            probe_for_plan(plan, &unit_path, existing.is_some()),
         )?;
+        let system_unit = std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
+        if let Some(exec) = super::foreign_system_yerdd(plan, system_unit.as_deref(), |exec| {
+            same_binary(exec, &yerdd)
+        }) {
+            eprintln!(
+                "yerd: warning: {}",
+                crate::t!(
+                    "cli-commands-daemon-system-unit-other-yerdd",
+                    unit = yerd_service_ctl::SYSTEM_UNIT_PATH,
+                    exec = exec,
+                    yerdd = yerdd.display().to_string()
+                )
+            );
+        }
         yerd_service_ctl::ServiceCtl::new(&yerdd).stop();
         if !yerd_service_ctl::wait_for_exit() {
             return Err(Refusal::new(
@@ -451,17 +583,56 @@ mod unix_impl {
             ));
         }
         let linger = yerd_service_ctl::install_linux_unit(&yerdd).map_err(|e| {
+            let restart = yerd_service_ctl::ServiceCtl::new(&yerdd).start();
             Refusal::new(
-                crate::t!("cli-commands-daemon-register-failed", error = e.to_string()),
+                super::register_failure_message(e.to_string(), restart.map_err(|e| e.to_string())),
                 1,
             )
         })?;
+        report_registered(&unit_path, &yerdd, linger);
+        Ok(())
+    }
+
+    /// The user unit's text, `None` when there is none. Any other read error
+    /// refuses, so an unreadable unit is never treated as absent.
+    #[cfg(target_os = "linux")]
+    fn read_existing_unit(unit_path: &std::path::Path) -> Result<Option<String>, Refusal> {
+        match std::fs::read_to_string(unit_path) {
+            Ok(content) => Ok(Some(content)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(Refusal::new(
+                crate::t!(
+                    "cli-commands-daemon-cannot-read",
+                    path = unit_path.display().to_string(),
+                    error = e.to_string()
+                ),
+                EX_CONFIG,
+            )),
+        }
+    }
+
+    /// Print the unit that systemd now runs, with the `yerdd` from its files,
+    /// and whether lingering is on.
+    #[cfg(target_os = "linux")]
+    fn report_registered(
+        unit_path: &std::path::Path,
+        yerdd: &std::path::Path,
+        linger: yerd_service_ctl::LingerOutcome,
+    ) {
+        use yerd_service_ctl::LingerOutcome;
+
+        let shown_unit = running_unit(unit_path);
+        let shown_yerdd = std::fs::read_to_string(&shown_unit)
+            .ok()
+            .as_deref()
+            .and_then(yerd_service_ctl::unit_exec_start)
+            .map_or_else(|| yerdd.display().to_string(), str::to_owned);
         println!(
             "yerd: {}",
             crate::t!(
                 "cli-commands-daemon-registered-systemd",
-                unit = unit_path.display().to_string(),
-                yerdd = yerdd.display().to_string()
+                unit = shown_unit,
+                yerdd = shown_yerdd
             )
         );
         println!("yerd: {}", crate::t!("cli-commands-daemon-running"));
@@ -476,7 +647,6 @@ mod unix_impl {
                 );
             }
         }
-        Ok(())
     }
 
     #[cfg(target_os = "linux")]
@@ -606,9 +776,21 @@ mod unix_impl {
             yerd_service_ctl::wait_for_exit()
         }
 
+        /// The output of `systemctl --user is-enabled yerd` (it exits non-zero
+        /// for a disabled unit, so only stdout counts). Empty if it can't run.
+        pub fn unit_enable_state() -> String {
+            std::process::Command::new("systemctl")
+                .args(["--user", "is-enabled", "yerd"])
+                .output()
+                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+                .unwrap_or_default()
+        }
+
         /// Whether the unit can be written, without changing it: create the
         /// unit dir, then open an existing unit for append or create and remove
-        /// a probe file beside a missing one.
+        /// a probe file beside a missing one. Removing the generated unit needs
+        /// the same permission, which an append-only directory refuses, so a
+        /// failed removal of the probe fails it.
         pub fn probe_unit_writable(unit_path: &Path, exists: bool) -> Result<(), String> {
             let parent = unit_path.parent().ok_or_else(|| {
                 crate::t!(
@@ -648,8 +830,13 @@ mod unix_impl {
                         error = e.to_string()
                     )
                 })?;
-            let _ = std::fs::remove_file(&probe);
-            Ok(())
+            std::fs::remove_file(&probe).map_err(|e| {
+                crate::t!(
+                    "cli-commands-daemon-cannot-write-to",
+                    path = parent.display().to_string(),
+                    error = e.to_string()
+                )
+            })
         }
     }
 
@@ -784,6 +971,116 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(msg.contains("/usr/bin/yerdd"), "{msg}");
+    }
+
+    #[test]
+    fn linux_unit_plan_table() {
+        let old = yerd_service_ctl::render_systemd_unit(Path::new("/nix/store/old/bin/yerdd"));
+        let edited = format!("{old}# mine\n");
+        let cases = [
+            (false, None, LinuxUnitPlan::Write),
+            (false, Some(old.as_str()), LinuxUnitPlan::Write),
+            (false, Some(edited.as_str()), LinuxUnitPlan::Write),
+            (true, None, LinuxUnitPlan::UseSystem),
+            (true, Some(old.as_str()), LinuxUnitPlan::RemoveGenerated),
+            (true, Some(edited.as_str()), LinuxUnitPlan::KeepUser),
+            (true, Some(""), LinuxUnitPlan::KeepUser),
+        ];
+        for (system_unit, existing, want) in cases {
+            assert_eq!(
+                linux_unit_plan(system_unit, existing),
+                want,
+                "system_unit={system_unit} existing={existing:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn register_failure_message_reports_a_failed_restart() {
+        let restarted = register_failure_message("cannot remove x".to_owned(), Ok(()));
+        assert!(restarted.contains("cannot remove x"), "{restarted}");
+        let stopped =
+            register_failure_message("cannot remove x".to_owned(), Err("no manager".to_owned()));
+        assert!(stopped.contains("cannot remove x"), "{stopped}");
+        assert!(stopped.contains("no manager"), "{stopped}");
+        assert_ne!(restarted, stopped);
+    }
+
+    #[test]
+    fn foreign_system_yerdd_table() {
+        let unit = |exec: &str| format!("[Service]\nExecStart={exec} serve\n");
+        let own = unit("/home/u/.yerd/bin/yerdd");
+        let other = unit("/usr/local/bin/yerdd");
+        let is_own = |p: &Path| p == Path::new("/home/u/.yerd/bin/yerdd");
+        let cases = [
+            (
+                LinuxUnitPlan::UseSystem,
+                Some(other.as_str()),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (
+                LinuxUnitPlan::RemoveGenerated,
+                Some(other.as_str()),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (LinuxUnitPlan::UseSystem, Some(own.as_str()), None),
+            (LinuxUnitPlan::KeepUser, Some(other.as_str()), None),
+            (LinuxUnitPlan::Write, Some(other.as_str()), None),
+            (LinuxUnitPlan::UseSystem, None, None),
+            (LinuxUnitPlan::UseSystem, Some("[Service]\n"), None),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=%h/.yerd/bin/yerdd serve\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=-/usr/local/bin/yerdd serve\n"),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=$HOME/.yerd/bin/yerdd serve\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=/usr/local/bin/yerdd serve --verbose\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=\"/opt/my yerd/yerdd\" serve\n"),
+                None,
+            ),
+        ];
+        for (plan, system_unit, want) in cases {
+            assert_eq!(
+                foreign_system_yerdd(plan, system_unit, is_own),
+                want,
+                "plan={plan:?} system_unit={system_unit:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn enable_needs_write_table() {
+        let cases = [
+            ("enabled\n", false),
+            ("static\n", false),
+            ("generated", false),
+            ("transient", false),
+            ("alias", false),
+            ("disabled\n", true),
+            ("enabled-runtime", true),
+            ("indirect", true),
+            ("linked", true),
+            ("masked", true),
+            ("", true),
+        ];
+        for (state, want) in cases {
+            assert_eq!(enable_needs_write(state), want, "{state:?}");
+        }
     }
 
     #[test]

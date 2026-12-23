@@ -117,6 +117,15 @@ daemon service (the systemd unit's `ExecStart=`, or the macOS LaunchDaemon's
 program) runs a `yerdd` from a different directory. Updating this install's
 files would leave that daemon on its old version.
 
+On Linux, a unit in `~/.config/systemd/user` is the registered service, since
+it shadows one that the system configuration provides. Without one, the
+check uses `/etc/systemd/user/yerd.service` through the command that systemd
+has loaded (`systemctl --user show yerd`), so a drop-in that replaces
+`ExecStart=` counts. A registered path that is a symlink to this install's
+`yerdd` passes. The system unit isn't checked when no systemd user manager
+answers, or when its command isn't a plain path to `yerdd` (a wrapper such as
+`env`), because there is nothing to compare.
+
 The CLI refuses to apply an update that belongs to the other kind of install:
 a desktop app `yerd` talking to a headless daemon is told to run the headless
 install's `yerd update --yes`, and a headless `yerd` talking to the desktop

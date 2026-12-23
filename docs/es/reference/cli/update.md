@@ -127,6 +127,16 @@ actualización preparada, o bien el servicio del demonio registrado (el
 ejecuta un `yerdd` de otro directorio. Actualizar los archivos de esta
 instalación dejaría ese demonio en su versión antigua.
 
+En Linux, una unidad en `~/.config/systemd/user` es el servicio registrado, ya
+que oculta la que proporciona la configuración del sistema. Sin ella, la
+comprobación usa `/etc/systemd/user/yerd.service` a través del comando que
+systemd ha cargado (`systemctl --user show yerd`), así que un drop-in que
+reemplaza `ExecStart=` cuenta. Una ruta registrada que es un enlace simbólico
+al `yerdd` de esta instalación pasa la comprobación. La unidad del sistema no
+se comprueba cuando no responde ningún gestor de usuario de systemd, o cuando
+su comando no es una ruta simple a `yerdd` (un envoltorio como `env`), porque
+no hay nada con qué compararla.
+
 La CLI se niega a aplicar una actualización que pertenece al otro tipo de
 instalación: a un `yerd` de la aplicación de escritorio que habla con un demonio
 sin interfaz se le indica que ejecute el `yerd update --yes` de la instalación
