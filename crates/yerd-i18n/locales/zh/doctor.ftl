@@ -41,6 +41,8 @@ doctor-fpm-failed-remedy = 运行 `yerd doctor fix` 自动修复，或运行 `ye
 doctor-service-failed-title = 服务异常
 doctor-service-failed-detail = { $service } 服务未运行。
 doctor-service-failed-remedy = 运行 `yerd service restart { $id }` 重启
+doctor-stale-service-title = 残留的服务设置
+doctor-stale-service-detail = { $service } 未安装，但 Yerd 仍保留着之前安装时的设置，因此无法通过“添加服务”再次添加。“执行安全修复”会清除这些设置，数据会保留。
 
 doctor-override-title = 请检查服务配置覆盖项
 doctor-override-detail-key = { $path } 第 { $line } 行：{ $key } - { $problem }

@@ -9,7 +9,7 @@ Beide lezen uit de daemon, die alle runtime-state beheert. De CLI is een dunne c
 
 ## In de desktop-app {#in-the-desktop-app}
 
-De pagina **Diagnose** (vast onderaan de zijbalk) toont dezelfde diagnose als de CLI, als lijst met een detailpaneel ernaast. De lijst groepeert elke bevinding onder **Problemen**, **Waarschuwingen** en **Info**; selecteer er een om alle details en een kopieerbaar herstelcommando te zien. **Veilige oplossingen uitvoeren** in de werkbalk voert de veilige herstelacties met één klik uit (een vastgelopen PHP-FPM-pool herstarten), en **Opnieuw controleren** voert de diagnose opnieuw uit. Op een gezonde machine toont het paneel **Geen problemen gevonden**; kan de daemon geen diagnose uitvoeren, dan toont het **Gezondheidscontrole niet beschikbaar** met een knop **Opnieuw controleren**.
+De pagina **Diagnose** (vast onderaan de zijbalk) toont dezelfde diagnose als de CLI, als lijst met een detailpaneel ernaast. De lijst groepeert elke bevinding onder **Problemen**, **Waarschuwingen** en **Info**; selecteer er een om alle details en een kopieerbaar herstelcommando te zien. **Veilige oplossingen uitvoeren** in de werkbalk voert de veilige herstelacties met één klik uit (een vastgelopen PHP-FPM-pool herstarten, of de achtergebleven instellingen van een service opruimen), en **Opnieuw controleren** voert de diagnose opnieuw uit. Op een gezonde machine toont het paneel **Geen problemen gevonden**; kan de daemon geen diagnose uitvoeren, dan toont het **Gezondheidscontrole niet beschikbaar** met een knop **Opnieuw controleren**.
 
 <ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="De pagina Diagnose in de Yerd-desktop-app, met een PHP-updatewaarschuwing geselecteerd en het commando om het op te lossen" />
 
@@ -144,6 +144,7 @@ Als er niets mis is:
 | `NoSites` | `Ok` | Er zijn nog geen sites geconfigureerd. | `yerd park <dir>` of `yerd link <name> <dir>` |
 | `DomainShadowed` | `Warn` | Twee sites claimen hetzelfde domein, dus een van beide is uit de routering gehaald. Welke site wint, kan afhangen van de volgorde waarin mappen worden gescand en kan dus bij een herstart veranderen (meestal het gevolg van een met de hand bewerkte configuratie). | Maak de domeinen van elke site uniek met `yerd domain remove` of `yerd domain primary` |
 | `ServiceOverrideInvalid` | `Warn` | Een regel in het met de hand bewerkte bestand `conf.d/50-local.<ext>` van een service noemt een directive die Yerd zelf beheert, of is helemaal geen directive. Eén bevinding per foute regel, met bestandsnaam en regelnummer. | Bewerk het bestand (Yerd herschrijft het nooit) en voer daarna `yerd service restart <SVC>` uit |
+| `StaleServiceEntry` | `Warn` | Een service heeft geen geïnstalleerde versie, maar Yerd bewaart nog de instellingen, meestal achtergebleven na een verwijdering in een oudere Yerd, dus Service toevoegen weigert hem. **Automatisch op te lossen**; de gegevens blijven bewaard. | `yerd doctor fix` |
 | `OutboundProxyUnreachable` | `Warn` | De uitgaande proxy die Yerd gebruikt (handmatig of gedetecteerd) accepteerde geen TCP-verbinding, dus downloads en updatecontroles mislukken. De melding noemt de proxy (wachtwoord verborgen) en waar die vandaan komt. | `yerd network proxy test`, en repareer daarna de proxy of voer `yerd network proxy off` uit |
 | `OutboundProxyPacUnsupported` | `Warn` | De modus Systeem vond een PAC-script of WPAD en geen vaste proxy. Yerd kan PAC niet uitvoeren en maakt dus direct verbinding. Zie [Uitgaande proxy](./corporate-networks). | Stel de proxy handmatig in, of draai een lokale proxy die PAC begrijpt, zoals px: `yerd network proxy set http://127.0.0.1:3128` |
 | `AllGood` | `Ok` | Verder is er niets mis. | _(geen)_ |
@@ -177,7 +178,7 @@ no automatic fixes were applicable
 
 #### Automatische oplossingen zijn alleen de veilige {#auto-fixes-are-safe-only}
 
-`doctor fix` voert zelf alleen snelle, idempotente herstelacties zonder rechten uit: **een vastgelopen PHP-FPM-pool herstarten** en **de CA-bundle van de meegeleverde PHP opnieuw opbouwen** (`cacert.pem`) als die ontbreekt of verouderd is. Alles waarvoor rechten nodig zijn of wat gevolgen heeft, laat hij aan jou over. Dat verschijnt onder "still needs attention" met het exacte commando:
+`doctor fix` voert zelf alleen snelle, idempotente herstelacties zonder rechten uit: **een vastgelopen PHP-FPM-pool herstarten**, **de CA-bundle van de meegeleverde PHP opnieuw opbouwen** (`cacert.pem`) als die ontbreekt of verouderd is, en **de achtergebleven instellingen van een service opruimen** (de gegevens blijven bewaard). Alles waarvoor rechten nodig zijn of wat gevolgen heeft, laat hij aan jou over. Dat verschijnt onder "still needs attention" met het exacte commando:
 
 - De CA vertrouwen (`sudo yerd elevate trust`)
 - De DNS-resolver installeren (`sudo yerd elevate resolver`)
@@ -192,7 +193,7 @@ no automatic fixes were applicable
 
 ```text
 1. daemon builds a StatusReport
-2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle
+2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle; a stale service entry becomes ClearStaleServiceEntry
 3. daemon performs each restart, recording success/failure  ->  "applied fixes"
 4. daemon re-builds a fresh StatusReport and re-diagnoses
 5. remaining Warn/Fail findings  ->  "still needs attention"

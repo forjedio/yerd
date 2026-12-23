@@ -498,6 +498,7 @@ pub enum ServiceRunState {
 /// [`StatusReport::services`]. Every field is integer-only / string / bool so
 /// the enclosing `Response` keeps its `Eq` derive (no floats on the wire).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ServiceStatus {
     /// Stable service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
     /// `"meilisearch"`, `"versitygw"`).
@@ -546,6 +547,11 @@ pub struct ServiceStatus {
     /// Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_available: Option<String>,
+    /// True for a single-instance engine whose config entry exists while no
+    /// version is installed; such an entry blocks Add Service until cleared.
+    /// Additive: omitted when `false`, and absent from older daemons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale_entry: bool,
 }
 
 /// One installable service *type* for the "Add Service" dialog, returned in
@@ -853,6 +859,11 @@ pub enum DiagnosisCode {
     /// The resolver is installed and points at Yerd, but a probe name under the
     /// TLD does not resolve to Yerd.
     TldNotResolving,
+    /// A single-instance service has no installed version, but Yerd still
+    /// keeps its config entry, which blocks Add Service. Remedy: `yerd doctor
+    /// fix` (auto-fixable; the service's data is kept). See
+    /// [`ServiceStatus::stale_entry`].
+    StaleServiceEntry,
     /// Everything checks out.
     AllGood,
 }

@@ -13,6 +13,7 @@ daemon-services-unknown-site = 未知的站点 { $site }
 daemon-services-site-not-laravel-artisan = 站点 { $site } 不是 Laravel 应用（缺少 artisan 文件）
 daemon-services-site-not-laravel = 站点 { $site } 不是 Laravel 应用
 daemon-services-instance-exists = { $id } 已存在
+daemon-services-instance-stale = { $name } 仍保留着之前安装时的设置。请打开“诊断”并选择“执行安全修复”（或运行 `yerd doctor fix`）清除这些设置，然后再次添加 { $name }。
 daemon-services-port-reserved = 端口 { $port } 已预留
 daemon-services-no-free-port = 没有可用端口
 daemon-services-relink-persist-failed = 重新关联后保存配置

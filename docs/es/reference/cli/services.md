@@ -108,6 +108,8 @@ yerd service restart postgres
 | `yerd service overrides <SVC>` | Lista las directivas definidas actualmente para un servicio (`no hay sobrescrituras` cuando no hay ninguna). | `yerd service overrides mysql` |
 | `yerd service logs <SVC> [--lines <N>]` | Imprime el final del registro del servicio. `--lines` vale 100 por defecto. | `yerd service logs mysql --lines 200` |
 
+`set-port`, `set` / `unset` y `set-autostart` necesitan que el motor esté instalado: en un motor sin ninguna versión instalada se rechazan con el comando `yerd service install` que debes ejecutar.
+
 ```sh
 yerd service set-port redis 6380
 yerd service logs mysql              # last 100 lines

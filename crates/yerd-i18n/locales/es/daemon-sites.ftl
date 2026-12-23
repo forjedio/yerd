@@ -134,7 +134,6 @@ daemon-project-start = iniciar { $engine }
 daemon-project-start-failed = iniciar { $engine }: { $message }
 daemon-project-service-mismatch = { $engine } { $current } está instalado pero { $file } pide { $prefix }; cámbialo con `yerd service change-version { $engine } <version>`
 daemon-project-service-unavailable = no hay ninguna versión de { $engine } que coincida con { $prefix } disponible para esta plataforma
-daemon-project-service-stale = { $engine }: { $message } (elimina una entrada obsoleta con `yerd service remove { $engine }`)
 daemon-project-ext-php-missing = no se pueden comprobar las extensiones: PHP { $php } no está instalado
 daemon-project-ext-no-modules = no se pueden comprobar las extensiones: PHP { $php } no listó sus módulos
 daemon-project-ext = extensión { $name }

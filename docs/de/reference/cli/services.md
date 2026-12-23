@@ -109,6 +109,8 @@ yerd service restart postgres
 | `yerd service overrides <SVC>` | Die aktuell für einen Dienst gesetzten Direktiven auflisten (`keine Overrides`, wenn es keine gibt). | `yerd service overrides mysql` |
 | `yerd service logs <SVC> [--lines <N>]` | Das Ende des Protokolls des Dienstes ausgeben. `--lines` ist standardmäßig 100. | `yerd service logs mysql --lines 200` |
 
+`set-port`, `set` / `unset` und `set-autostart` setzen eine installierte Engine voraus: Bei einer Engine ohne installierte Version werden sie mit dem auszuführenden `yerd service install`-Befehl abgelehnt.
+
 ```sh
 yerd service set-port redis 6380
 yerd service logs mysql              # last 100 lines

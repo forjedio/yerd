@@ -9,7 +9,7 @@ Ambos leen del demonio, que posee todo el estado en tiempo de ejecución. La CLI
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-La página **Diagnóstico** (fijada en la parte inferior de la barra lateral) refleja el diagnóstico de la CLI como una lista con un panel de detalles al lado. La lista agrupa cada hallazgo en **Problemas**, **Advertencias** e **Información**; selecciona uno para ver todos sus detalles y un comando de solución que se puede copiar. **Aplicar correcciones seguras** en la barra de herramientas aplica las reparaciones seguras de un clic (reiniciar un pool de PHP-FPM que ha fallado), y **Volver a comprobar** vuelve a ejecutar el diagnóstico. En una máquina sana, el panel muestra **No se encontraron problemas**; si el demonio no puede ejecutar el diagnóstico, muestra **Diagnóstico no disponible** con un botón **Volver a comprobar**.
+La página **Diagnóstico** (fijada en la parte inferior de la barra lateral) refleja el diagnóstico de la CLI como una lista con un panel de detalles al lado. La lista agrupa cada hallazgo en **Problemas**, **Advertencias** e **Información**; selecciona uno para ver todos sus detalles y un comando de solución que se puede copiar. **Aplicar correcciones seguras** en la barra de herramientas aplica las reparaciones seguras de un clic (reiniciar un pool de PHP-FPM que ha fallado, o eliminar los ajustes sobrantes de un servicio), y **Volver a comprobar** vuelve a ejecutar el diagnóstico. En una máquina sana, el panel muestra **No se encontraron problemas**; si el demonio no puede ejecutar el diagnóstico, muestra **Diagnóstico no disponible** con un botón **Volver a comprobar**.
 
 <ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="La página Diagnóstico de la app de escritorio de Yerd, con un aviso de actualización de PHP seleccionado y su comando de solución" />
 
@@ -144,6 +144,7 @@ Cuando no hay ningún problema:
 | `NoSites` | `Ok` | Aún no hay sitios configurados. | `yerd park <dir>` o `yerd link <name> <dir>` |
 | `DomainShadowed` | `Warn` | Dos sitios reclaman el mismo dominio, así que uno se ha quitado del enrutamiento. Qué sitio gana puede depender del orden de exploración de directorios, así que puede cambiar al reiniciar (suele ser resultado de una configuración editada a mano). | Haz que los dominios de cada sitio sean únicos con `yerd domain remove` o `yerd domain primary` |
 | `ServiceOverrideInvalid` | `Warn` | Una línea del archivo `conf.d/50-local.<ext>` editado a mano de un servicio indica una directiva que gestiona el propio Yerd, o no se interpreta como ninguna directiva. Un hallazgo por cada línea incorrecta, con el nombre del archivo y el número de línea. | Edita el archivo (Yerd nunca lo reescribe) y luego `yerd service restart <SVC>` |
+| `StaleServiceEntry` | `Warn` | Un servicio no tiene ninguna versión instalada, pero Yerd aún guarda sus ajustes, normalmente por una desinstalación en una versión anterior de Yerd, así que Añadir servicio lo rechaza. **Se corrige automáticamente**; los datos se conservan. | `yerd doctor fix` |
 | `OutboundProxyUnreachable` | `Warn` | El proxy saliente que usa Yerd (manual o detectado) no aceptó una conexión TCP, así que las descargas y las comprobaciones de actualizaciones fallarán. El mensaje indica el proxy (con la contraseña oculta) y de dónde procede. | `yerd network proxy test`, y luego corrige el proxy o ejecuta `yerd network proxy off` |
 | `OutboundProxyPacUnsupported` | `Warn` | El modo Sistema encontró un script PAC o WPAD y ningún proxy fijo. Yerd no puede evaluar PAC, así que se conecta directamente. Consulta [Proxy saliente](./corporate-networks). | Configura el proxy manualmente o ejecuta un proxy local compatible con PAC, como px: `yerd network proxy set http://127.0.0.1:3128` |
 | `AllGood` | `Ok` | No hay ningún otro problema. | _(ninguna)_ |
@@ -177,7 +178,7 @@ no automatic fixes were applicable
 
 #### Las correcciones automáticas son solo las seguras {#auto-fixes-are-safe-only}
 
-`doctor fix` solo aplica por su cuenta reparaciones rápidas, idempotentes y sin privilegios: **reiniciar un pool de PHP-FPM que ha fallado** y **reconstruir el paquete de CA del PHP incluido** (`cacert.pem`) cuando falta o está obsoleto. Todo lo privilegiado o con consecuencias se deja para que lo ejecutes tú, y aparece en "still needs attention" con el comando exacto:
+`doctor fix` solo aplica por su cuenta reparaciones rápidas, idempotentes y sin privilegios: **reiniciar un pool de PHP-FPM que ha fallado**, **reconstruir el paquete de CA del PHP incluido** (`cacert.pem`) cuando falta o está obsoleto, y **eliminar los ajustes sobrantes de un servicio** (sus datos se conservan). Todo lo privilegiado o con consecuencias se deja para que lo ejecutes tú, y aparece en "still needs attention" con el comando exacto:
 
 - Confiar en la CA (`sudo yerd elevate trust`)
 - Instalar el resolvedor DNS (`sudo yerd elevate resolver`)
@@ -192,7 +193,7 @@ no automatic fixes were applicable
 
 ```text
 1. daemon builds a StatusReport
-2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle
+2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle; a stale service entry becomes ClearStaleServiceEntry
 3. daemon performs each restart, recording success/failure  ->  "applied fixes"
 4. daemon re-builds a fresh StatusReport and re-diagnoses
 5. remaining Warn/Fail findings  ->  "still needs attention"

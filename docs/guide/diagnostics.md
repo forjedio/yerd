@@ -9,7 +9,7 @@ Both read from the daemon, which owns all runtime state. The CLI is a thin clien
 
 ## In the desktop app
 
-The **Doctor** page (pinned at the bottom of the sidebar) mirrors the CLI's diagnostics as a list with a details panel beside it. The list groups every finding under **Problems**, **Warnings** and **Info**; select one to see its full detail and a copyable remedy command. **Run safe fixes** in the toolbar applies the safe one-click repairs (restarting a failed PHP-FPM pool), and **Re-check** re-runs diagnostics. On a healthy machine the panel shows **No problems found**; if the daemon can't run diagnostics it shows **Health check unavailable** with a **Re-check** button.
+The **Doctor** page (pinned at the bottom of the sidebar) mirrors the CLI's diagnostics as a list with a details panel beside it. The list groups every finding under **Problems**, **Warnings** and **Info**; select one to see its full detail and a copyable remedy command. **Run safe fixes** in the toolbar applies the safe one-click repairs (restarting a failed PHP-FPM pool, or clearing a service's leftover settings), and **Re-check** re-runs diagnostics. On a healthy machine the panel shows **No problems found**; if the daemon can't run diagnostics it shows **Health check unavailable** with a **Re-check** button.
 
 <ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="The Doctor page in the Yerd desktop app, a PHP update warning selected with its fix command" />
 
@@ -144,6 +144,7 @@ When nothing is wrong:
 | `NoSites` | `Ok` | No sites configured yet. | `yerd park <dir>` or `yerd link <name> <dir>` |
 | `DomainShadowed` | `Warn` | Two sites claim the same domain, so one was dropped from routing. Which site wins can depend on directory scan order, so it may change on restart (usually the result of a hand-edited config). | Make each site's domains unique with `yerd domain remove` or `yerd domain primary` |
 | `ServiceOverrideInvalid` | `Warn` | A line in a service's hand-edited `conf.d/50-local.<ext>` file names a directive Yerd manages itself, or reads as no directive at all. One finding per bad line, naming the file and line number. | Edit the file (Yerd never rewrites it), then `yerd service restart <SVC>` |
+| `StaleServiceEntry` | `Warn` | A service has no installed version but Yerd still keeps its settings, usually left by an uninstall in an older Yerd, so Add service refuses it. **Auto-fixable**; data is kept. | `yerd doctor fix` |
 | `OutboundProxyUnreachable` | `Warn` | The outbound proxy Yerd is using (manual or detected) didn't accept a TCP connection, so downloads and update checks will fail. The message names the proxy (password redacted) and where it came from. | `yerd network proxy test`, then fix the proxy or run `yerd network proxy off` |
 | `OutboundProxyPacUnsupported` | `Warn` | System mode found a PAC script or WPAD and no fixed proxy. Yerd can't evaluate PAC, so it connects directly. See [Outbound Proxy](./corporate-networks). | Set the proxy manually, or run a local PAC-aware proxy such as px: `yerd network proxy set http://127.0.0.1:3128` |
 | `AllGood` | `Ok` | Nothing else is wrong. | _(none)_ |
@@ -177,7 +178,7 @@ no automatic fixes were applicable
 
 #### Auto-fixes are safe-only
 
-`doctor fix` only applies fast, idempotent, unprivileged repairs on its own: **restarting a failed PHP-FPM pool**, and **rebuilding the bundled PHP's CA bundle** (`cacert.pem`) when it's missing or stale. Everything privileged or consequential is left for you to run, surfaced under "still needs attention" with the exact command:
+`doctor fix` only applies fast, idempotent, unprivileged repairs on its own: **restarting a failed PHP-FPM pool**, **rebuilding the bundled PHP's CA bundle** (`cacert.pem`) when it's missing or stale, and **clearing a service's leftover settings** (its data is kept). Everything privileged or consequential is left for you to run, surfaced under "still needs attention" with the exact command:
 
 - Trusting the CA (`sudo yerd elevate trust`)
 - Installing the DNS resolver (`sudo yerd elevate resolver`)
@@ -192,7 +193,7 @@ no automatic fixes were applicable
 
 ```text
 1. daemon builds a StatusReport
-2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle
+2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle; a stale service entry becomes ClearStaleServiceEntry
 3. daemon performs each restart, recording success/failure  ->  "applied fixes"
 4. daemon re-builds a fresh StatusReport and re-diagnoses
 5. remaining Warn/Fail findings  ->  "still needs attention"

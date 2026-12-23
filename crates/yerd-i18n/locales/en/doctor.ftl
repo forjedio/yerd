@@ -41,6 +41,8 @@ doctor-fpm-failed-remedy = fixed automatically by `yerd doctor fix`, or restart 
 doctor-service-failed-title = Service failed
 doctor-service-failed-detail = The { $service } service is not running.
 doctor-service-failed-remedy = restart with `yerd service restart { $id }`
+doctor-stale-service-title = Leftover service settings
+doctor-stale-service-detail = { $service } isn't installed, but Yerd still has its settings from an earlier install, so it can't be added again from Add service. Run safe fixes clears them; its data is kept.
 
 doctor-override-title = Service override needs attention
 doctor-override-detail-key = { $path } line { $line }: { $key } - { $problem }

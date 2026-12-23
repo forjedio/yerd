@@ -41,6 +41,8 @@ doctor-fpm-failed-remedy = wird von `yerd doctor fix` automatisch behoben, oder 
 doctor-service-failed-title = Dienst ausgefallen
 doctor-service-failed-detail = Der Dienst { $service } läuft nicht.
 doctor-service-failed-remedy = starte neu mit `yerd service restart { $id }`
+doctor-stale-service-title = Übrig gebliebene Diensteinstellungen
+doctor-stale-service-detail = { $service } ist nicht installiert, aber Yerd hat noch seine Einstellungen von einer früheren Installation, daher kann er nicht erneut über „Dienst hinzufügen“ hinzugefügt werden. „Sichere Korrekturen ausführen“ entfernt sie; seine Daten bleiben erhalten.
 
 doctor-override-title = Dienst-Override braucht Aufmerksamkeit
 doctor-override-detail-key = { $path } Zeile { $line }: { $key } - { $problem }

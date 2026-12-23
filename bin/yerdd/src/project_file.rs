@@ -1398,18 +1398,6 @@ impl Applier<'_> {
                 self.applied(Verb::Installed, format!("{engine} {label}"))
                     .await;
             }
-            Response::Error {
-                code: ErrorCode::InstanceAlreadyExists,
-                message,
-            } => {
-                self.fail(tr!(
-                    self.lang(),
-                    "daemon-project-service-stale",
-                    engine = engine,
-                    message = message
-                ))
-                .await;
-            }
             Response::Error { message, .. } => {
                 self.fail(install_failed(
                     self.lang(),

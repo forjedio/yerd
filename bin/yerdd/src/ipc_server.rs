@@ -1385,6 +1385,30 @@ async fn run_doctor_fix(state: &DaemonState) -> Response {
                     },
                 });
             }
+            yerd_doctor::FixAction::ClearStaleServiceEntry(id) => {
+                if let Some(ok) = crate::services::clear_stale_entry(&id, state).await {
+                    let service = crate::services::registry()
+                        .get(&id)
+                        .map_or_else(|| id.clone(), |def| def.display_name().to_owned());
+                    performed.push(yerd_ipc::FixResult {
+                        code: yerd_ipc::DiagnosisCode::StaleServiceEntry,
+                        ok,
+                        message: if ok {
+                            tr!(
+                                state.lang(),
+                                "daemon-ipc-doctor-service-entry-cleared",
+                                service = service
+                            )
+                        } else {
+                            tr!(
+                                state.lang(),
+                                "daemon-ipc-doctor-service-entry-clear-failed",
+                                service = service
+                            )
+                        },
+                    });
+                }
+            }
             other => {
                 tracing::warn!(?other, "unhandled doctor auto-fix action");
             }
@@ -7101,6 +7125,47 @@ Subject: Captured\r\n\r\nhi\r\n";
             }
             other => panic!("expected DoctorFix, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn dispatch_doctor_fix_clears_a_stale_service_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state.config.lock().await.services.instances.insert(
+            "mariadb".to_owned(),
+            yerd_config::ServiceInstance::default(),
+        );
+
+        match dispatch(Request::Diagnose, &state).await {
+            Response::Diagnoses { items } => assert!(items
+                .iter()
+                .any(|d| d.code == yerd_ipc::DiagnosisCode::StaleServiceEntry)),
+            other => panic!("expected Diagnosis, got {other:?}"),
+        }
+
+        match dispatch(Request::DoctorFix, &state).await {
+            Response::DoctorFix { report } => {
+                let fix = report
+                    .performed
+                    .iter()
+                    .find(|r| r.code == yerd_ipc::DiagnosisCode::StaleServiceEntry)
+                    .expect("stale entry fix should have run");
+                assert!(fix.ok, "{}", fix.message);
+                assert!(fix.message.contains("MariaDB"), "{}", fix.message);
+                assert!(!report
+                    .manual
+                    .iter()
+                    .any(|d| d.code == yerd_ipc::DiagnosisCode::StaleServiceEntry));
+            }
+            other => panic!("expected DoctorFix, got {other:?}"),
+        }
+        assert!(!state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("mariadb"));
     }
 
     /// Lay down a fake installed version: `data/php/php-<v>/{sbin/php-fpm,bin/php}`.

@@ -9,7 +9,7 @@
 
 ## 在桌面应用中 {#in-the-desktop-app}
 
-**诊断**页面（固定在侧边栏底部）以列表加旁边的详情面板的形式，呈现与 CLI 相同的诊断结果。列表把每条结果归入**问题**、**警告**和**信息**三组；选中一条即可查看完整详情和可复制的修复命令。工具栏中的**执行安全修复**会应用安全的一键修复（重启失败的 PHP-FPM 进程池），**重新检查**会重新运行诊断。在健康的机器上，面板显示**未发现问题**；如果守护进程无法运行诊断，则会显示**健康检查不可用**，并提供**重新检查**按钮。
+**诊断**页面（固定在侧边栏底部）以列表加旁边的详情面板的形式，呈现与 CLI 相同的诊断结果。列表把每条结果归入**问题**、**警告**和**信息**三组；选中一条即可查看完整详情和可复制的修复命令。工具栏中的**执行安全修复**会应用安全的一键修复（重启失败的 PHP-FPM 进程池，或清除服务的残留设置），**重新检查**会重新运行诊断。在健康的机器上，面板显示**未发现问题**；如果守护进程无法运行诊断，则会显示**健康检查不可用**，并提供**重新检查**按钮。
 
 <ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="Yerd 桌面应用中的诊断页面，选中了一条 PHP 更新警告及其修复命令" />
 
@@ -144,6 +144,7 @@ yerd doctor
 | `NoSites` | `Ok` | 尚未配置任何站点。 | `yerd park <dir>` 或 `yerd link <name> <dir>` |
 | `DomainShadowed` | `Warn` | 两个站点声明了同一个域名，因此其中一个被从路由中移除。哪个站点胜出可能取决于目录扫描顺序，因此重启后可能会变化（通常是手动编辑配置导致的）。 | 使用 `yerd domain remove` 或 `yerd domain primary`，让每个站点的域名都唯一 |
 | `ServiceOverrideInvalid` | `Warn` | 某个服务的手动编辑文件 `conf.d/50-local.<ext>` 中，有一行指定了由 Yerd 自己管理的指令，或者根本无法识别为指令。每个有问题的行对应一条结果，并给出文件和行号。 | 编辑该文件（Yerd 从不重写它），然后运行 `yerd service restart <SVC>` |
+| `StaleServiceEntry` | `Warn` | 某个服务没有已安装的版本，但 Yerd 仍保留着它的设置（通常是旧版 Yerd 卸载时遗留的），因此“添加服务”会拒绝添加它。**可自动修复**，数据会保留。 | `yerd doctor fix` |
 | `OutboundProxyUnreachable` | `Warn` | Yerd 正在使用的出站代理（手动设置或自动检测）不接受 TCP 连接，因此下载和更新检查都会失败。消息会给出代理（隐去密码）及其来源。 | 运行 `yerd network proxy test`，然后修复代理，或运行 `yerd network proxy off` |
 | `OutboundProxyPacUnsupported` | `Warn` | 自动检测模式发现了 PAC 脚本或 WPAD，但没有固定的代理。Yerd 无法执行 PAC，因此会直接连接。请参阅[出站代理](./corporate-networks)。 | 手动设置代理，或运行一个支持 PAC 的本地代理（例如 px）：`yerd network proxy set http://127.0.0.1:3128` |
 | `AllGood` | `Ok` | 没有其他问题。 | _（无）_ |
@@ -177,7 +178,7 @@ no automatic fixes were applicable
 
 #### 自动修复只做安全的操作 {#auto-fixes-are-safe-only}
 
-`doctor fix` 只会自行执行快速、幂等且无需特权的修复：**重启失败的 PHP-FPM 进程池**，以及在内置 PHP 的 CA 证书包（`cacert.pem`）缺失或过期时**重建该证书包**。所有需要特权或影响较大的操作都留给你来执行，并在“仍需处理”下给出确切的命令：
+`doctor fix` 只会自行执行快速、幂等且无需特权的修复：**重启失败的 PHP-FPM 进程池**、在内置 PHP 的 CA 证书包（`cacert.pem`）缺失或过期时**重建该证书包**，以及**清除服务的残留设置**（数据会保留）。所有需要特权或影响较大的操作都留给你来执行，并在“仍需处理”下给出确切的命令：
 
 - 信任 CA（`sudo yerd elevate trust`）
 - 安装 DNS 解析器（`sudo yerd elevate resolver`）
@@ -192,7 +193,7 @@ no automatic fixes were applicable
 
 ```text
 1. daemon builds a StatusReport
-2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle
+2. plan_auto_fixes(report)  ->  failed FPM pools become RestartFpm; a stale PHP CA bundle becomes RebuildPhpCaBundle; a stale service entry becomes ClearStaleServiceEntry
 3. daemon performs each restart, recording success/failure  ->  "applied fixes"
 4. daemon re-builds a fresh StatusReport and re-diagnoses
 5. remaining Warn/Fail findings  ->  "still needs attention"

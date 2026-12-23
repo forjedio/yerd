@@ -1481,6 +1481,7 @@ fn status_services_appear_only_when_non_empty() {
         error: None,
         supports_overrides: false,
         update_available: None,
+        stale_entry: false,
     }];
     let s = serde_json::to_string(&report).unwrap();
     assert!(
@@ -1623,6 +1624,7 @@ fn diagnosis_code_each_variant_byte_shape() {
         ),
         (DiagnosisCode::StaleResolver, r#""stale_resolver""#),
         (DiagnosisCode::TldNotResolving, r#""tld_not_resolving""#),
+        (DiagnosisCode::StaleServiceEntry, r#""stale_service_entry""#),
         (DiagnosisCode::AllGood, r#""all_good""#),
     ];
     for (code, expected) in cases {
@@ -2079,6 +2081,7 @@ fn response_services_per_site_instance_byte_shape() {
             error: Some("artisan reverb:start exited with code 1".into()),
             supports_overrides: false,
             update_available: None,
+            stale_entry: false,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2459,6 +2462,7 @@ fn response_services_byte_shape() {
             error: None,
             supports_overrides: false,
             update_available: None,
+            stale_entry: false,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2488,6 +2492,7 @@ fn response_services_supports_overrides_byte_shape() {
             error: None,
             supports_overrides: true,
             update_available: None,
+            stale_entry: false,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2503,6 +2508,59 @@ fn service_status_without_supports_overrides_decodes_as_false() {
     let s = r#"{"type":"services","services":[{"service":"redis","display_name":"Redis (Valkey)","installed_versions":["8"],"selected_version":"8","state":"running","pid":42,"listen":"127.0.0.1:6379","port":6379,"enabled":true,"supports_databases":false}]}"#;
     match serde_json::from_str::<Response>(s).unwrap() {
         Response::Services { services } => assert!(!services[0].supports_overrides),
+        other => panic!("expected Response::Services, got {other:?}"),
+    }
+}
+
+/// `stale_entry` is additive: omitted from the wire when `false` and emitted
+/// last when `true`.
+#[test]
+fn response_services_stale_entry_byte_shape() {
+    let mut status = ServiceStatus {
+        service: "mariadb".into(),
+        display_name: "MariaDB".into(),
+        installed_versions: vec![],
+        selected_version: None,
+        state: ServiceRunState::Stopped,
+        pid: None,
+        listen: None,
+        port: 3306,
+        enabled: true,
+        supports_databases: true,
+        type_id: "mariadb".into(),
+        site: None,
+        error: None,
+        supports_overrides: false,
+        update_available: None,
+        stale_entry: false,
+    };
+    let r = Response::Services {
+        services: vec![status.clone()],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"services","services":[{"service":"mariadb","display_name":"MariaDB","installed_versions":[],"selected_version":null,"state":"stopped","pid":null,"listen":null,"port":3306,"enabled":true,"supports_databases":true,"type_id":"mariadb"}]}"#
+    );
+    status.stale_entry = true;
+    let r = Response::Services {
+        services: vec![status],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"services","services":[{"service":"mariadb","display_name":"MariaDB","installed_versions":[],"selected_version":null,"state":"stopped","pid":null,"listen":null,"port":3306,"enabled":true,"supports_databases":true,"type_id":"mariadb","stale_entry":true}]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+/// An older daemon's payload, which has no `stale_entry` key at all, still
+/// decodes and reads as "not stale".
+#[test]
+fn service_status_without_stale_entry_decodes_as_false() {
+    let s = r#"{"type":"services","services":[{"service":"redis","display_name":"Redis (Valkey)","installed_versions":["8"],"selected_version":"8","state":"running","pid":42,"listen":"127.0.0.1:6379","port":6379,"enabled":true,"supports_databases":false}]}"#;
+    match serde_json::from_str::<Response>(s).unwrap() {
+        Response::Services { services } => assert!(!services[0].stale_entry),
         other => panic!("expected Response::Services, got {other:?}"),
     }
 }
@@ -2525,6 +2583,7 @@ fn service_status_update_available_skipped_when_none() {
         error: None,
         supports_overrides: true,
         update_available: None,
+        stale_entry: false,
     };
     let s = serde_json::to_string(&status).unwrap();
     assert!(!s.contains("update_available"), "{s}");
