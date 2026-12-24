@@ -38,7 +38,21 @@ el sistema.
 
 ## Instalación {#install}
 
-Descarga la última **versión estable** desde la
+En macOS, instala Yerd con [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew instala la última versión estable. A partir de ahí, Yerd se actualiza
+solo desde dentro de la app, igual que una instalación con el `.dmg`.
+
+¿Ya instalaste Yerd desde el `.dmg`? Ejecuta
+`brew install --cask --adopt forjedio/tap/yerd` en su lugar, para que Homebrew
+se haga cargo de la app existente en vez de detenerse porque
+`/Applications/Yerd.app` ya existe.
+
+Sin Homebrew, o en Linux, descarga la última **versión estable** desde la
 [página de versiones](https://github.com/forjedio/yerd/releases):
 
 | Plataforma | Arquitectura | Descarga |
@@ -88,8 +102,8 @@ actualizaciones desde la app vuelven a funcionar a partir de esta versión.
 
 La ventana del instalador `.dmg` de macOS: arrastra **Yerd** sobre **Aplicaciones** para instalarlo.
 
-En macOS eso convierte la configuración en, básicamente, **arrastrar y soltar**:
-arrastra Yerd a Aplicaciones y ábrelo. En Linux, el paquete añade `yerd` a tu `PATH`
+En macOS eso convierte la configuración en un **único comando**, o en arrastrar y
+soltar con el `.dmg`: instala Yerd y ábrelo. En Linux, el paquete añade `yerd` a tu `PATH`
 automáticamente. Todo lo demás ocurre dentro de la app.
 
 ::: tip ¿Prefieres la terminal o compilar desde el código fuente?
@@ -237,7 +251,11 @@ de puertos de macOS). Deshacerlos requiere root, y **no** se pueden deshacer una
 que los binarios han desaparecido: por eso, sin `sudo`, yerd te avisa e imprime los
 comandos manuales exactos para limpiarlos más tarde. Añade `--yes` para omitir la
 confirmación en scripts. Una instalación `.deb` se elimina de la forma habitual
-(`sudo apt purge yerd`); la app de macOS se arrastra a la Papelera. Todos los detalles
+(`sudo apt purge yerd`); la app de macOS se arrastra a la Papelera. Si instalaste
+con Homebrew, ejecuta `brew uninstall --cask yerd` después de `sudo yerd uninstall`
+en su lugar; añade `--zap` para eliminar también las cachés y preferencias de la
+app, su tarea del demonio en segundo plano y su carpeta de datos. `--zap` no puede
+deshacer los cambios de sistema, así que ejecuta primero `sudo yerd uninstall`. Todos los detalles
 en la [referencia de Desinstalar](../reference/cli/uninstall).
 
 ## Y ahora, ¿qué? {#where-to-next}

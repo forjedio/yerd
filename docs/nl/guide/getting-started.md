@@ -38,7 +38,21 @@ bij het opstarten start.
 
 ## Installeren {#install}
 
-Download de nieuwste **stabiele release** van de
+Op macOS installeer je Yerd met [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew installeert de nieuwste stabiele release. Daarna werkt Yerd zichzelf
+bij vanuit de app, net als bij een installatie via de `.dmg`.
+
+Heb je Yerd al via de `.dmg` geïnstalleerd? Gebruik dan
+`brew install --cask --adopt forjedio/tap/yerd`, zodat Homebrew de bestaande
+app overneemt in plaats van te stoppen omdat `/Applications/Yerd.app` al
+bestaat.
+
+Zonder Homebrew, of op Linux, download je de nieuwste **stabiele release** van de
 [releasepagina](https://github.com/forjedio/yerd/releases):
 
 | Platform | Architectuur | Download |
@@ -89,8 +103,8 @@ app werken vanaf deze versie weer.
 Het `.dmg`-installatievenster van macOS - sleep **Yerd** naar **Applications**
 om te installeren.
 
-Op macOS is de setup daarmee in feite **slepen en neerzetten**: sleep Yerd naar
-Applications en start hem. Op Linux zet het pakket `yerd` automatisch in je
+Op macOS is de setup daarmee **één opdracht**, of slepen en neerzetten met de
+`.dmg`: installeer Yerd en start hem. Op Linux zet het pakket `yerd` automatisch in je
 `PATH`. Al het andere hieronder gebeurt in de app.
 
 ::: tip Liever de terminal, of zelf bouwen vanaf de broncode?
@@ -244,7 +258,11 @@ poortomleiding op macOS). Die hebben root nodig om ongedaan te maken, en dat
 dus en toont hij de exacte handmatige opdrachten om ze later op te ruimen. Voeg
 `--yes` toe om de vraag in scripts over te slaan. Een `.deb`-installatie
 verwijder je op de gebruikelijke manier (`sudo apt purge yerd`); de macOS-app
-sleep je naar de Prullenmand. Alle details staan in de
+sleep je naar de Prullenmand. Heb je met Homebrew geïnstalleerd, voer dan na
+`sudo yerd uninstall` in plaats daarvan `brew uninstall --cask yerd` uit; voeg
+`--zap` toe om ook de caches en voorkeuren van de app, de daemon-taak op de
+achtergrond en de datamap te verwijderen. `--zap` kan de systeemwijzigingen niet
+terugdraaien, dus draai eerst `sudo yerd uninstall`. Alle details staan in de
 [referentie voor verwijderen](../reference/cli/uninstall).
 
 ## Hoe nu verder {#where-to-next}

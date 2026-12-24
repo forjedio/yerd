@@ -297,13 +297,21 @@ honest write-ups, including where the others are the better pick:
 
 ## 📦 Install
 
-Grab the latest release from the
+On macOS (Apple Silicon), install with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Switching from the `.dmg`? Use `brew install --cask --adopt forjedio/tap/yerd`.
+
+Otherwise, grab the latest release from the
 [releases page](https://github.com/forjedio/yerd/releases/latest). PHP,
 services and tools are downloaded on demand, only when you ask for them.
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple Silicon) | `Yerd_MacOS_AppleSilicon_v<ver>.dmg` | Open it, drag Yerd to Applications |
+| macOS (Apple Silicon), without Homebrew | `Yerd_MacOS_AppleSilicon_v<ver>.dmg` | Open it, drag Yerd to Applications |
 | Debian / Ubuntu (x86-64, arm64) | `Yerd_Linux_<arch>_v<ver>.deb` | `sudo apt install ./Yerd_Linux_<arch>_v<ver>.deb` |
 | Fedora (x86-64, arm64) | `Yerd_Linux_<arch>_v<ver>.rpm` | `sudo dnf install ./Yerd_Linux_<arch>_v<ver>.rpm` |
 | Arch (x86-64) | `Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` | `sudo pacman -U ./Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` |

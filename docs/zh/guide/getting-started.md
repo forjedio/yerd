@@ -22,7 +22,17 @@ Yerd 仅支持 Apple Silicon（arm64）Mac。没有面向 Intel（x86-64）的 m
 
 ## 安装 {#install}
 
-从[发布页面](https://github.com/forjedio/yerd/releases)获取最新的**稳定版本**：
+在 macOS 上，用 [Homebrew](https://brew.sh) 安装：
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew 会安装最新的稳定版本。之后，Yerd 会在应用内自行更新，与通过 `.dmg` 安装时相同。
+
+已经通过 `.dmg` 安装了 Yerd？请改为运行 `brew install --cask --adopt forjedio/tap/yerd`，让 Homebrew 接管现有的应用，而不是因为 `/Applications/Yerd.app` 已存在而停止。
+
+不使用 Homebrew，或在 Linux 上，请从[发布页面](https://github.com/forjedio/yerd/releases)获取最新的**稳定版本**：
 
 | 平台 | 架构 | 下载 |
 |---|---|---|
@@ -61,7 +71,7 @@ sudo dnf install ./Yerd_Linux_x86_64_v<ver>.rpm
 
 macOS 的 `.dmg` 安装窗口：将 **Yerd** 拖到 **Applications** 上即可安装。
 
-因此在 macOS 上，设置基本上就是**拖放**：把 Yerd 拖到“应用程序”文件夹并启动它。在 Linux 上，软件包会自动把 `yerd` 放到你的 `PATH` 中。下面的其余步骤都在应用内完成。
+因此在 macOS 上，设置只需**一条命令**，或者使用 `.dmg` 拖放：安装 Yerd 并启动它。在 Linux 上，软件包会自动把 `yerd` 放到你的 `PATH` 中。下面的其余步骤都在应用内完成。
 
 ::: tip 更喜欢终端，或想从源码构建？
 本指南中的所有操作都有对应的 `yerd` CLI 命令，请参阅 [CLI 参考](../reference/cli/)。应用内置了 CLI：打开 **设置 › 命令行工具**，在 macOS 上点击**安装**（Linux 软件包会自动将其放到 `PATH` 中）。如需改为从源码构建并运行，请参阅[从源码构建](/developer/building)。
@@ -150,7 +160,7 @@ sudo yerd uninstall      # recommended - also reverts the one-time elevate chang
 yerd uninstall           # without root - removes everything except the elevate changes
 ```
 
-请使用 **`sudo`** 运行，这样它还能撤销 `elevate` 所做的系统更改（信任存储中的 CA、`*.test` 解析器以及 macOS 端口重定向）。撤销这些更改需要 root，而且二进制文件一旦删除，它们就**无法**再被撤销；因此在没有 `sudo` 时，yerd 会发出警告，并打印之后手动清理所需的确切命令。在脚本中添加 `--yes` 可跳过确认提示。`.deb` 安装按常规方式移除（`sudo apt purge yerd`）；macOS 应用则拖到废纸篓即可。完整详情请参阅[卸载参考](../reference/cli/uninstall)。
+请使用 **`sudo`** 运行，这样它还能撤销 `elevate` 所做的系统更改（信任存储中的 CA、`*.test` 解析器以及 macOS 端口重定向）。撤销这些更改需要 root，而且二进制文件一旦删除，它们就**无法**再被撤销；因此在没有 `sudo` 时，yerd 会发出警告，并打印之后手动清理所需的确切命令。在脚本中添加 `--yes` 可跳过确认提示。`.deb` 安装按常规方式移除（`sudo apt purge yerd`）；macOS 应用则拖到废纸篓即可。如果你是用 Homebrew 安装的，请在 `sudo yerd uninstall` 之后改为运行 `brew uninstall --cask yerd`；添加 `--zap` 可同时移除应用的缓存和偏好设置、后台守护进程任务以及数据文件夹。`--zap` 无法撤销系统更改，因此请先运行 `sudo yerd uninstall`。完整详情请参阅[卸载参考](../reference/cli/uninstall)。
 
 ## 后续步骤 {#where-to-next}
 
