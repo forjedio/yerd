@@ -19,7 +19,8 @@ start de app (zie [De app draaien](#running-the-app)).
   aanmaakt en stopt met een melding als Rust ontbreekt, te oud is of rustup geen
   bruikbare toolchain heeft. Installeer of werk het bij via de rustup-rij in
   [Tools](./tooling), of draai `yerd install tool rustup`, dat
-  `rustup update stable` uitvoert als rustup er al is. Yerd gebruikt de eigen `rustc` van rustup in `~/.cargo/bin`, ook
+  `rustup update stable` uitvoert als rustup er al is. Is je standaardtoolchain
+  vastgezet of een nightly, voer dan eerst `rustup default stable` uit. Yerd gebruikt de eigen `rustc` van rustup in `~/.cargo/bin`, ook
   als een Rust van Homebrew of je distributie eerder in je `PATH` staat.
 - **Een C-toolchain** om de app te bouwen: op macOS de Xcode Command Line Tools
   (`xcode-select --install`), op Linux een C-linker (`cc`, bijvoorbeeld uit

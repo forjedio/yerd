@@ -64,10 +64,11 @@ Open de pagina **Tools** vanuit de zijbalk. Boven de tools staat een werkbalk, e
   verwijdert; `cloudflared` kan niet worden verwijderd zolang er een tunnel
   draait. `yerd install tool <id>` haalt altijd de nieuwste release op.
 - **Rust** is rustup, dat in `~/.cargo` staat. De tegel toont de versie van je
-  standaard-`rustc` en een knop **Bijwerken** die altijd beschikbaar is en
-  `rustup update stable --no-self-update` uitvoert; de oranje versie toont de
-  nieuwste stabiele Rust uit de updatecontrole als je standaard-`rustc` ouder
-  is. Er is geen menu **…**: Yerd werkt rustup zelf nooit bij en verwijdert het
+  standaard-`rustc`. Vindt de updatecontrole een nieuwere stabiele Rust dan je
+  standaard-`rustc`, dan wordt de tegel oranje en voert de knop **Bijwerken**
+  `rustup update stable --no-self-update` uit; anders wacht **Bijwerken**
+  uitgeschakeld in het menu **…**, net als bij elke andere tool. Het menu heeft
+  geen **Verwijderen**: Yerd werkt rustup zelf nooit bij en verwijdert het
   nooit.
 - De tegel van **Adminer** toont het domein als link die het in je browser
   opent, met **Wijzigen** om het te verplaatsen (zie [Adminer](#adminer)).
@@ -129,7 +130,9 @@ draait op de door Yerd beheerde Composer.
 ::: tip Rust bijwerken
 Klik op **Bijwerken** in de rij van rustup, of voer `yerd install tool rustup`
 uit, om de stabiele Rust-toolchain bij te werken. Is je standaardtoolchain
-vastgezet of een nightly, wissel dan daarna met `rustup default stable`.
+vastgezet of een nightly, wissel dan eerst met `rustup default stable`;
+**Bijwerken** verschijnt zodra je standaardtoolchain stable volgt en er een
+nieuwere stabiele versie is.
 :::
 
 ::: tip ngrok bijwerken

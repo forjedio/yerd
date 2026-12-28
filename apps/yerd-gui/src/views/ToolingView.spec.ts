@@ -948,7 +948,7 @@ describe("ToolingView", () => {
     await finishJob({ state: "succeeded" }, "Updated Go 1.27.5");
   });
 
-  it("shows Rust with its rustc version, an enabled Update and no menu", async () => {
+  it("shows an up-to-date Rust with its rustc version, a disabled Update in its menu and no Uninstall", async () => {
     stubIpc({
       tools: [
         installed("composer", "2.8.4"),
@@ -966,10 +966,56 @@ describe("ToolingView", () => {
     expect(tile.get('[data-testid="tool-version-rustup"]').text()).toBe("rustc 1.96.0");
     expect(tile.text()).toContain("rustup cargo rustc");
     expect(tile.find('[data-testid="tool-update-rustup"]').exists()).toBe(false);
-    expect(buttonIn(wrapper, "tool-tile-rustup", "Update").attributes("disabled")).toBeUndefined();
-    expect(wrapper.find('[aria-label="More actions for Rust"]').exists()).toBe(false);
+    expect(tile.findAll("button").some((b) => b.text().trim() === "Update")).toBe(false);
+    expect(wrapper.find('[aria-label="More actions for Rust"]').exists()).toBe(true);
     expect(wrapper.find('[aria-label="More actions for Composer"]').exists()).toBe(true);
     expect(wrapper.text()).toContain("rustup installs into ~/.cargo");
+    const item = menuItem(wrapper, "tool-menu-update-rustup");
+    expect(item.attributes("data-disabled")).toBeDefined();
+    expect(item.attributes("title")).toBe("Up to date");
+    expect(item.text()).toContain("Up to date");
+    expect(wrapper.find('[data-testid="tool-menu-uninstall-rustup"]').exists()).toBe(false);
+  });
+
+  it("explains a pinned default in the disabled Update of the Rust tile's menu", async () => {
+    stubIpc({
+      tools: [
+        installed("rustup", "1.29.0", {
+          default_toolchain: "1.85.0-aarch64-apple-darwin",
+          components: [{ name: "rustc", version: "1.85.0" }],
+        }),
+      ],
+    });
+    const wrapper = await mountView();
+    const tile = wrapper.get('[data-testid="tool-tile-rustup"]');
+    expect(tile.findAll("button").some((b) => b.text().trim() === "Update")).toBe(false);
+    const reason =
+      "Your default Rust toolchain is pinned or a nightly: run `rustup default stable` to follow stable updates";
+    const item = menuItem(wrapper, "tool-menu-update-rustup");
+    expect(item.attributes("data-disabled")).toBeDefined();
+    expect(item.attributes("title")).toBe(reason);
+    expect(item.text()).toContain(reason);
+    expect(wrapper.find('[data-testid="tool-menu-uninstall-rustup"]').exists()).toBe(false);
+  });
+
+  it("shows a visible Update on the Rust tile when a newer stable is known", async () => {
+    stubIpc({
+      tools: [
+        installed("rustup", "1.29.0", {
+          update_available: "1.101.0",
+          components: [{ name: "rustc", version: "1.96.0" }],
+        }),
+      ],
+    });
+    const wrapper = await mountView();
+    const tile = wrapper.get('[data-testid="tool-tile-rustup"]');
+    expect(tile.classes()).toContain("border-warning/50");
+    expect(tile.get('[data-testid="tool-update-rustup"]').text()).toBe("→ 1.101.0");
+    const update = buttonIn(wrapper, "tool-tile-rustup", "Update");
+    expect(update.attributes("disabled")).toBeUndefined();
+    expect(update.attributes("title")).toBe("Update to 1.101.0");
+    expect(wrapper.find('[aria-label="More actions for Rust"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tool-menu-uninstall-rustup"]').exists()).toBe(false);
   });
 
   it("updates the Rust toolchain from the rustup row", async () => {
@@ -993,11 +1039,15 @@ describe("ToolingView", () => {
   });
 
   it("points at rustup default when the default Rust is unchanged by the update", async () => {
-    const rustup = installed("rustup", "1.29.0", {
+    const before = installed("rustup", "1.29.0", {
+      update_available: "1.100.1",
+      components: [{ name: "rustc", version: "1.85.0" }],
+    });
+    const after = installed("rustup", "1.29.0", {
       default_toolchain: "1.85.0-aarch64-apple-darwin",
       components: [{ name: "rustc", version: "1.85.0" }],
     });
-    stubIpc({ tools: [rustup], after: [rustup] });
+    stubIpc({ tools: [before], after: [after] });
     const wrapper = await mountView();
     await buttonIn(wrapper, "tool-tile-rustup", "Update").trigger("click");
     await flushPromises();
@@ -1025,10 +1075,14 @@ describe("ToolingView", () => {
   });
 
   it("names no version when the default Rust is unchanged", async () => {
-    const rustup = installed("rustup", "1.29.0", {
+    const before = installed("rustup", "1.29.0", {
+      update_available: "1.100.1",
       components: [{ name: "rustc", version: "1.85.0" }],
     });
-    stubIpc({ tools: [rustup], after: [rustup] });
+    const after = installed("rustup", "1.29.0", {
+      components: [{ name: "rustc", version: "1.85.0" }],
+    });
+    stubIpc({ tools: [before], after: [after] });
     const wrapper = await mountView();
     await buttonIn(wrapper, "tool-tile-rustup", "Update").trigger("click");
     await flushPromises();
@@ -1037,11 +1091,12 @@ describe("ToolingView", () => {
   });
 
   it("names the new version when a stable default Rust changes", async () => {
-    const rustup = (rustc: string) =>
+    const rustup = (rustc: string, update?: string) =>
       installed("rustup", "1.29.0", {
+        update_available: update,
         components: [{ name: "rustc", version: rustc }],
       });
-    stubIpc({ tools: [rustup("1.95.0")], after: [rustup("1.100.1")] });
+    stubIpc({ tools: [rustup("1.95.0", "1.100.1")], after: [rustup("1.100.1")] });
     const wrapper = await mountView();
     await buttonIn(wrapper, "tool-tile-rustup", "Update").trigger("click");
     await flushPromises();
@@ -1049,16 +1104,8 @@ describe("ToolingView", () => {
     expect(toasts()).toContainEqual({ title: "Updated Rust to 1.100.1", detail: undefined });
   });
 
-  it("titles rustup's Update as a toolchain update when none is known", async () => {
-    stubIpc({ tools: [installed("rustup", "1.29.0")] });
-    const wrapper = await mountView();
-    expect(buttonIn(wrapper, "tool-tile-rustup", "Update").attributes("title")).toBe(
-      "Update the stable Rust toolchain",
-    );
-  });
-
   it("reports a failed Rust update", async () => {
-    stubIpc({ tools: [installed("rustup", "1.29.0")] });
+    stubIpc({ tools: [installed("rustup", "1.29.0", { update_available: "1.100.1" })] });
     const wrapper = await mountView();
     await buttonIn(wrapper, "tool-tile-rustup", "Update").trigger("click");
     await flushPromises();

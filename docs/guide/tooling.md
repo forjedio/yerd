@@ -62,10 +62,11 @@ Open the **Tooling** page from the sidebar. A toolbar sits above the tools, whic
   `cloudflared` can't be uninstalled while a tunnel is running.
   `yerd install tool <id>` always fetches the latest release.
 - **Rust** is rustup, which lives in `~/.cargo`. Its tile shows your default
-  `rustc` version and an **Update** button that is always available and runs
-  `rustup update stable --no-self-update`; the amber version shows the latest
-  stable Rust from the update check when your default `rustc` is older. It has
-  no **…** menu: Yerd never updates rustup itself and never uninstalls it.
+  `rustc` version. When the update check finds a newer stable Rust than your
+  default `rustc`, the tile turns amber and its **Update** button runs
+  `rustup update stable --no-self-update`; otherwise **Update** waits disabled
+  in the **…** menu like any other tool. The menu has no **Uninstall**: Yerd
+  never updates rustup itself and never uninstalls it.
 - **Adminer**'s tile shows its domain as a link that opens it in your browser,
   with **Change** to move it (see [Adminer](#adminer)).
 - **Install tooling** switches to the **Available** tab, where each tool you
@@ -124,7 +125,8 @@ Composer.
 ::: tip Updating Rust
 Click **Update** on the rustup row, or run `yerd install tool rustup`, to bring
 the stable Rust toolchain up to date. If your default toolchain is pinned or a
-nightly, switch it with `rustup default stable` afterwards.
+nightly, switch it with `rustup default stable` first; **Update** appears once
+your default tracks stable and a newer stable exists.
 :::
 
 ::: tip Updating ngrok

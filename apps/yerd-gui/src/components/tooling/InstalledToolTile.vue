@@ -19,9 +19,9 @@ import { componentLabel, isSelfManaged, monogram, tileName, updateReason } from 
  * commands (Adminer shows its domain instead). A tool with a known update gets
  * an amber border, the newer version and a visible Update button; otherwise
  * Update sits disabled in the "…" menu with its reason shown, since disabled
- * menu items take no hover. rustup keeps an always-enabled Update and has no
- * menu, as Yerd never uninstalls it. The view owns every action; this tile only
- * emits intents.
+ * menu items take no hover. Yerd never uninstalls rustup, so its menu has no
+ * Uninstall and it has no menu at all while its Update is visible. The view
+ * owns every action; this tile only emits intents.
  */
 const props = defineProps<{
   tool: ToolStatus;
@@ -41,7 +41,7 @@ const emit = defineEmits<{
 
 const name = computed(() => tileName(props.tool));
 const reason = computed(() => updateReason(props.tool, props.blocked));
-const showUpdate = computed(() => !!props.tool.update_available || isSelfManaged(props.tool));
+const showUpdate = computed(() => !!props.tool.update_available);
 const rustc = computed(() => props.tool.components?.find((c) => c.name === "rustc"));
 const version = computed(() => {
   if (isSelfManaged(props.tool) && rustc.value) return componentLabel(rustc.value);
@@ -99,7 +99,7 @@ const version = computed(() => {
           <RefreshCw v-else class="!size-3.5" />
           {{ $t("common.update") }}
         </Button>
-        <DropdownMenu v-if="!isSelfManaged(tool)">
+        <DropdownMenu v-if="!isSelfManaged(tool) || !tool.update_available">
           <DropdownMenuTrigger as-child>
             <Button
               variant="outline"
@@ -127,6 +127,7 @@ const version = computed(() => {
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
+              v-if="!isSelfManaged(tool)"
               class="text-destructive focus:bg-destructive/10 focus:text-destructive"
               :data-testid="`tool-menu-uninstall-${tool.id}`"
               @select="emit('uninstall')"

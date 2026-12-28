@@ -230,13 +230,15 @@ export function monogram(tool: ToolStatus): string {
 
 /**
  * Why an installed tool's Update is (or is not) available: Composer missing,
- * a known newer version, rustup's always-on stable update, or up to date.
+ * a known newer version, a pinned or nightly default Rust toolchain (the daemon
+ * reports no stable update for it), or up to date.
  * `blocked` is `needsComposer` for the tool.
  */
 export function updateReason(tool: ToolStatus, blocked: boolean): string {
   if (blocked) return t("tooling.view.composerRequired");
   if (tool.update_available) return t("tooling.view.updateTo", { version: tool.update_available });
-  return isSelfManaged(tool) ? t("tooling.view.updateRust") : t("tooling.view.upToDate");
+  if (pinnedDefault(tool)) return t("tooling.view.rustPinned");
+  return t("tooling.view.upToDate");
 }
 
 /**
@@ -253,8 +255,8 @@ export function needsComposer(t: ToolStatus, tools: ToolStatus[]): boolean {
 const SELF_MANAGED_TOOL = "rustup";
 
 /**
- * True for rustup: Yerd offers no Uninstall, and Update runs rustup's
- * stable-toolchain update, so it is always offered.
+ * True for rustup: Yerd offers no Uninstall, and its Update runs rustup's
+ * stable-toolchain update rather than a download.
  */
 export function isSelfManaged(t: ToolStatus): boolean {
   return t.id === SELF_MANAGED_TOOL;

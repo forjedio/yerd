@@ -401,7 +401,9 @@ describe("updateReason", () => {
   it.each([
     { name: "needs Composer", t: tool("laravel", { installed: true }), blocked: true, want: "Yerd's own Composer is required" },
     { name: "known update", t: tool("composer", { installed: true, update_available: "2.9.0" }), blocked: false, want: "Update to 2.9.0" },
-    { name: "rustup", t: tool("rustup", { installed: true }), blocked: false, want: "Update the stable Rust toolchain" },
+    { name: "rustup", t: tool("rustup", { installed: true }), blocked: false, want: "Up to date" },
+    { name: "rustup pinned", t: tool("rustup", { installed: true, default_toolchain: "1.85.0-aarch64-apple-darwin" }), blocked: false, want: "Your default Rust toolchain is pinned or a nightly" },
+    { name: "rustup with update", t: tool("rustup", { installed: true, update_available: "1.101.0" }), blocked: false, want: "Update to 1.101.0" },
     { name: "up to date", t: tool("bun", { installed: true }), blocked: false, want: "Up to date" },
   ])("$name", ({ t, blocked, want }) => {
     expect(updateReason(t, blocked)).toContain(want);
