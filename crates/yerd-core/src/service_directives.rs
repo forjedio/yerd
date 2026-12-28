@@ -347,6 +347,9 @@ pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), Overr
     {
         return err(OverrideValueErrorReason::IllegalCharacter);
     }
+    if dialect == OverrideDialect::ClickHouseXml && value.chars().any(is_xml_noncharacter) {
+        return err(OverrideValueErrorReason::IllegalCharacter);
+    }
     let quoted = match dialect {
         OverrideDialect::MyCnf | OverrideDialect::RedisConf => {
             value.chars().any(|c| matches!(c, '\'' | '"'))
@@ -357,6 +360,13 @@ pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), Overr
         return err(OverrideValueErrorReason::Quote);
     }
     Ok(())
+}
+
+/// U+FFFE and U+FFFF, which XML 1.0 forbids anywhere in a document. Its other
+/// forbidden characters are C0 controls, refused for every dialect, and lone
+/// surrogates, which a `str` cannot hold.
+fn is_xml_noncharacter(c: char) -> bool {
+    matches!(c, '\u{FFFE}' | '\u{FFFF}')
 }
 
 /// Render the managed sidecar (`10-yerd.<ext>`) body for a dialect: a header
@@ -1295,6 +1305,21 @@ mod tests {
                 "{value:?}"
             );
         }
+    }
+
+    #[test]
+    fn clickhouse_xml_values_refuse_xml_forbidden_characters() {
+        for value in ["a\u{FFFE}b", "\u{FFFF}", "a\u{1}b", "a\u{85}b"] {
+            assert_eq!(
+                validate_value(OverrideDialect::ClickHouseXml, value),
+                Err(OverrideError::Value {
+                    reason: OverrideValueErrorReason::IllegalCharacter
+                }),
+                "{value:?}"
+            );
+        }
+        assert!(validate_value(OverrideDialect::PostgresConf, "a\u{FFFE}b").is_ok());
+        assert!(validate_value(OverrideDialect::ClickHouseXml, "caf\u{e9} \u{FFFD}").is_ok());
     }
 
     #[test]

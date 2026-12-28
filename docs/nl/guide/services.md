@@ -778,14 +778,16 @@ voordat hij wordt geïnstalleerd. Een build die de controle niet doorstaat, stop
 
 ### Versies {#clickhouse-versions}
 
-De versielijst biedt **elke LTS-releaselijn plus de nieuwste stabiele lijn** aan,
-elk op de nieuwste patch (bijvoorbeeld `26.3` en `26.8` LTS en `26.12`
-stabiel). Yerd leest hem uit de eerste pagina van de GitHub-releases van ClickHouse en
-cachet hem 15 minuten. GitHub staat 60 niet-geauthenticeerde requests per uur toe vanaf
-één netwerk; zijn die op, dan meldt Yerd dat en toont het de gecachete lijst als het
-die heeft. De eerste pagina beslaat ongeveer de releases van de laatste paar weken, dus een lijn
-zonder nieuwe patch in die tijd valt uit de lijst tot de volgende patch. Een
-versie die je al hebt blijft draaien, en de data ervan blijft onaangeroerd.
+De versielijst biedt **elke LTS-releaselijn plus de nieuwste stabiele lijn**
+aan, elk op de nieuwste patch (bijvoorbeeld `26.3` en `26.8` LTS en `26.12`
+stabiel). Yerd leest hem uit de eerste pagina van de GitHub-releases van
+ClickHouse en cachet hem 15 minuten. GitHub staat 60 niet-geauthenticeerde
+requests per uur toe vanaf één netwerk; zijn die op, dan blijft Yerd de laatst
+gecachete lijst tonen, ook als die ouder is dan 15 minuten, en meldt het de
+limiet alleen als het geen gecachete lijst heeft. De eerste pagina beslaat
+ongeveer de releases van de laatste paar weken, dus een lijn zonder nieuwe patch
+in die tijd valt uit de lijst tot de volgende patch. Een versie die je al hebt
+blijft draaien, en de data ervan blijft onaangeroerd.
 
 In de CLI nemen `install`, `change-version` en `add` een exacte versie uit
 `yerd service available`. Zet in [`.yerd.toml`](./project-file) in plaats daarvan

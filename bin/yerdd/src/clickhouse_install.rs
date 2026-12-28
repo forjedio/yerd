@@ -297,22 +297,41 @@ pub(crate) async fn install(
     };
 
     let guard = crate::service_install::install_lock().await;
-    place_install(&guard, SERVICE_ID, version, dirs, |staging| {
+    let url = download.url.clone();
+    let version = version.clone();
+    let dirs = dirs.clone();
+    tokio::task::spawn_blocking(move || {
+        place(&guard, &version, &dirs, &payload, &download.url)?;
+        drop(payload);
+        Ok(guard)
+    })
+    .await
+    .map_err(|e| extract_msg(&url, e.to_string()))?
+}
+
+/// Place `payload` as the install of `version`, holding `guard`. Runs on a
+/// blocking thread: unpacking a tarball is synchronous file work.
+fn place(
+    guard: &InstallGuard,
+    version: &ServiceVersion,
+    dirs: &PlatformDirs,
+    payload: &Payload,
+    url: &str,
+) -> Result<(), ServiceError> {
+    place_install(guard, SERVICE_ID, version, dirs, |staging| {
         let bin = staging.join("bin");
         fs_ctx(std::fs::create_dir_all(&bin), &bin)?;
-        match &payload {
+        match payload {
             Payload::Primed(prime) => {
                 let target = bin.join("clickhouse");
                 fs_ctx(std::fs::rename(prime.binary(), &target), &target)?;
             }
-            Payload::Tarball(archive) => unpack(archive, staging, &download.url)?,
+            Payload::Tarball(archive) => unpack(archive, staging, url)?,
         }
         link_client(&bin)?;
-        require_file(staging, "bin/clickhouse", &download.url)?;
+        require_file(staging, "bin/clickhouse", url)?;
         write_version_marker(staging)
-    })?;
-    drop(payload);
-    Ok(guard)
+    })
 }
 
 /// What [`install`] places: a primed macOS binary or a Linux tarball.
@@ -322,7 +341,8 @@ enum Payload {
 }
 
 /// Stream `download` into a temp file and check it against its published
-/// digest; a mismatch drops (and so removes) the file.
+/// digest, hashing on a blocking thread; a mismatch drops (and so removes)
+/// the file.
 async fn fetch_verified(
     dl: &dyn Downloader,
     dirs: &PlatformDirs,
@@ -335,7 +355,11 @@ async fn fetch_verified(
         &crate::download::no_progress,
     )
     .await?;
-    let got = fs_ctx(crate::download::sha256_file(file.path()), file.path())?;
+    let path = file.path().to_path_buf();
+    let got =
+        tokio::task::spawn_blocking(move || fs_ctx(crate::download::sha256_file(&path), &path))
+            .await
+            .map_err(|e| extract_msg(&download.url, e.to_string()))??;
     mongodb::verify_sha256_hex(&got, &download.sha256, &download.url)?;
     Ok(file)
 }

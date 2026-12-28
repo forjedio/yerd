@@ -32,8 +32,12 @@ pub(crate) const RECEIVE_TIMEOUT_ARG: &str = "--receive_timeout=3600";
 /// The first bytes of every zip archive.
 const ZIP_MAGIC: &[u8; 4] = b"PK\x03\x04";
 
-/// The entry `BACKUP DATABASE <db> AS yerd_db` always writes: the database's
-/// own `CREATE` statement, stored under the renamed database.
+/// The manifest every `ClickHouse` backup archive carries at its root.
+const BACKUP_MANIFEST: &str = ".backup";
+
+/// The entry `BACKUP DATABASE <db> AS yerd_db` always writes beside
+/// [`BACKUP_MANIFEST`]: the database's own `CREATE` statement, stored under the
+/// renamed database.
 fn archive_db_entry() -> String {
     format!("metadata/{}.sql", database::NATIVE_ARCHIVE_DB)
 }
@@ -105,6 +109,25 @@ pub(crate) fn new_transfer(ctx: &DbCtx) -> Result<StagedFile, Response> {
     })
 }
 
+/// Pin a source already under the engine's snapshot directory to a private
+/// transfer name there, so deleting the snapshot mid-restore cannot take the
+/// archive away after the drop. A hard link when possible, else a copy.
+pub(crate) async fn pin_in_allowed(ctx: &DbCtx, source: &Path) -> Result<StagedFile, Response> {
+    let staged = new_transfer(ctx)?;
+    if tokio::fs::hard_link(source, staged.path()).await.is_ok() {
+        return Ok(staged);
+    }
+    tokio::fs::copy(source, staged.path()).await.map_err(|e| {
+        internal(tr!(
+            ctx.lang,
+            "daemon-db-write-failed",
+            path = staged.path().display().to_string(),
+            error = e.to_string()
+        ))
+    })?;
+    Ok(staged)
+}
+
 /// Copy a user file into the engine's snapshot directory, where the server is
 /// allowed to read it.
 pub(crate) async fn stage_into_allowed(ctx: &DbCtx, source: &Path) -> Result<StagedFile, Response> {
@@ -124,11 +147,12 @@ pub(crate) async fn stage_into_allowed(ctx: &DbCtx, source: &Path) -> Result<Sta
 ///
 /// Only `Replace` is supported: an archive restores a whole database, so
 /// replaying into an existing one is refused. The source must be a readable
-/// zip holding the `yerd_db` metadata entry every Yerd backup writes, and a
-/// source inside the engine's snapshot directory must also be named `*.zip`;
-/// anything else is copied there first. All of that is checked before anything
-/// is touched, so an archive the server could not restore never costs the
-/// database it would replace. An existing database is then saved as a safety
+/// zip holding the `.backup` manifest and the `yerd_db` metadata entry every
+/// Yerd backup writes, and a source inside the engine's snapshot directory must
+/// also be named `*.zip`. That source is pinned to a private transfer name
+/// beside it; anything else is copied there. All of that happens before
+/// anything is touched, so an archive the server could not restore, or a
+/// snapshot deleted mid-restore, never costs the database it would replace. An existing database is then saved as a safety
 /// snapshot when `safety` asks for one, dropped, and restored from the
 /// archive.
 pub(crate) async fn replay_native(
@@ -157,19 +181,12 @@ pub(crate) async fn replay_native(
             return Err(not_archive(ctx, source));
         }
     }
-    let staged = match inside {
-        Some(_) => None,
-        None => Some(
-            stage_into_allowed(ctx, source)
-                .await
-                .map_err(ReplayError::before)?,
-        ),
-    };
-    let archive = match (&staged, &inside) {
-        (Some(staged), _) => staged.path(),
-        (None, Some(path)) => path.as_path(),
-        (None, None) => source,
-    };
+    let staged = match &inside {
+        Some(path) => pin_in_allowed(ctx, path).await,
+        None => stage_into_allowed(ctx, source).await,
+    }
+    .map_err(ReplayError::before)?;
+    let archive = staged.path();
 
     if let Some(job) = job {
         job.phase("Preparing").await;
@@ -210,8 +227,9 @@ enum ArchiveCheck {
     NotYerdBackup,
 }
 
-/// Refuse a source that is not a zip whose central directory lists the
-/// `yerd_db` metadata entry. Only entry names are read, on a blocking thread.
+/// Refuse a source that is not a zip whose central directory lists both the
+/// `.backup` manifest and the `yerd_db` metadata entry. Only entry names are
+/// read, on a blocking thread.
 async fn check_archive(ctx: &DbCtx, source: &Path) -> Result<(), ReplayError> {
     let path = source.to_path_buf();
     let checked = tokio::task::spawn_blocking(move || inspect_archive(&path)).await;
@@ -238,15 +256,17 @@ fn inspect_archive(path: &Path) -> Result<(), ArchiveCheck> {
         return Err(ArchiveCheck::NotYerdBackup);
     }
     let archive = zip::ZipArchive::new(file).map_err(|_| ArchiveCheck::NotYerdBackup)?;
-    if archive.index_for_name(&archive_db_entry()).is_some() {
+    if archive.index_for_name(BACKUP_MANIFEST).is_some()
+        && archive.index_for_name(&archive_db_entry()).is_some()
+    {
         Ok(())
     } else {
         Err(ArchiveCheck::NotYerdBackup)
     }
 }
 
-/// The path the server should be given for `source` when it resolves to a
-/// file under the engine's snapshot directory, else `None`.
+/// `source` as a path below the rendered engine snapshot directory when it
+/// resolves to a file there, else `None`.
 ///
 /// The server checks `backups.allowed_path` lexically, so the result is the
 /// rendered (not canonical) engine directory joined with the file's path

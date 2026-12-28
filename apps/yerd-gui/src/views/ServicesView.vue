@@ -482,13 +482,16 @@ async function confirmPort(close: () => void): Promise<void> {
   const end = beginBusy(`port:${s.service}`);
   close();
   try {
-    if (port !== s.port) {
-      await setServicePort(s.service, port);
-      toast.success(t("services.port.set", { name: s.display_name, port: String(port) }), t("services.port.restartToApply"));
-    }
-    if (hasNative && native !== s.secondary_port) {
-      await setServicePort(s.service, native, true);
-      toast.success(t("services.port.set", { name: s.display_name, port: String(native) }), t("services.port.restartToApply"));
+    const changes: { value: number; secondary: boolean }[] = [];
+    if (port !== s.port) changes.push({ value: port, secondary: false });
+    if (hasNative && native !== s.secondary_port) changes.push({ value: native, secondary: true });
+    if (port === s.secondary_port) changes.reverse();
+    for (const change of changes) {
+      await setServicePort(s.service, change.value, change.secondary);
+      toast.success(
+        t("services.port.set", { name: s.display_name, port: String(change.value) }),
+        t("services.port.restartToApply"),
+      );
     }
     await load({ force: true });
   } catch (e) {

@@ -834,15 +834,16 @@ Build, der die Prüfung nicht besteht, bricht die Installation ab.
 ### Versionen {#clickhouse-versions}
 
 Die Versionsliste bietet **jede LTS-Release-Linie plus die neueste stabile
-Linie**, jeweils mit ihrem neuesten Patch (zum Beispiel `26.3` und `26.8` LTS und
-`26.12` stabil). Yerd liest sie von der ersten Seite der GitHub-Releases von
-ClickHouse und speichert sie 15 Minuten im Cache. GitHub erlaubt 60
-nicht authentifizierte Anfragen pro Stunde aus einem Netzwerk; sind die
-aufgebraucht, sagt Yerd das und zeigt die zwischengespeicherte Liste, falls es
-eine hat. Die erste Seite deckt ungefähr die Releases der letzten Wochen ab,
-sodass eine Linie ohne neuen Patch in dieser Zeit bis zu ihrem nächsten Patch aus
-der Liste fällt. Eine Version, die du schon hast, läuft weiter, und ihre Daten
-bleiben unberührt.
+Linie**, jeweils mit ihrem neuesten Patch (zum Beispiel `26.3` und `26.8` LTS
+und `26.12` stabil). Yerd liest sie von der ersten Seite der GitHub-Releases von
+ClickHouse und speichert sie 15 Minuten im Cache. GitHub erlaubt 60 nicht
+authentifizierte Anfragen pro Stunde aus einem Netzwerk; sind die aufgebraucht,
+zeigt Yerd weiter die zuletzt zwischengespeicherte Liste, auch wenn sie älter
+als 15 Minuten ist, und meldet das Limit nur, wenn es keine zwischengespeicherte
+Liste hat. Die erste Seite deckt ungefähr die Releases der letzten Wochen ab,
+sodass eine Linie ohne neuen Patch in dieser Zeit bis zu ihrem nächsten Patch
+aus der Liste fällt. Eine Version, die du schon hast, läuft weiter, und ihre
+Daten bleiben unberührt.
 
 In der CLI nehmen `install`, `change-version` und `add` eine exakte Version aus
 `yerd service available`. In [`.yerd.toml`](./project-file) pinnst du stattdessen

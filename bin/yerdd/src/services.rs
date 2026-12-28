@@ -512,16 +512,29 @@ pub(crate) async fn ensure_and_persist(
     let (type_id, site) = parse_wire_id(wire);
     let vstr = version.as_ref().map(ToString::to_string);
     persist_instance(state, wire, |inst| {
-        inst.version = vstr;
-        inst.port = Some(port);
-        if secondary_port.is_some() {
-            inst.secondary_port = secondary_port;
-        }
-        inst.site = site;
+        record_started(inst, vstr, port, secondary_port, site);
         let _ = &type_id;
     })
     .await
     .map(|_| ())
+}
+
+/// Record a started instance's version, port and site. The secondary port it
+/// started on is kept only when none is stored: one stored meanwhile (a
+/// `set_service_port` during the start) is the user's newer choice.
+fn record_started(
+    inst: &mut ServiceInstance,
+    version: Option<String>,
+    port: u16,
+    secondary_port: Option<u16>,
+    site: Option<String>,
+) {
+    inst.version = version;
+    inst.port = Some(port);
+    if inst.secondary_port.is_none() {
+        inst.secondary_port = secondary_port;
+    }
+    inst.site = site;
 }
 
 /// `change-version <svc> <new>` - switch a versioned engine's installed version.
@@ -1662,13 +1675,15 @@ pub async fn set_service_port(
             ),
         );
     }
-    {
-        let cfg = state.config.lock().await;
-        let inst = cfg.services.instances.get(service_id);
-        let primary = inst.and_then(|i| i.port).unwrap_or(def.default_port());
-        let second = secondary_port_of(&*def, inst);
-        let mut reserved = reserved_ports(&cfg);
-        if inst.is_some() {
+    if let Err(resp) = require_installed(&def, lang, &state.dirs) {
+        return resp;
+    }
+    let resp = try_persist_instance(state, service_id, |cfg, inst| {
+        let current = cfg.services.instances.get(service_id);
+        let primary = current.and_then(|i| i.port).unwrap_or(def.default_port());
+        let second = secondary_port_of(&*def, current);
+        let mut reserved = reserved_ports(cfg);
+        if current.is_some() {
             reserved.remove(&primary);
             if let Some(p) = second {
                 reserved.remove(&p);
@@ -1676,21 +1691,17 @@ pub async fn set_service_port(
         }
         let other = if secondary { Some(primary) } else { second };
         if reserved.contains(&port) || other == Some(port) {
-            return err(
+            return Err(err(
                 ErrorCode::PortInUse,
                 &tr!(lang, "daemon-services-port-in-use", port = port.to_string()),
-            );
+            ));
         }
-    }
-    if let Err(resp) = require_installed(&def, lang, &state.dirs) {
-        return resp;
-    }
-    let resp = persist_instance(state, service_id, |inst| {
         if secondary {
             inst.secondary_port = Some(port);
         } else {
             inst.port = Some(port);
         }
+        Ok(())
     })
     .await
     .unwrap_or_else(|resp| resp);
@@ -2340,6 +2351,21 @@ async fn persist_instance(
     wire: &str,
     f: impl FnOnce(&mut ServiceInstance),
 ) -> Result<Response, Response> {
+    try_persist_instance(state, wire, |_, inst| {
+        f(inst);
+        Ok(())
+    })
+    .await
+}
+
+/// Like [`persist_instance`], but `f` also sees the current config and may
+/// refuse with a response; its check and the save happen under one config
+/// lock, so two concurrent calls can never both pass a check on stale state.
+async fn try_persist_instance(
+    state: &DaemonState,
+    wire: &str,
+    f: impl FnOnce(&Config, &mut ServiceInstance) -> Result<(), Response>,
+) -> Result<Response, Response> {
     let mut cfg = state.config.lock().await;
     let (_, site) = parse_wire_id(wire);
     let mut next = cfg.clone();
@@ -2351,7 +2377,7 @@ async fn persist_instance(
             site: site.clone(),
             ..ServiceInstance::default()
         });
-    f(inst);
+    f(&cfg, inst)?;
     match save_cfg(&next, state) {
         Response::Ok => {
             *cfg = next;
@@ -2602,7 +2628,7 @@ fn start_failure_response(
 
 fn service_error_code(e: &ServiceError) -> ErrorCode {
     match e {
-        ServiceError::PortInUse { .. } => ErrorCode::PortInUse,
+        ServiceError::PortInUse { .. } | ServiceError::PortsEqual { .. } => ErrorCode::PortInUse,
         ServiceError::VersionNotInstalled { .. } => ErrorCode::NotFound,
         ServiceError::VersionUnavailable { .. }
         | ServiceError::UnsupportedPlatform { .. }
@@ -4849,6 +4875,55 @@ mod tests {
         let ch = entry(&state, "clickhouse").await;
         assert_eq!(ch.secondary_port, Some(9001));
         assert_eq!(ch.port, None);
+    }
+
+    #[test]
+    fn record_started_keeps_a_secondary_port_stored_during_the_start() {
+        let mut inst = ServiceInstance {
+            secondary_port: Some(9100),
+            ..ServiceInstance::default()
+        };
+        record_started(&mut inst, Some("26.8".to_owned()), 8123, Some(9000), None);
+        assert_eq!(inst.secondary_port, Some(9100));
+        assert_eq!(inst.port, Some(8123));
+        assert_eq!(inst.version.as_deref(), Some("26.8"));
+
+        let mut fresh = ServiceInstance::default();
+        record_started(&mut fresh, None, 8123, Some(9000), None);
+        assert_eq!(fresh.secondary_port, Some(9000));
+
+        let mut redis = ServiceInstance::default();
+        record_started(&mut redis, None, 6379, None, None);
+        assert_eq!(redis.secondary_port, None);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_port_sets_never_store_one_port_twice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        install_fake(&state.dirs, "clickhouse", CH_LTS);
+        set_entry(&state, "clickhouse", ServiceInstance::default()).await;
+        for round in 0..20_u16 {
+            let port = 20_000 + round * 2;
+            let primary = {
+                let state = Arc::clone(&state);
+                tokio::spawn(
+                    async move { set_service_port("clickhouse", port, false, &state).await },
+                )
+            };
+            let native = {
+                let state = Arc::clone(&state);
+                tokio::spawn(
+                    async move { set_service_port("clickhouse", port, true, &state).await },
+                )
+            };
+            let results = [primary.await.unwrap(), native.await.unwrap()];
+            let ok = results.iter().filter(|r| matches!(r, Response::Ok)).count();
+            assert_eq!(ok, 1, "round {round}: {results:?}");
+            let ch = entry(&state, "clickhouse").await;
+            assert_ne!(ch.port, ch.secondary_port, "round {round}");
+            set_entry(&state, "clickhouse", ServiceInstance::default()).await;
+        }
     }
 
     #[tokio::test]

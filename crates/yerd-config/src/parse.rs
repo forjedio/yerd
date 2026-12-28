@@ -1986,6 +1986,13 @@ fn validate_ports(c: &Config) -> Result<(), ConfigError> {
     if c.db_snapshot_keep == Some(0) {
         return Err(ve(ValidateErrorReason::DbSnapshotKeepZero));
     }
+    if c.services
+        .instances
+        .values()
+        .any(|i| i.secondary_port.is_some() && i.secondary_port == i.port)
+    {
+        return Err(ve(ValidateErrorReason::ServiceSecondaryPortEqualsPort));
+    }
     // dns_port == 0 is allowed: 0 means ephemeral and must round-trip
     // (toml_byte_shape::dns_port_zero_round_trips); the zero-port guard
     // lives in the daemon's set_dns_port handler.

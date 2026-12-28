@@ -856,16 +856,17 @@ build qui échoue à cette vérification interrompt l'installation.
 
 ### Versions {#clickhouse-versions}
 
-La liste des versions propose **chaque branche LTS ainsi que la branche stable la
-plus récente**, chacune à son dernier correctif (par exemple `26.3` et `26.8` LTS
-et `26.12` stable). Yerd la lit sur la première page des versions publiées de
-ClickHouse sur GitHub et la met en cache pendant 15 minutes. GitHub autorise
+La liste des versions propose **chaque branche LTS ainsi que la branche stable
+la plus récente**, chacune à son dernier correctif (par exemple `26.3` et `26.8`
+LTS et `26.12` stable). Yerd la lit sur la première page des versions publiées
+de ClickHouse sur GitHub et la met en cache pendant 15 minutes. GitHub autorise
 60 requêtes non authentifiées par heure depuis un même réseau ; une fois cette
-limite atteinte, Yerd l'indique et affiche la liste en cache s'il en a une. La
-première page couvre à peu près les dernières semaines de publications : une
-branche sans nouveau correctif pendant cette période disparaît donc de la liste
-jusqu'à son prochain correctif. Une version que vous avez déjà continue de
-tourner, et ses données ne sont pas touchées.
+limite atteinte, Yerd continue d'afficher la dernière liste mise en cache, même
+si elle a plus de 15 minutes, et ne signale la limite que s'il n'a aucune liste
+en cache. La première page couvre à peu près les dernières semaines de
+publications : une branche sans nouveau correctif pendant cette période
+disparaît donc de la liste jusqu'à son prochain correctif. Une version que vous
+avez déjà continue de tourner, et ses données ne sont pas touchées.
 
 En CLI, `install`, `change-version` et `add` prennent une version exacte issue de
 `yerd service available`. Dans [`.yerd.toml`](./project-file), épinglez plutôt

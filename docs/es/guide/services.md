@@ -777,13 +777,15 @@ antes de instalarla. Una compilación que no pasa la comprobación detiene la in
 
 ### Versiones {#clickhouse-versions}
 
-La lista de versiones ofrece **todas las ramas LTS más la rama estable más nueva**,
-cada una en su parche más reciente (por ejemplo `26.3` y `26.8` LTS y `26.12`
-estable). Yerd la lee de la primera página de versiones de ClickHouse en GitHub y
-la guarda en caché durante 15 minutos. GitHub permite 60 peticiones sin autenticar por hora desde
-una misma red; cuando se agotan, Yerd lo indica y muestra la lista en caché si
-la tiene. La primera página cubre aproximadamente las últimas semanas de versiones, así que una rama
-sin un parche nuevo en ese tiempo desaparece de la lista hasta su siguiente parche. Una
+La lista de versiones ofrece **todas las ramas LTS más la rama estable más
+nueva**, cada una en su parche más reciente (por ejemplo `26.3` y `26.8` LTS y
+`26.12` estable). Yerd la lee de la primera página de versiones de ClickHouse en
+GitHub y la guarda en caché durante 15 minutos. GitHub permite 60 peticiones sin
+autenticar por hora desde una misma red; cuando se agotan, Yerd sigue mostrando
+la última lista que guardó en caché, aunque tenga más de 15 minutos, y solo
+avisa del límite cuando no tiene ninguna lista en caché. La primera página cubre
+aproximadamente las últimas semanas de versiones, así que una rama sin un parche
+nuevo en ese tiempo desaparece de la lista hasta su siguiente parche. Una
 versión que ya tienes sigue funcionando, y sus datos no se tocan.
 
 En la CLI, `install`, `change-version` y `add` aceptan una versión exacta de

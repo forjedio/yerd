@@ -15,10 +15,6 @@ use yerd_core::service_directives::{file_ext, xml_escape, OverrideDialect};
 /// (`<tcp_port from_env="..."/>` in [`render_clickhouse_config`]).
 pub const CLICKHOUSE_TCP_PORT_ENV: &str = "YERD_CLICKHOUSE_TCP_PORT";
 
-/// The environment variable `ClickHouse` reads its backups `allowed_path` from
-/// (see [`render_clickhouse_config`]).
-pub const CLICKHOUSE_BACKUPS_DIR_ENV: &str = "YERD_CLICKHOUSE_BACKUPS_DIR";
-
 /// Render a Redis/Valkey config: loopback-only, no password, foreground.
 ///
 /// Key invariants:
@@ -197,10 +193,12 @@ fn quote_pg_string(s: &str) -> String {
 /// Key invariants:
 /// - The file is named `clickhouse.conf`, which `ClickHouse` reads as YAML unless
 ///   its first non-blank character is `<`, so the body starts with the root tag.
-/// - The native port and the backups `allowed_path` come from the environment
-///   ([`CLICKHOUSE_TCP_PORT_ENV`], [`CLICKHOUSE_BACKUPS_DIR_ENV`]) through
-///   `from_env`, so this keeps the one-port render signature every engine
-///   shares; the launch plan sets both.
+/// - The native port comes from the environment ([`CLICKHOUSE_TCP_PORT_ENV`])
+///   through `from_env`, so this keeps the one-port render signature every
+///   engine shares; the launch plan sets it.
+/// - The backups `allowed_path` is `snapshots_root` written as escaped body
+///   text, not through `from_env`: builds differ on whether a substituted value
+///   is escaped, and a path may hold `&` or `<`.
 /// - The `mysql`, `postgresql`, `interserver`, `https`, `grpc` and
 ///   `prometheus` listeners are never opened: they come only from `ClickHouse`'s
 ///   embedded default config, which a config file replaces.
@@ -212,7 +210,12 @@ fn quote_pg_string(s: &str) -> String {
 /// - Query-level settings (`max_memory_usage`) belong under
 ///   `<profiles><default>`: at the top level the server refuses to start.
 #[must_use]
-pub fn render_clickhouse_config(http_port: u16, datadir: &Path, log_path: &Path) -> String {
+pub fn render_clickhouse_config(
+    http_port: u16,
+    datadir: &Path,
+    log_path: &Path,
+    snapshots_root: &Path,
+) -> String {
     let dir = |sub: &str| {
         let mut path = datadir.join(sub).display().to_string();
         if !path.ends_with('/') {
@@ -225,6 +228,11 @@ pub fn render_clickhouse_config(http_port: u16, datadir: &Path, log_path: &Path)
     let user_files = dir("user_files");
     let format_schemas = dir("format_schemas");
     let log = xml_escape(&log_path.display().to_string());
+    let mut backups = snapshots_root.display().to_string();
+    if !backups.ends_with('/') {
+        backups.push('/');
+    }
+    let backups = xml_escape(&backups);
     format!(
         "<clickhouse>\n\
          \x20   <!-- Managed by Yerd: regenerated on every start; do not edit by hand. -->\n\
@@ -232,7 +240,7 @@ pub fn render_clickhouse_config(http_port: u16, datadir: &Path, log_path: &Path)
          \x20   <http_port>{http_port}</http_port>\n\
          \x20   <tcp_port from_env=\"{CLICKHOUSE_TCP_PORT_ENV}\"/>\n\
          \x20   <backups>\n\
-         \x20       <allowed_path from_env=\"{CLICKHOUSE_BACKUPS_DIR_ENV}\"/>\n\
+         \x20       <allowed_path>{backups}</allowed_path>\n\
          \x20   </backups>\n\
          \x20   <path>{path}</path>\n\
          \x20   <tmp_path>{tmp}</tmp_path>\n\
@@ -481,13 +489,14 @@ mod tests {
             8123,
             &PathBuf::from("/Users/a b/Library/Application Support/yerd/data-26.8"),
             &PathBuf::from("/logs/clickhouse & co.log"),
+            &PathBuf::from("/Users/a b/R&D <x>/snapshots/clickhouse"),
         );
         assert!(conf.trim_start().starts_with('<'), "{conf}");
         let present = [
             "<listen_host>127.0.0.1</listen_host>",
             "<http_port>8123</http_port>",
             "<tcp_port from_env=\"YERD_CLICKHOUSE_TCP_PORT\"/>",
-            "<allowed_path from_env=\"YERD_CLICKHOUSE_BACKUPS_DIR\"/>",
+            "<allowed_path>/Users/a b/R&amp;D &lt;x&gt;/snapshots/clickhouse/</allowed_path>",
             "<path>/Users/a b/Library/Application Support/yerd/data-26.8/</path>",
             "<tmp_path>/Users/a b/Library/Application Support/yerd/data-26.8/tmp/</tmp_path>",
             "<user_files_path>/Users/a b/Library/Application Support/yerd/data-26.8/user_files/</user_files_path>",
@@ -520,12 +529,12 @@ mod tests {
             "errorlog",
             "::/0",
             "0.0.0.0",
+            "YERD_CLICKHOUSE_BACKUPS_DIR",
         ];
         for fragment in absent {
             assert!(!conf.contains(fragment), "unexpected {fragment}: {conf}");
         }
         assert_eq!(CLICKHOUSE_TCP_PORT_ENV, "YERD_CLICKHOUSE_TCP_PORT");
-        assert_eq!(CLICKHOUSE_BACKUPS_DIR_ENV, "YERD_CLICKHOUSE_BACKUPS_DIR");
     }
 
     #[test]

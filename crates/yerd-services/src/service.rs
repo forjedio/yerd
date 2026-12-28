@@ -346,7 +346,10 @@ pub trait ServiceDefinition: Send + Sync + 'static {
     /// Render this type's server config text, or `None` for a type with no config
     /// file (app servers). `preload_libraries` is the manager-resolved
     /// `shared_preload_libraries` list (empty except for a Postgres install that
-    /// ships a preload-required extension).
+    /// ships a preload-required extension). `snapshots_root` is the engine's
+    /// snapshot directory, which `ClickHouse` names as its backups
+    /// `allowed_path`.
+    #[allow(clippy::too_many_arguments)]
     fn render_config(
         &self,
         port: u16,
@@ -355,6 +358,7 @@ pub trait ServiceDefinition: Send + Sync + 'static {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         preload_libraries: &[&str],
+        snapshots_root: &std::path::Path,
     ) -> Option<String> {
         let _ = (
             port,
@@ -363,6 +367,7 @@ pub trait ServiceDefinition: Send + Sync + 'static {
             log_path,
             init_file,
             preload_libraries,
+            snapshots_root,
         );
         None
     }
@@ -536,6 +541,7 @@ impl ServiceDefinition for Redis {
         log_path: &std::path::Path,
         _init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_redis_conf(port, datadir, log_path))
     }
@@ -624,6 +630,7 @@ impl ServiceDefinition for MySql {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_my_cnf(
             port, datadir, socket, log_path, init_file,
@@ -705,6 +712,7 @@ impl ServiceDefinition for MariaDb {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_my_cnf(
             port, datadir, socket, log_path, init_file,
@@ -792,6 +800,7 @@ impl ServiceDefinition for Postgres {
         _log_path: &std::path::Path,
         _init_file: &std::path::Path,
         preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_postgresql_conf(
             port,
@@ -1006,9 +1015,13 @@ impl ServiceDefinition for ClickHouse {
         log_path: &std::path::Path,
         _init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_clickhouse_config(
-            port, datadir, log_path,
+            port,
+            datadir,
+            log_path,
+            snapshots_root,
         ))
     }
     fn client_tools(&self) -> Option<ClientTools> {
@@ -1030,8 +1043,6 @@ impl ServiceDefinition for ClickHouse {
                 detail: "ClickHouse needs a native port".to_owned(),
             });
         };
-        let mut backups = ctx.snapshots_root.as_os_str().to_owned();
-        backups.push("/");
         let mut command = base_command(ctx);
         command
             .env("CLICKHOUSE_WATCHDOG_ENABLE", "0")
@@ -1039,7 +1050,6 @@ impl ServiceDefinition for ClickHouse {
                 config_render::CLICKHOUSE_TCP_PORT_ENV,
                 native_port.to_string(),
             )
-            .env(config_render::CLICKHOUSE_BACKUPS_DIR_ENV, backups)
             .arg("server")
             .arg(format!("--config-file={}", ctx.config_path.display()));
         Ok(LaunchPlan {
@@ -1418,13 +1428,16 @@ mod tests {
         for (key, value) in [
             ("CLICKHOUSE_WATCHDOG_ENABLE", "0"),
             ("YERD_CLICKHOUSE_TCP_PORT", "9000"),
-            ("YERD_CLICKHOUSE_BACKUPS_DIR", "/data/snapshots/clickhouse/"),
         ] {
             assert!(
                 env.contains(&(key.to_owned(), Some(value.to_owned()))),
                 "{key}: {env:?}"
             );
         }
+        assert!(
+            env.iter().all(|(k, _)| k != "YERD_CLICKHOUSE_BACKUPS_DIR"),
+            "{env:?}"
+        );
         assert!(plan.capture_output_to_log);
 
         ctx.secondary_port = None;
@@ -1814,7 +1827,8 @@ mod tests {
                 std::path::Path::new("/s"),
                 std::path::Path::new("/l"),
                 std::path::Path::new("/i"),
-                &[]
+                &[],
+                std::path::Path::new("/snapshots")
             )
             .is_none());
     }
@@ -2079,10 +2093,11 @@ mod tests {
         let socket = std::path::Path::new("/s/x.sock");
         let log = std::path::Path::new("/l/x.log");
         let init = std::path::Path::new("/i/x-init.sql");
+        let snaps = std::path::Path::new("/snapshots");
         for id in ["redis", "mysql", "mariadb", "postgres"] {
             let d = reg().get(id).unwrap();
             let rendered = d
-                .render_config(6543, datadir, socket, log, init, &[])
+                .render_config(6543, datadir, socket, log, init, &[], snaps)
                 .unwrap();
             assert!(rendered.contains("6543"), "{id} config missing port");
         }
@@ -2099,11 +2114,12 @@ mod tests {
         let socket = std::path::Path::new("/s/x.sock");
         let log = std::path::Path::new("/l/x.log");
         let init = std::path::Path::new("/i/x-init.sql");
+        let snaps = std::path::Path::new("/snapshots");
         for d in reg().iter() {
             let want = capable.contains(&d.id());
             assert_eq!(d.override_capability().is_some(), want, "{}", d.id());
             assert_eq!(
-                d.render_config(6543, datadir, socket, log, init, &[])
+                d.render_config(6543, datadir, socket, log, init, &[], snaps)
                     .is_some(),
                 want,
                 "{}",

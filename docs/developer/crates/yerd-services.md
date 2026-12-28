@@ -51,11 +51,12 @@ symlink to the multi-call binary the install creates, and the PATH shim) and
 whose `dump_binary()` is `None`: its snapshots and backups are native `.zip`
 archives (`SqlEngine::archive()` returns `ArchiveKind::NativeZip`, every other
 engine `ArchiveKind::SqlDump`). `plan_launch` runs `clickhouse server` with the
-watchdog off and passes the native port and the backups directory through the
-environment (`YERD_CLICKHOUSE_TCP_PORT`, `YERD_CLICKHOUSE_BACKUPS_DIR`), which the
+watchdog off and passes the native port through the environment
+(`YERD_CLICKHOUSE_TCP_PORT`, from `LaunchContext::secondary_port`), which the
 rendered config reads with `from_env`, so `render_config` keeps the one-port
-signature every engine shares. Both values come from the
-`LaunchContext::secondary_port` and `snapshots_root` fields.
+signature every engine shares. The backups `allowed_path` is written into the
+config as escaped text from the `snapshots_root` argument of `render_config`,
+because some ClickHouse builds do not escape `from_env` values.
 
 ::: info Redis is served by Valkey
 The "Redis" slot is filled by **Valkey** - the BSD-licensed fork - because Redis

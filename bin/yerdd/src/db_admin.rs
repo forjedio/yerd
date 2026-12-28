@@ -3886,13 +3886,15 @@ mod tests {
         );
         assert!(q[1].ends_with(".yerd-part.zip')"), "{q:?}");
         assert_eq!(q[2], "DROP DATABASE IF EXISTS `app` SYNC;");
-        assert_eq!(
-            q[3],
-            format!(
-                "RESTORE DATABASE yerd_db AS `app` FROM File('{}')",
-                source.display()
-            )
+        assert!(
+            q[3].starts_with(&format!(
+                "RESTORE DATABASE yerd_db AS `app` FROM File('{}/.yerd-transfer-",
+                snapshot::engine_snapshot_dir(&ctx.data, "clickhouse").display()
+            )),
+            "{q:?}"
         );
+        assert!(transfer_files(&ctx).is_empty());
+        assert!(source.exists());
         let names = snapshot_files(&dir);
         assert_eq!(names.len(), 2, "{names:?}");
         assert!(
@@ -4198,10 +4200,12 @@ mod tests {
         zip_with(&unrelated, &["img/cat.jpg", "readme.txt"]);
         let other_db = tmp.path().join("other.zip");
         zip_with(&other_db, &[".backup", "metadata/shop.sql"]);
+        let no_manifest = tmp.path().join("no-manifest.zip");
+        zip_with(&no_manifest, &["metadata/yerd_db.sql"]);
         let corrupt = tmp.path().join("corrupt.zip");
         std::fs::write(&corrupt, b"PK\x03\x04not really a zip").unwrap();
 
-        for source in [&unrelated, &other_db, &corrupt] {
+        for source in [&unrelated, &other_db, &no_manifest, &corrupt] {
             let err = replay(&ctx, "app", source, ReplayMode::Replace, Some(&plan), None)
                 .await
                 .err()
@@ -4249,13 +4253,41 @@ mod tests {
         .map_err(|e| e.response)
         .unwrap();
 
-        assert_eq!(
-            queries(tmp.path()).last().unwrap(),
-            &format!(
-                "RESTORE DATABASE yerd_db AS `app` FROM File('{}')",
-                app_dir.join(&name).display()
-            )
+        let restore = queries(tmp.path()).last().unwrap().clone();
+        assert!(
+            restore.starts_with(&format!(
+                "RESTORE DATABASE yerd_db AS `app` FROM File('{}/.yerd-transfer-",
+                engine_dir.display()
+            )),
+            "{restore}"
         );
+        assert!(transfer_files(&ctx).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_snapshot_deleted_during_the_safety_backup_still_restores() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let app_dir = snapshot::engine_snapshot_dir(&data, "clickhouse").join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        let id = snapshot::snapshot_id(JAN_1_2000_MS, None);
+        let source = app_dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip));
+        native_archive(&source);
+        let delete_source = format!("rm -f '{}'", source.display());
+        let restore_needs_file = r#"r=$(printf '%s' "$q" | sed -n "s/.*File('\(.*\)')$/\1/p"); [ -f "$r" ] || { echo 'Code: 598. DB::Exception: Backup not found. (BACKUP_NOT_FOUND)' >&2; exit 1; }"#;
+        let ctx = fake_clickhouse(tmp.path(), EXISTS, &delete_source, restore_needs_file);
+        let plan = safety_plan(tmp.path(), 10, None);
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        assert!(!source.exists());
+        let q = queries(tmp.path());
+        assert!(q.iter().any(|l| l.starts_with("BACKUP")), "{q:?}");
+        assert!(q.last().unwrap().starts_with("RESTORE"), "{q:?}");
         assert!(transfer_files(&ctx).is_empty());
     }
 }

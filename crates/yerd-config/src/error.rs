@@ -326,6 +326,9 @@ pub enum ValidateErrorReason {
     /// web, DNS, remote-setup, mail, dumps or service port, or a Laravel Rust
     /// or Laravel Go app port.
     LanPortConflict,
+    /// A `[services.instances.*]` entry sets `secondary_port` equal to its
+    /// explicit `port`, so the server could not bind both.
+    ServiceSecondaryPortEqualsPort,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -426,7 +429,8 @@ impl fmt::Display for ValidateErrorReason {
             | Self::LanPortUnknownSite
             | Self::LanPortPrivileged
             | Self::LanPortDuplicate
-            | Self::LanPortConflict) => later_reason_message(*reason),
+            | Self::LanPortConflict
+            | Self::ServiceSecondaryPortEqualsPort) => later_reason_message(*reason),
         };
         f.write_str(msg)
     }
@@ -444,6 +448,9 @@ fn later_reason_message(reason: ValidateErrorReason) -> &'static str {
         }
         ValidateErrorReason::LanPortPrivileged => "a lan_ports port must be 1024 or higher",
         ValidateErrorReason::LanPortDuplicate => "two lan_ports sites share a port",
+        ValidateErrorReason::ServiceSecondaryPortEqualsPort => {
+            "a service's secondary_port must differ from its port"
+        }
         _ => "a lan_ports port is already used by a web, DNS, remote-setup, mail, dumps, service or app port",
     }
 }
@@ -544,6 +551,7 @@ mod tests {
             ValidateErrorReason::LanPortPrivileged,
             ValidateErrorReason::LanPortDuplicate,
             ValidateErrorReason::LanPortConflict,
+            ValidateErrorReason::ServiceSecondaryPortEqualsPort,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

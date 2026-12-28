@@ -146,7 +146,8 @@ where
     /// `secondary_port` is the instance's effective second port for a type
     /// with one (`ClickHouse`'s native port), `None` otherwise. It is
     /// preflighted after `port` and handed to the launch plan; the reported
-    /// [`Listen`] stays the primary port.
+    /// [`Listen`] stays the primary port. Equal to `port`, it is refused with
+    /// [`ServiceError::PortsEqual`] before anything is spawned.
     ///
     /// A type that [`uses_root_credentials`](ServiceDefinition::uses_root_credentials)
     /// gets its stored pair loaded (or generated on first start) here, so every
@@ -166,6 +167,12 @@ where
     ) -> Result<Listen, ServiceError> {
         if let Some(listen) = self.running_listen(wire_id)? {
             return Ok(listen);
+        }
+        if secondary_port == Some(port) {
+            return Err(ServiceError::PortsEqual {
+                service: wire_id.to_owned(),
+                port,
+            });
         }
 
         let id = def.id();
@@ -360,6 +367,7 @@ where
             &paths.log_path,
             &paths.init_file,
             &preload,
+            &snapshot::engine_snapshot_dir(&self.dirs.data, def.id()),
         ) {
             write_service_config(
                 def,

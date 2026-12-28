@@ -764,3 +764,21 @@ fn insights_sites_and_thresholds_round_trip() {
     let back = Config::from_toml(&s).unwrap();
     assert_eq!(back, c);
 }
+
+#[test]
+fn a_secondary_port_equal_to_the_explicit_port_is_rejected() {
+    let toml = |secondary: u16| {
+        format!(
+            "version = 44\n[services.clickhouse]\nversion = \"26.8\"\nport = 8123\nsecondary_port = {secondary}\n"
+        )
+    };
+    match Config::from_toml(&toml(8123)) {
+        Err(yerd_config::ConfigError::Validate {
+            reason: yerd_config::ValidateErrorReason::ServiceSecondaryPortEqualsPort,
+        }) => {}
+        other => panic!("expected ServiceSecondaryPortEqualsPort, got {other:?}"),
+    }
+    let ok = Config::from_toml(&toml(9001)).unwrap();
+    let inst = ok.services.instances.get("clickhouse").unwrap();
+    assert_eq!((inst.port, inst.secondary_port), (Some(8123), Some(9001)));
+}

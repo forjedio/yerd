@@ -96,6 +96,15 @@ const CLICKHOUSE_TARGET_FLAGS: [&str; 3] = ["--host", "--port", "--connection"];
 /// read as a target flag.
 const CLICKHOUSE_QUERY_FLAGS: [&str; 2] = ["--query", "-q"];
 
+/// Prefixes of `clickhouse-client`'s query parameter flags
+/// (`--param_<name> <value>`), whose bare form takes the next argument as the
+/// value.
+const CLICKHOUSE_PARAM_PREFIXES: [&str; 2] = ["--param_", "--param-"];
+
+/// The scheme of a `clickhouse-client` connection string, accepted as its
+/// first argument (`clickhouse://host:port`).
+const CLICKHOUSE_URI_SCHEME: &str = "clickhouse:";
+
 /// URI schemes libpq accepts as a connection string.
 const POSTGRES_URI_SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
 
@@ -231,10 +240,19 @@ pub fn target_port(def: &dyn ServiceDefinition, port: u16, secondary_port: Optio
         .map_or(port, |default| secondary_port.unwrap_or(default))
 }
 
-/// Whether `clickhouse-client` arguments name the server: `--host`, `--port` or
-/// `--connection` (bare or `=` form), or `-h` (also attached, `-hdb`). The
-/// value after `--query`/`-q` is query text and is skipped.
+/// Whether `clickhouse-client` arguments name the server: a leading
+/// `clickhouse:` connection string, `--host`, `--port` or `--connection`
+/// (bare or `=` form), or `-h` (also attached, `-hdb`). The value after
+/// `--query`/`-q` is query text and the value after a bare `--param_<name>` is
+/// a parameter value; both are skipped.
 fn clickhouse_names_target(args: &[OsString]) -> bool {
+    if args
+        .first()
+        .and_then(|a| a.to_str())
+        .is_some_and(|a| a.starts_with(CLICKHOUSE_URI_SCHEME))
+    {
+        return true;
+    }
     let mut skip_next = false;
     for arg in args {
         if std::mem::take(&mut skip_next) {
@@ -243,7 +261,10 @@ fn clickhouse_names_target(args: &[OsString]) -> bool {
         let Some(arg) = arg.to_str() else {
             continue;
         };
-        if CLICKHOUSE_QUERY_FLAGS.contains(&arg) {
+        let bare_param = CLICKHOUSE_PARAM_PREFIXES
+            .iter()
+            .any(|prefix| arg.starts_with(prefix) && !arg.contains('='));
+        if CLICKHOUSE_QUERY_FLAGS.contains(&arg) || bare_param {
             skip_next = true;
             continue;
         }
@@ -625,6 +646,13 @@ mod tests {
             (9000, &["-h", "foo"], vec![]),
             (9000, &["--connection", "c"], vec![]),
             (9000, &["--connection=c"], vec![]),
+            (9000, &["--param_label", "--host"], both("9000")),
+            (9000, &["--param_label=--host"], both("9000")),
+            (9000, &["--param-label", "-hx"], both("9000")),
+            (9000, &["--param_label", "v", "--host", "x"], vec![]),
+            (9000, &["clickhouse://db:9440"], vec![]),
+            (9000, &["clickhouse:"], vec![]),
+            (9000, &["--multiline", "clickhouse://db"], both("9000")),
         ];
         for (port, args, want) in cases {
             let args: Vec<OsString> = args.iter().map(OsString::from).collect();

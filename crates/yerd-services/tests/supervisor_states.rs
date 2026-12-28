@@ -617,6 +617,48 @@ async fn clickhouse_ensure_preflights_the_secondary_port_before_spawn() {
     drop(listener);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn clickhouse_ensure_refuses_one_port_for_both_listeners() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs_in(tmp.path());
+    let def = ServiceRegistry::builtin().get("clickhouse").unwrap();
+    let v = ServiceVersion::from_str("26.8.78.4").unwrap();
+    let path = version::server_path(&dirs, def.id(), def.server_binary().unwrap(), &v);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"#!/bin/sh\n").unwrap();
+    let port = free_port();
+
+    let spawner = FakeSpawner::new(vec![SpawnPlan {
+        pid: 501,
+        behavior: ChildBehavior::Lives,
+    }]);
+    let envs = spawner.envs_handle();
+    let mut mgr = make_manager(dirs, spawner, FakeProbe::always_ok());
+
+    let err = mgr
+        .ensure(
+            def,
+            "clickhouse",
+            Some(v),
+            port,
+            Some(port),
+            None,
+            None,
+            BTreeMap::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ServiceError::PortsEqual { ref service, port: p } if service == "clickhouse" && p == port
+        ),
+        "got: {err:?}"
+    );
+    assert!(err.to_string().contains("secondary port"), "{err}");
+    assert!(envs.lock().await.is_empty());
+}
+
 fn versitygw_def() -> Arc<dyn ServiceDefinition> {
     ServiceRegistry::builtin().get("versitygw").unwrap()
 }

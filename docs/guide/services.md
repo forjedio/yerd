@@ -775,13 +775,14 @@ before installing. A build that fails the check stops the install.
 ### Versions {#clickhouse-versions}
 
 The version list offers **every LTS release line plus the newest stable line**,
-each at its newest patch (for example `26.3` and `26.8` LTS and `26.12`
-stable). Yerd reads it from the first page of ClickHouse's GitHub releases and
-caches it for 15 minutes. GitHub allows 60 unauthenticated requests an hour from
-one network; when that is used up, Yerd says so and shows the cached list if it
-has one. The first page covers roughly the last few weeks of releases, so a line
-with no new patch in that time drops out of the list until its next patch. A
-version you already have keeps running, and its data is untouched.
+each at its newest patch (for example `26.3` and `26.8` LTS and `26.12` stable).
+Yerd reads it from the first page of ClickHouse's GitHub releases and caches it
+for 15 minutes. GitHub allows 60 unauthenticated requests an hour from one
+network; when that is used up, Yerd keeps showing the list it cached last, even
+if it is older than 15 minutes, and only says the limit was hit when it has no
+cached list. The first page covers roughly the last few weeks of releases, so a
+line with no new patch in that time drops out of the list until its next patch.
+A version you already have keeps running, and its data is untouched.
 
 On the CLI, `install`, `change-version` and `add` take an exact version from
 `yerd service available`. In [`.yerd.toml`](./project-file), pin a release line
