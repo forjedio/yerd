@@ -63,7 +63,9 @@ Engine-internal databases (`mysql`, `information_schema`, `performance_schema`,
 `sys`, `postgres`, `template0`, `template1`, and ClickHouse's `system` and
 `information_schema` / `INFORMATION_SCHEMA`) are filtered from `db list` and
 cannot be dropped, restored over, or imported into. ClickHouse's `default`
-database is listed but likewise can't be dropped or restored over.
+database is listed but likewise can't be dropped or restored over. ClickHouse
+names ending in `__yerd_old` are reserved for restores and refused for `create`
+and `restore`.
 :::
 
 ## Backup & restore
@@ -206,12 +208,21 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   database name, so you can restore a backup as a copy under a new name.
   Archives made outside Yerd (with your own `BACKUP` statement, for example)
   aren't supported.
-- **Restore** replaces the database after saving a snapshot of its current
-  state, with the same confirmation, `--yes` and `--no-snapshot` rules as the
-  SQL engines.
+- **Restore** saves a snapshot of the database's current state, with the same
+  confirmation, `--yes` and `--no-snapshot` rules as the SQL engines, then
+  renames the database to `<name>__yerd_old`, restores the archive under the
+  real name and drops the old copy. If ClickHouse refuses the archive or the
+  restore fails, the partial copy is dropped and the old database is renamed
+  back, unchanged. If dropping the old copy fails, the job log warns and
+  `<name>__yerd_old` stays listed. An existing `<name>__yerd_old` (a cancelled
+  restore names it in its warning) makes the next restore of `<name>` fail
+  before any snapshot is saved; `backup` or `drop` it first. A database whose
+  engine can't be renamed (such as `Memory`) can't be restored over; nothing is
+  changed.
 - **`default`** is listed, and you can snapshot it or back it up, but it can't
   be dropped or restored over. `system`, `information_schema` and
-  `INFORMATION_SCHEMA` are hidden.
+  `INFORMATION_SCHEMA` are hidden. Names ending in `__yerd_old` are refused for
+  `create` and `restore`; a leftover one is listed and can be dropped.
 - **No import.** `import` is refused: there are no `.sql` dumps for ClickHouse.
 
 See [ClickHouse](../../guide/services#clickhouse-databases) in the Services

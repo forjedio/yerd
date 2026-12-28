@@ -94,6 +94,12 @@ daemon-db-snapshot-keep-invalid = el número de instantáneas que conservar debe
 daemon-db-no-import = las copias de { $service } son archivos .zip nativos: no se pueden importar ni escribir volcados SQL para este servicio
 daemon-db-native-restore-replaces = un archivo de { $service } reemplaza toda la base de datos; restáuralo con reemplazo
 daemon-db-refuse-default = no se puede eliminar ni sobrescribir { $name }, la base de datos predeterminada de { $service }
+daemon-db-reserved-name = { $name } termina en "__yerd_old", que las restauraciones de { $service } reservan para la base de datos que reemplazan; elige otro nombre
+daemon-db-restore-old-exists = ya existe una base de datos llamada { $name }, que dejó una restauración anterior; revisa su contenido y elimínala, y vuelve a restaurar
+daemon-db-restore-rollback-failed = los datos anteriores no se pudieron devolver y están en la base de datos { $name }
+daemon-db-restore-move-aside-failed = no se pudo apartar { $name } antes de restaurar; no se cambió nada
+daemon-db-restore-old-kept = los datos anteriores pueden estar en la base de datos { $name }
+daemon-db-restore-old-drop-failed = la restauración terminó, pero no se pudo eliminar la copia anterior { $name }; elimínala cuando la hayas revisado
 daemon-db-source-not-archive = { $path } no es un archivo de copia de { $service } (.zip)
 daemon-db-path-not-utf8 = { $path } no es una ruta UTF-8 válida
 

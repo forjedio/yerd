@@ -3,10 +3,12 @@
 //! An engine whose [`ArchiveKind`] is `NativeZip` has no dump tool: its
 //! snapshots and backups are written by `BACKUP DATABASE <db> AS yerd_db TO
 //! File(...)` and read back by `RESTORE DATABASE yerd_db AS <target> FROM
-//! File(...)`, run through the bundled client like every other statement. The
-//! server only reads and writes archives under its allowed backups path, the
-//! engine's snapshot directory, so a user file is first copied there as a
-//! transfer file that is removed again on every exit path.
+//! File(...)`, run through the bundled client like every other statement. A
+//! restore first renames an existing target aside and renames it back if the
+//! server refuses the archive. The server only reads and writes
+//! archives under its allowed backups path, the engine's snapshot directory,
+//! so a user file is first copied there as a transfer file that is removed
+//! again on every exit path.
 //!
 //! [`crate::db_admin`] keeps the entry points, locks, jobs, safety snapshot
 //! and prune rules, and branches into this module only where archive bytes are
@@ -21,7 +23,7 @@ use yerd_services::database;
 use yerd_services::snapshot::{self, ArchiveKind};
 
 use crate::db_admin::{
-    check_replay_target, internal, invalid_path, mark_touched, run_client_with,
+    check_replay_target, database_exists, internal, invalid_path, mark_touched, run_client_with,
     take_safety_snapshot, DbCtx, JobCtx, ReplayError, ReplayMode, SafetyPlan,
 };
 
@@ -44,6 +46,9 @@ fn archive_db_entry() -> String {
 
 /// Sequence for unique transfer file names.
 static TRANSFER_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Sequence for unique `RESTORE` query ids.
+static RESTORE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// The part name a native archive is written to before it gets its final
 /// name: `<id>.yerd-part.zip`, since the server picks the archive format from
@@ -150,11 +155,26 @@ pub(crate) async fn stage_into_allowed(ctx: &DbCtx, source: &Path) -> Result<Sta
 /// zip holding the `.backup` manifest and the `yerd_db` metadata entry every
 /// Yerd backup writes, and a source inside the engine's snapshot directory must
 /// also be named `*.zip`. That source is pinned to a private transfer name
-/// beside it; anything else is copied there. All of that happens before
-/// anything is touched, so an archive the server could not restore, or a
-/// snapshot deleted mid-restore, never costs the database it would replace. An existing database is then saved as a safety
-/// snapshot when `safety` asks for one, dropped, and restored from the
-/// archive.
+/// beside it; anything else is copied there. Those checks are cheap early
+/// refusals; the server's own checks are the real gate.
+///
+/// When `db` exists and [`database::replaced_aside_name`] is already taken
+/// (a leftover of an earlier restore), the restore is refused before anything
+/// runs, the safety snapshot included. Otherwise an existing `db` is saved as a
+/// safety snapshot when `safety` asks for one, then renamed aside (the job
+/// marks itself touched and remembers the name before the rename starts, so
+/// a cancel from then on can say where the data may be) and the archive
+/// restored as `db` under its own query id. The restore is not done into a
+/// scratch name and renamed, because `RESTORE ... AS` rewrites view queries to
+/// the name it restores under and a rename does not rewrite them back.
+///
+/// On success the moved-aside copy is dropped; if that drop fails the job log
+/// says so and the copy stays listed. On failure the restore query is killed
+/// (the server may still be running it after the client gave up), the partial
+/// `db` is dropped (unless the server says `db` already exists, which means
+/// someone else created it) and the moved-aside copy is renamed back, so a
+/// refused archive changes nothing; only a failed rename back leaves the
+/// previous data under the moved-aside name.
 pub(crate) async fn replay_native(
     ctx: &DbCtx,
     db: &str,
@@ -186,12 +206,25 @@ pub(crate) async fn replay_native(
         None => stage_into_allowed(ctx, source).await,
     }
     .map_err(ReplayError::before)?;
-    let archive = staged.path();
+    let restore_sql = database::native_restore_sql(db, staged.path())
+        .ok_or_else(|| not_archive(ctx, staged.path()))?;
 
     if let Some(job) = job {
         job.phase("Preparing").await;
     }
     let exists = check_replay_target(ctx, db, mode).await?;
+    let aside = database::replaced_aside_name(db);
+    if exists
+        && database_exists(ctx, &aside)
+            .await
+            .map_err(ReplayError::before)?
+    {
+        return Err(ReplayError::before(invalid_path(tr!(
+            lang,
+            "daemon-db-restore-old-exists",
+            name = format!("{aside:?}")
+        ))));
+    }
     let saved = match safety {
         Some(plan) if exists => Some(
             take_safety_snapshot(ctx, db, plan, job)
@@ -200,25 +233,139 @@ pub(crate) async fn replay_native(
         ),
         _ => None,
     };
-    let restore_sql =
-        database::native_restore_sql(db, archive).ok_or_else(|| not_archive(ctx, archive));
-    let applied = async {
-        let restore_sql = restore_sql?;
-        if let Some(job) = job {
-            job.phase("Restoring").await;
-        }
-        mark_touched(job);
-        run_client_with(ctx, &[], &database::drop_if_exists_sql(ctx.engine, db))
-            .await
-            .map_err(ReplayError::after)?;
-        run_client_with(ctx, &[RECEIVE_TIMEOUT_ARG], &restore_sql)
-            .await
-            .map(drop)
-            .map_err(ReplayError::after)
+    if let Some(job) = job {
+        job.phase("Restoring").await;
     }
+    mark_touched(job);
+    if exists {
+        if let Some(job) = job {
+            job.remember_aside(&aside);
+        }
+        if let Err(e) = move_aside(ctx, db, &aside).await {
+            if let Some(job) = job {
+                job.forget_aside();
+            }
+            return Err(e);
+        }
+    }
+    let query_id = format!(
+        "yerd-restore-{}-{}",
+        std::process::id(),
+        RESTORE_SEQ.fetch_add(1, Ordering::Relaxed)
+    );
+    let query_id_arg = format!("--query_id={query_id}");
+    let restored = run_client_with(
+        ctx,
+        &[RECEIVE_TIMEOUT_ARG, query_id_arg.as_str()],
+        &restore_sql,
+    )
     .await;
     drop(staged);
-    applied.map_err(|e| e.with_saved(lang, saved.as_deref()))
+    match restored {
+        Ok(_) => {
+            if exists && !drop_best_effort(ctx, &aside).await {
+                if let Some(job) = job {
+                    job.warn(tr!(
+                        lang,
+                        "daemon-db-restore-old-drop-failed",
+                        name = format!("{aside:?}")
+                    ));
+                }
+            }
+            Ok(())
+        }
+        Err(e) => match roll_back(ctx, db, &query_id, exists.then_some(aside.as_str()), e).await {
+            RollBack::Restored(response) => Err(ReplayError::before(response)),
+            RollBack::Stranded(response) => {
+                Err(ReplayError::after(response).with_saved(lang, saved.as_deref()))
+            }
+        },
+    }
+}
+
+/// Rename the existing `db` to `aside`; a failure leaves everything as it was.
+async fn move_aside(ctx: &DbCtx, db: &str, aside: &str) -> Result<(), ReplayError> {
+    run_client_with(ctx, &[], &database::rename_database_sql(db, aside))
+        .await
+        .map(drop)
+        .map_err(|e| {
+            ReplayError::before(append(
+                e,
+                &tr!(
+                    ctx.lang,
+                    "daemon-db-restore-move-aside-failed",
+                    name = format!("{db:?}")
+                ),
+            ))
+        })
+}
+
+/// How [`roll_back`] left things.
+enum RollBack {
+    /// The previous state is back; carries the restore error.
+    Restored(Response),
+    /// The moved-aside copy could not be renamed back; carries the restore
+    /// error naming where the previous data is.
+    Stranded(Response),
+}
+
+/// Undo a failed restore into `db`: stop the `RESTORE` started as `query_id`
+/// in case the server is still running it after the client gave up, drop
+/// whatever it left (unless the server says `db` already exists, so the
+/// database there is not ours), then rename the moved-aside copy back.
+async fn roll_back(
+    ctx: &DbCtx,
+    db: &str,
+    query_id: &str,
+    aside: Option<&str>,
+    err: Response,
+) -> RollBack {
+    if let Err(e) = run_client_with(ctx, &[], &database::kill_query_sql(query_id)).await {
+        tracing::warn!(query_id, response = ?e, "couldn't stop a failed restore's query");
+    }
+    let someone_elses = matches!(&err, Response::Error { message, .. } if message.contains("DATABASE_ALREADY_EXISTS"));
+    if !someone_elses {
+        drop_best_effort(ctx, db).await;
+    }
+    let Some(aside) = aside else {
+        return RollBack::Restored(err);
+    };
+    match run_client_with(ctx, &[], &database::rename_database_sql(aside, db)).await {
+        Ok(_) => RollBack::Restored(err),
+        Err(rename_err) => {
+            tracing::warn!(database = db, response = ?rename_err, "couldn't rename a moved-aside database back after a failed restore");
+            RollBack::Stranded(append(
+                err,
+                &tr!(
+                    ctx.lang,
+                    "daemon-db-restore-rollback-failed",
+                    name = format!("{aside:?}")
+                ),
+            ))
+        }
+    }
+}
+
+/// Drop `name` if it exists. A failure is logged and reported as `false`.
+async fn drop_best_effort(ctx: &DbCtx, name: &str) -> bool {
+    match run_client_with(ctx, &[], &database::drop_if_exists_sql(ctx.engine, name)).await {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!(database = name, response = ?e, "couldn't drop a database after a restore");
+            false
+        }
+    }
+}
+
+/// `response`'s message with `line` added below it.
+fn append(response: Response, line: &str) -> Response {
+    match response {
+        Response::Error { code, message } => Response::Error {
+            code,
+            message: format!("{message}\n{line}"),
+        },
+        other => other,
+    }
 }
 
 /// Why a source failed [`check_archive`].

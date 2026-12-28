@@ -59,12 +59,14 @@ doorgegeven, zonder shell. Als `restore`, `import` of `snapshot restore` een dat
 aanmaken die nog niet bestaat, moet de nieuwe naam aan de regels voor nieuwe namen hierboven voldoen.
 
 ::: warning Systeemdatabases zijn beschermd
-Interne databases van de engine (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`, en `system` en
-`information_schema` / `INFORMATION_SCHEMA` van ClickHouse) worden uit `db list` gefilterd en
-kunnen niet worden verwijderd, overschreven met een restore of als importdoel worden gebruikt.
-De database `default` van ClickHouse wordt wel getoond, maar kan evenmin worden verwijderd
-of overschreven met een restore.
+Interne databases van de engine (`mysql`, `information_schema`,
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`, en `system`
+en `information_schema` / `INFORMATION_SCHEMA` van ClickHouse) worden uit
+`db list` gefilterd en kunnen niet worden verwijderd, overschreven met een
+restore of als importdoel worden gebruikt. De database `default` van ClickHouse
+wordt wel getoond, maar kan evenmin worden verwijderd of overschreven met een
+restore. ClickHouse-namen die eindigen op `__yerd_old` zijn gereserveerd voor
+restores en worden geweigerd door `create` en `restore`.
 :::
 
 ## Backup en restore {#backup-restore}
@@ -211,12 +213,23 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   elke databasenaam worden hersteld, dus je kunt een backup als kopie onder een nieuwe naam terugzetten.
   Archieven die buiten Yerd zijn gemaakt (bijvoorbeeld met je eigen `BACKUP`-statement),
   worden niet ondersteund.
-- **Restore** vervangt de database nadat er een snapshot van de huidige staat is
-  bewaard, met dezelfde regels voor bevestiging, `--yes` en `--no-snapshot` als bij de
-  SQL-engines.
-- **`default`** wordt getoond, en je kunt er een snapshot of backup van maken, maar hij kan
-  niet worden verwijderd of overschreven met een restore. `system`, `information_schema` en
-  `INFORMATION_SCHEMA` zijn verborgen.
+- **Restore** bewaart een snapshot van de huidige staat van de database, met
+  dezelfde regels voor bevestiging, `--yes` en `--no-snapshot` als de
+  SQL-engines, hernoemt de database dan naar `<name>__yerd_old`, zet het archief
+  terug onder de echte naam en verwijdert de oude kopie. Weigert ClickHouse het
+  archief of mislukt de restore, dan wordt de halve kopie verwijderd en krijgt
+  de oude database haar naam terug, ongewijzigd. Mislukt het verwijderen van de
+  oude kopie, dan waarschuwt het joblog en blijft `<name>__yerd_old` in de lijst
+  staan. Een bestaande `<name>__yerd_old` (een geannuleerde restore noemt hem in
+  zijn waarschuwing) laat de volgende restore van `<name>` mislukken voordat er
+  een snapshot wordt bewaard; gebruik er eerst `backup` of `drop` op. Een
+  database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan niet
+  worden overschreven; er verandert niets.
+- **`default`** wordt getoond, en je kunt er een snapshot of backup van maken,
+  maar hij kan niet worden verwijderd of overschreven met een restore. `system`,
+  `information_schema` en `INFORMATION_SCHEMA` zijn verborgen. Namen die
+  eindigen op `__yerd_old` worden geweigerd door `create` en `restore`; een
+  achtergebleven exemplaar wordt getoond en kan worden verwijderd.
 - **Geen import.** `import` wordt geweigerd: er zijn geen `.sql`-dumps voor ClickHouse.
 
 Zie [ClickHouse](../../guide/services#clickhouse-databases) in de gids voor

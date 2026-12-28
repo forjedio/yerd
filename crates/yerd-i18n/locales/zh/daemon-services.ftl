@@ -94,6 +94,12 @@ daemon-db-snapshot-keep-invalid = 至少要保留 1 个快照
 daemon-db-no-import = { $service } 的备份是原生 .zip 归档：无法为其导入或写出 SQL 转储
 daemon-db-native-restore-replaces = { $service } 归档会替换整个数据库；请使用替换方式恢复
 daemon-db-refuse-default = 已拒绝删除或覆盖 { $service } 的默认数据库 { $name }
+daemon-db-reserved-name = { $name } 以 "__yerd_old" 结尾，{ $service } 恢复时会用这个后缀保存被替换的数据库；请换一个名称
+daemon-db-restore-old-exists = 已存在名为 { $name } 的数据库，是之前一次恢复留下的；请检查其内容并删除后再恢复
+daemon-db-restore-rollback-failed = 之前的数据无法移回，现保存在数据库 { $name } 中
+daemon-db-restore-move-aside-failed = 恢复前无法将 { $name } 移到一旁；没有做任何更改
+daemon-db-restore-old-kept = 之前的数据可能在数据库 { $name } 中
+daemon-db-restore-old-drop-failed = 恢复已完成，但无法删除之前的副本 { $name }；检查后请自行删除
 daemon-db-source-not-archive = { $path } 不是 { $service } 备份归档（.zip）
 daemon-db-path-not-utf8 = { $path } 不是有效的 UTF-8 路径
 

@@ -59,12 +59,14 @@ de processus, sans shell. Quand `restore`, `import` ou `snapshot restore` doit c
 qui n'existe pas encore, le nouveau nom doit respecter les règles de création ci-dessus.
 
 ::: warning Les bases système sont protégées
-Les bases de données internes aux moteurs (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`, ainsi que `system` et
-`information_schema` / `INFORMATION_SCHEMA` de ClickHouse) sont exclues de `db list` et
-ne peuvent être ni supprimées, ni écrasées par une restauration, ni servir de cible à un import.
-La base `default` de ClickHouse est listée, mais ne peut pas non plus être supprimée ni
-écrasée par une restauration.
+Les bases de données internes aux moteurs (`mysql`, `information_schema`,
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`, ainsi que
+`system` et `information_schema` / `INFORMATION_SCHEMA` de ClickHouse) sont
+exclues de `db list` et ne peuvent être ni supprimées, ni écrasées par une
+restauration, ni servir de cible à un import. La base `default` de ClickHouse
+est listée, mais ne peut pas non plus être supprimée ni écrasée par une
+restauration. Les noms ClickHouse qui se terminent par `__yerd_old` sont
+réservés aux restaurations et refusés par `create` et `restore`.
 :::
 
 ## Sauvegarde et restauration {#backup-restore}
@@ -204,12 +206,23 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   n'importe quel nom de base : vous pouvez donc restaurer une sauvegarde comme copie
   sous un nouveau nom. Les archives créées en dehors de Yerd (avec votre propre
   instruction `BACKUP`, par exemple) ne sont pas prises en charge.
-- **La restauration** remplace la base après avoir enregistré un instantané de son
-  état actuel, avec les mêmes règles de confirmation, de `--yes` et de `--no-snapshot`
-  que pour les moteurs SQL.
-- **`default`** est listée, et vous pouvez en prendre un instantané ou la sauvegarder,
-  mais elle ne peut être ni supprimée ni écrasée par une restauration. `system`,
-  `information_schema` et `INFORMATION_SCHEMA` sont masquées.
+- **La restauration** enregistre un instantané de l'état actuel de la base, avec
+  les mêmes règles de confirmation, de `--yes` et de `--no-snapshot` que pour
+  les moteurs SQL, puis renomme la base en `<name>__yerd_old`, restaure
+  l'archive sous le vrai nom et supprime l'ancienne copie. Si ClickHouse refuse
+  l'archive ou si la restauration échoue, la copie partielle est supprimée et
+  l'ancienne base reprend son nom, inchangée. Si la suppression de l'ancienne
+  copie échoue, le journal du job affiche un avertissement et `<name>__yerd_old`
+  reste listée. Une `<name>__yerd_old` existante (une restauration annulée la
+  nomme dans son avertissement) fait échouer la restauration suivante de
+  `<name>` avant tout instantané ; passez-la d'abord à `backup` ou `drop`. Une
+  base dont le moteur ne peut pas être renommé (comme `Memory`) ne peut pas être
+  écrasée ; rien n'est modifié.
+- **`default`** est listée, et vous pouvez en prendre un instantané ou la
+  sauvegarder, mais elle ne peut être ni supprimée ni écrasée par une
+  restauration. `system`, `information_schema` et `INFORMATION_SCHEMA` sont
+  masquées. Les noms qui se terminent par `__yerd_old` sont refusés par `create`
+  et `restore` ; une base restante de ce type est listée et peut être supprimée.
 - **Pas d'import.** `import` est refusé : il n'existe pas de dumps `.sql` pour ClickHouse.
 
 Voir [ClickHouse](../../guide/services#clickhouse-databases) dans le guide Services.

@@ -63,9 +63,11 @@ nuevo debe cumplir las reglas de creación anteriores.
 Las bases de datos internas del motor (`mysql`, `information_schema`,
 `performance_schema`, `sys`, `postgres`, `template0`, `template1`, y `system` e
 `information_schema` / `INFORMATION_SCHEMA` de ClickHouse) se filtran de
-`db list` y no se pueden eliminar, sobrescribir con una restauración ni usar como
-destino de una importación. La base de datos `default` de ClickHouse aparece en la lista,
-pero tampoco se puede eliminar ni sobrescribir con una restauración.
+`db list` y no se pueden eliminar, sobrescribir con una restauración ni usar
+como destino de una importación. La base de datos `default` de ClickHouse
+aparece en la lista, pero tampoco se puede eliminar ni sobrescribir con una
+restauración. Los nombres de ClickHouse que terminan en `__yerd_old` están
+reservados para las restauraciones y se rechazan en `create` y `restore`.
 :::
 
 ## Copia de seguridad y restauración {#backup-restore}
@@ -217,12 +219,23 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   nombre de base de datos, así que puedes restaurar una copia de seguridad como copia con un nombre nuevo.
   Los archivos creados fuera de Yerd (con tu propia sentencia `BACKUP`, por ejemplo)
   no se admiten.
-- **Restaurar** sustituye la base de datos después de guardar una instantánea de su estado
-  actual, con las mismas reglas de confirmación, `--yes` y `--no-snapshot` que los
-  motores SQL.
-- **`default`** aparece en la lista, y puedes crear una instantánea o una copia de seguridad de ella,
-  pero no se puede eliminar ni sobrescribir con una restauración. `system`, `information_schema` e
-  `INFORMATION_SCHEMA` se ocultan.
+- **Restaurar** guarda una instantánea del estado actual de la base de datos,
+  con las mismas reglas de confirmación, `--yes` y `--no-snapshot` que los
+  motores SQL, y después renombra la base de datos a `<name>__yerd_old`,
+  restaura el archivo con el nombre real y elimina la copia antigua. Si
+  ClickHouse rechaza el archivo o la restauración falla, se elimina la copia
+  parcial y la base de datos antigua recupera su nombre, sin cambios. Si falla
+  la eliminación de la copia antigua, el registro del trabajo lo advierte y
+  `<name>__yerd_old` sigue en la lista. Una `<name>__yerd_old` existente (una
+  restauración cancelada la nombra en su aviso) hace que la siguiente
+  restauración de `<name>` falle antes de guardar ninguna instantánea; haz antes
+  `backup` o `drop` de ella. Una base de datos cuyo motor no se puede renombrar
+  (como `Memory`) no se puede sobrescribir; no se cambia nada.
+- **`default`** aparece en la lista, y puedes crear una instantánea o una copia
+  de seguridad de ella, pero no se puede eliminar ni sobrescribir con una
+  restauración. `system`, `information_schema` e `INFORMATION_SCHEMA` se
+  ocultan. Los nombres que terminan en `__yerd_old` se rechazan en `create` y
+  `restore`; una que haya quedado aparece en la lista y se puede eliminar.
 - **Sin importación.** `import` se rechaza: no hay volcados `.sql` para ClickHouse.
 
 Consulta [ClickHouse](../../guide/services#clickhouse-databases) en la guía de

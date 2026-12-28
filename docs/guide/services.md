@@ -902,6 +902,9 @@ The [`yerd db`](../reference/cli/db) commands and the desktop app's
 **Databases** card list, create and drop ClickHouse databases. `system`,
 `information_schema` and `INFORMATION_SCHEMA` are hidden. `default` is listed,
 but it can't be dropped or restored over (you can snapshot it or back it up).
+Names ending in `__yerd_old` are reserved for restores and refused for create
+and restore; a leftover `<name>__yerd_old` from an interrupted restore is listed
+like any other database and can be dropped normally.
 
 Snapshots, backups to a file and restores from a file use ClickHouse's own
 `BACKUP` and `RESTORE`, so they are `.zip` archives rather than SQL dumps:
@@ -913,10 +916,19 @@ yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under an
 ```
 
 A restore replaces the database after saving a snapshot of its current state, as
-it does for the SQL engines. A restore accepts only `.zip` archives made by
-Yerd's own ClickHouse backup or snapshot: any other zip, such as a ClickHouse
-`BACKUP` made outside Yerd, is refused before the database is touched. There is
-no `.sql` import (`yerd db import` refuses ClickHouse), and
+it does for the SQL engines. Yerd renames the existing database to
+`<name>__yerd_old`, restores the archive under the real name, then drops the old
+copy. If ClickHouse refuses the archive or the restore fails, the partial copy
+is dropped and the old database is renamed back, unchanged. If dropping the old
+copy fails, the job log warns and `<name>__yerd_old` stays listed for you to
+check and drop. If a `<name>__yerd_old` already exists (a cancelled restore
+names it in its warning), the next restore of `<name>` is refused before any
+snapshot is saved; back it up or drop it with `yerd db backup` or `yerd db drop`
+first. A database whose engine can't be renamed (such as `Memory`) can't be
+restored over, and nothing is changed. A restore accepts only `.zip` archives
+made by Yerd's own ClickHouse backup or snapshot: any other zip, such as a
+ClickHouse `BACKUP` made outside Yerd, is refused before the database is
+touched. There is no `.sql` import (`yerd db import` refuses ClickHouse), and
 [Adminer](./tooling#adminer) doesn't open ClickHouse databases.
 
 ### Connect a Laravel app {#clickhouse-laravel}

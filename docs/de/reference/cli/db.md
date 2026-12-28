@@ -70,6 +70,8 @@ Engine-interne Datenbanken (`mysql`, `information_schema`, `performance_schema`,
 und können weder gelöscht, per Wiederherstellung überschrieben noch als
 Importziel genutzt werden. ClickHouses Datenbank `default` wird aufgelistet,
 lässt sich aber ebenso weder löschen noch per Wiederherstellung überschreiben.
+ClickHouse-Namen, die auf `__yerd_old` enden, sind für Wiederherstellungen
+reserviert und werden bei `create` und `restore` abgelehnt.
 :::
 
 ## Sichern und Wiederherstellen {#backup-restore}
@@ -229,13 +231,25 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   du eine Sicherung als Kopie unter neuem Namen wiederherstellen kannst. Archive,
   die außerhalb von Yerd erstellt wurden (zum Beispiel mit deiner eigenen
   `BACKUP`-Anweisung), werden nicht unterstützt.
-- **Wiederherstellen** ersetzt die Datenbank, nachdem ein Snapshot ihres
-  aktuellen Stands gespeichert wurde, mit denselben Regeln für Bestätigung,
-  `--yes` und `--no-snapshot` wie bei den SQL-Engines.
+- **Wiederherstellen** speichert einen Snapshot des aktuellen Stands der
+  Datenbank, mit denselben Regeln für Bestätigung, `--yes` und `--no-snapshot`
+  wie bei den SQL-Engines, benennt die Datenbank dann in `<name>__yerd_old` um,
+  stellt das Archiv unter dem echten Namen wieder her und löscht die alte Kopie.
+  Lehnt ClickHouse das Archiv ab oder schlägt die Wiederherstellung fehl, wird
+  die halbfertige Kopie gelöscht und die alte Datenbank unverändert
+  zurückbenannt. Schlägt das Löschen der alten Kopie fehl, warnt das
+  Job-Protokoll, und `<name>__yerd_old` bleibt aufgelistet. Ein vorhandenes
+  `<name>__yerd_old` (eine abgebrochene Wiederherstellung nennt es in ihrer
+  Warnung) lässt die nächste Wiederherstellung von `<name>` scheitern, bevor ein
+  Snapshot gespeichert wird; sichere es vorher mit `backup` oder lösche es mit
+  `drop`. Eine Datenbank, deren Engine sich nicht umbenennen lässt (etwa
+  `Memory`), kann nicht überschrieben werden; es wird nichts geändert.
 - **`default`** wird aufgelistet, und du kannst einen Snapshot davon erstellen
   oder sie sichern, aber sie lässt sich weder löschen noch per Wiederherstellung
   überschreiben. `system`, `information_schema` und `INFORMATION_SCHEMA` sind
-  ausgeblendet.
+  ausgeblendet. Namen, die auf `__yerd_old` enden, werden bei `create` und
+  `restore` abgelehnt; ein übrig gebliebenes wird aufgelistet und lässt sich
+  löschen.
 - **Kein Import.** `import` wird abgelehnt: Für ClickHouse gibt es keine
   `.sql`-Dumps.
 

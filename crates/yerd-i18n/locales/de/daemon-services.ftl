@@ -94,6 +94,12 @@ daemon-db-snapshot-keep-invalid = Die Anzahl aufzubewahrender Snapshots muss min
 daemon-db-no-import = Sicherungen von { $service } sind native .zip-Archive: SQL-Dumps lassen sich dafür weder importieren noch schreiben
 daemon-db-native-restore-replaces = ein { $service }-Archiv ersetzt die ganze Datenbank; stelle es mit Ersetzen wieder her
 daemon-db-refuse-default = { $name }, die Standarddatenbank von { $service }, wird weder gelöscht noch überschrieben
+daemon-db-reserved-name = { $name } endet auf "__yerd_old", das { $service } bei Wiederherstellungen für die ersetzte Datenbank nutzt; wähle einen anderen Namen
+daemon-db-restore-old-exists = Eine Datenbank namens { $name } existiert bereits, übrig von einer früheren Wiederherstellung; prüfe ihren Inhalt und lösche sie, dann stelle erneut wieder her
+daemon-db-restore-rollback-failed = Die vorherigen Daten konnten nicht zurückverschoben werden und liegen in der Datenbank { $name }
+daemon-db-restore-move-aside-failed = { $name } konnte vor der Wiederherstellung nicht beiseitegelegt werden; nichts wurde geändert
+daemon-db-restore-old-kept = die vorherigen Daten liegen eventuell noch in der Datenbank { $name }
+daemon-db-restore-old-drop-failed = Die Wiederherstellung ist fertig, aber die vorherige Kopie { $name } konnte nicht gelöscht werden; lösche sie, sobald du sie geprüft hast
 daemon-db-source-not-archive = { $path } ist kein { $service }-Sicherungsarchiv (.zip)
 daemon-db-path-not-utf8 = { $path } ist kein gültiger UTF-8-Pfad
 

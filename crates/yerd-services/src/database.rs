@@ -129,7 +129,7 @@ pub fn is_system_database(service: SqlEngine, name: &str) -> bool {
 }
 
 /// Whether `name` is listed but may never be dropped or restored into
-/// (restoring drops the target first): `ClickHouse`'s `default` database.
+/// (a restore replaces its target): `ClickHouse`'s `default` database.
 #[must_use]
 pub fn is_protected_database(service: SqlEngine, name: &str) -> bool {
     service == SqlEngine::ClickHouse && name == "default"
@@ -204,6 +204,45 @@ pub fn native_restore_sql(target: &str, path: &Path) -> Option<String> {
         "RESTORE DATABASE {NATIVE_ARCHIVE_DB} AS {} FROM File({file})",
         quote_ident(SqlEngine::ClickHouse, target)
     ))
+}
+
+/// The suffix of the name a native restore moves its existing target to while
+/// the archive is restored, and back from if the restore fails. `ClickHouse`
+/// database names ending in it are reserved: they cannot be created or
+/// restored into, and are not listed.
+pub const REPLACED_SUFFIX: &str = "__yerd_old";
+
+/// The name a native restore moves an existing `target` aside to: `target`
+/// with [`REPLACED_SUFFIX`].
+#[must_use]
+pub fn replaced_aside_name(target: &str) -> String {
+    format!("{target}{REPLACED_SUFFIX}")
+}
+
+/// Whether `name` is reserved for a native restore's moved-aside database.
+#[must_use]
+pub fn is_reserved_database(service: SqlEngine, name: &str) -> bool {
+    service == SqlEngine::ClickHouse && name.ends_with(REPLACED_SUFFIX)
+}
+
+/// `ClickHouse`'s rename of database `from` to `to`.
+#[must_use]
+pub fn rename_database_sql(from: &str, to: &str) -> String {
+    format!(
+        "RENAME DATABASE {} TO {};",
+        quote_ident(SqlEngine::ClickHouse, from),
+        quote_ident(SqlEngine::ClickHouse, to)
+    )
+}
+
+/// `ClickHouse`'s statement that stops the query started with `query_id` and
+/// waits until it has stopped.
+#[must_use]
+pub fn kill_query_sql(query_id: &str) -> String {
+    format!(
+        "KILL QUERY WHERE query_id = {} SYNC",
+        sql_string_literal(query_id)
+    )
 }
 
 /// A single-quoted `ClickHouse` string literal with `\` and `'` escaped.
@@ -748,6 +787,10 @@ mod tests {
             parse_db_list(SqlEngine::ClickHouse, out).unwrap(),
             vec!["app".to_owned(), "default".to_owned()]
         );
+        assert_eq!(
+            parse_db_list(SqlEngine::ClickHouse, "6170705F5F796572645F6F6C64\n").unwrap(),
+            vec!["app__yerd_old".to_owned()]
+        );
     }
 
     #[test]
@@ -779,6 +822,46 @@ mod tests {
             native_restore_sql("a`pp", &path).unwrap(),
             "RESTORE DATABASE yerd_db AS `a\\`pp` FROM File('/Users/a b/o\\'brien\\\\x/20261209T143005000Z.zip')"
         );
+    }
+
+    #[test]
+    fn kill_query_sql_quotes_the_id() {
+        assert_eq!(
+            kill_query_sql("yerd-restore-1-0"),
+            "KILL QUERY WHERE query_id = 'yerd-restore-1-0' SYNC"
+        );
+        assert_eq!(
+            kill_query_sql("a'b"),
+            "KILL QUERY WHERE query_id = 'a\\'b' SYNC"
+        );
+    }
+
+    #[test]
+    fn replaced_aside_names_and_rename_sql() {
+        assert_eq!(replaced_aside_name("app"), "app__yerd_old");
+        assert_eq!(
+            rename_database_sql("a`pp", "a`pp__yerd_old"),
+            "RENAME DATABASE `a\\`pp` TO `a\\`pp__yerd_old`;"
+        );
+    }
+
+    #[test]
+    fn only_clickhouse_reserves_the_replaced_suffix() {
+        let cases: &[(SqlEngine, &str, bool)] = &[
+            (SqlEngine::ClickHouse, "app__yerd_old", true),
+            (SqlEngine::ClickHouse, "__yerd_old", true),
+            (SqlEngine::ClickHouse, "app__yerd_old_2", false),
+            (SqlEngine::ClickHouse, "app", false),
+            (SqlEngine::MySql, "app__yerd_old", false),
+            (SqlEngine::Postgres, "app__yerd_old", false),
+        ];
+        for (engine, name, want) in cases {
+            assert_eq!(
+                is_reserved_database(*engine, name),
+                *want,
+                "{engine:?} {name}"
+            );
+        }
     }
 
     #[cfg(unix)]

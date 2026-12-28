@@ -535,7 +535,7 @@ ClickHouse 无需设置用户或密码：Yerd 的实例有一个密码为空的 
 HTTP 端口（`8123`）绑定在 `127.0.0.1` 上，且 `default` 用户没有密码，因此本机的任何进程都能在上面执行查询。浏览器中打开的网页也能向它发送请求，因为 ClickHouse 接受普通 POST 请求体中的 SQL。不要载入无法承受丢失的生产数据或机密，不使用时请让 ClickHouse 保持停止。
 :::
 
-[`yerd db`](../reference/cli/db) 命令和桌面应用的**数据库**卡片可以列出、创建和删除 ClickHouse 数据库。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。`default` 会被列出，但不能被删除，也不能被恢复覆盖（你可以为它创建快照或备份它）。
+[`yerd db`](../reference/cli/db) 命令和桌面应用的**数据库**卡片可以列出、创建和删除 ClickHouse 数据库。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。`default` 会被列出，但不能被删除，也不能被恢复覆盖（你可以为它创建快照或备份它）。以 `__yerd_old` 结尾的名称保留给恢复使用，创建和恢复时会被拒绝；中断的恢复遗留下的 `<name>__yerd_old` 会像其他数据库一样列出，可以正常删除。
 
 快照、备份到文件和从文件恢复都使用 ClickHouse 自己的 `BACKUP` 和 `RESTORE`，因此它们是 `.zip` 归档，而不是 SQL 转储：
 
@@ -545,7 +545,7 @@ yerd db backup clickhouse app ./app.zip
 yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under any name
 ```
 
-与 SQL 引擎一样，恢复会先为数据库的当前状态保存一个快照，然后替换数据库。恢复只接受由 Yerd 自己的 ClickHouse 备份或快照生成的 `.zip` 归档：任何其他 zip（例如在 Yerd 之外创建的 ClickHouse `BACKUP`）都会在改动数据库之前被拒绝。没有 `.sql` 导入（`yerd db import` 会拒绝 ClickHouse），[Adminer](./tooling#adminer) 也不会打开 ClickHouse 数据库。
+与 SQL 引擎一样，恢复会先为数据库的当前状态保存一个快照，然后替换数据库。Yerd 会把现有数据库重命名为 `<name>__yerd_old`，用真实名称恢复归档，然后删除旧副本。如果 ClickHouse 拒绝该归档或恢复失败，不完整的副本会被删除，旧数据库会改回原名，保持不变。如果删除旧副本失败，任务日志会给出警告，`<name>__yerd_old` 会继续列出，供你检查并删除。如果已经存在 `<name>__yerd_old`（被取消的恢复会在警告中指明它），下一次恢复 `<name>` 会在保存任何快照之前被拒绝；请先用 `yerd db backup` 备份它或用 `yerd db drop` 删除它。引擎不支持重命名的数据库（例如 `Memory`）不能被恢复覆盖，也不会有任何改动。恢复只接受由 Yerd 自己的 ClickHouse 备份或快照生成的 `.zip` 归档：任何其他 zip（例如在 Yerd 之外创建的 ClickHouse `BACKUP`）都会在改动数据库之前被拒绝。没有 `.sql` 导入（`yerd db import` 会拒绝 ClickHouse），[Adminer](./tooling#adminer) 也不会打开 ClickHouse 数据库。
 
 ### 连接 Laravel 应用 {#clickhouse-laravel}
 

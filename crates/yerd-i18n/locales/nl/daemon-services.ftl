@@ -94,6 +94,12 @@ daemon-db-snapshot-keep-invalid = het aantal te bewaren snapshots moet minstens 
 daemon-db-no-import = back-ups van { $service } zijn native .zip-archieven: SQL-dumps kunnen er niet voor worden geïmporteerd of geschreven
 daemon-db-native-restore-replaces = een { $service }-archief vervangt de hele database; zet het terug met vervangen
 daemon-db-refuse-default = { $name }, de standaarddatabase van { $service }, wordt niet verwijderd of overschreven
+daemon-db-reserved-name = { $name } eindigt op "__yerd_old", dat { $service }-herstelacties gebruiken voor de database die ze vervangen; kies een andere naam
+daemon-db-restore-old-exists = er bestaat al een database met de naam { $name }, achtergelaten door een eerdere herstelactie; controleer de inhoud en verwijder hem, en herstel daarna opnieuw
+daemon-db-restore-rollback-failed = de vorige gegevens konden niet worden teruggezet en staan in de database { $name }
+daemon-db-restore-move-aside-failed = kon { $name } niet opzij zetten voor het herstellen; er is niets gewijzigd
+daemon-db-restore-old-kept = de vorige gegevens staan mogelijk nog in de database { $name }
+daemon-db-restore-old-drop-failed = het herstellen is klaar, maar de vorige kopie { $name } kon niet worden verwijderd; verwijder hem zodra je hem hebt gecontroleerd
 daemon-db-source-not-archive = { $path } is geen { $service }-back-uparchief (.zip)
 daemon-db-path-not-utf8 = { $path } is geen geldig UTF-8-pad
 

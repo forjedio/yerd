@@ -94,6 +94,12 @@ daemon-db-snapshot-keep-invalid = the snapshot keep-count must be 1 or higher
 daemon-db-no-import = { $service } backups are native .zip archives: SQL dumps can't be imported or written for it
 daemon-db-native-restore-replaces = a { $service } archive replaces the whole database; restore it with replace
 daemon-db-refuse-default = refusing to drop or restore over { $name }, the { $service } default database
+daemon-db-reserved-name = { $name } ends in "__yerd_old", which { $service } restores keep for the database they replace; choose another name
+daemon-db-restore-old-exists = a database named { $name } already exists, left by an earlier restore; check what it holds and drop it, then restore again
+daemon-db-restore-rollback-failed = the previous data could not be moved back and is in the database { $name }
+daemon-db-restore-move-aside-failed = couldn't move { $name } aside before restoring; nothing was changed
+daemon-db-restore-old-kept = the previous data may be in the database { $name }
+daemon-db-restore-old-drop-failed = the restore finished, but the previous copy { $name } could not be dropped; drop it once you have checked it
 daemon-db-source-not-archive = { $path } is not a { $service } backup archive (.zip)
 daemon-db-path-not-utf8 = { $path } is not a valid UTF-8 path
 

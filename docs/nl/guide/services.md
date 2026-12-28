@@ -904,10 +904,14 @@ productiedata of geheimen die je niet kwijt wilt raken, en houd ClickHouse
 gestopt als je het niet gebruikt.
 :::
 
-De [`yerd db`](../reference/cli/db)-opdrachten en de kaart **Databases** van de desktop-app
-tonen, maken en verwijderen ClickHouse-databases. `system`,
-`information_schema` en `INFORMATION_SCHEMA` zijn verborgen. `default` wordt getoond,
-maar kan niet worden verwijderd of overschreven met een restore (je kunt er wel een snapshot of back-up van maken).
+De [`yerd db`](../reference/cli/db)-opdrachten en de kaart **Databases** van de
+desktop-app tonen, maken en verwijderen ClickHouse-databases. `system`,
+`information_schema` en `INFORMATION_SCHEMA` zijn verborgen. `default` wordt
+getoond, maar kan niet worden verwijderd of overschreven met een restore (je
+kunt er wel een snapshot of back-up van maken). Namen die eindigen op
+`__yerd_old` zijn gereserveerd voor restores en worden geweigerd bij aanmaken en
+restoren; een achtergebleven `<name>__yerd_old` van een onderbroken restore
+wordt getoond zoals elke andere database en kan gewoon worden verwijderd.
 
 Snapshots, back-ups naar een bestand en herstellen uit een bestand gebruiken de eigen
 `BACKUP` en `RESTORE` van ClickHouse, dus het zijn `.zip`-archieven in plaats van SQL-dumps:
@@ -919,11 +923,22 @@ yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under an
 ```
 
 Een restore vervangt de database nadat er een snapshot van de huidige staat is
-bewaard, net als bij de SQL-engines. Een restore accepteert alleen
-`.zip`-archieven die door Yerds eigen ClickHouse-back-up of -snapshot zijn
-gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die buiten Yerd is
-gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er is geen
-`.sql`-import (`yerd db import` weigert ClickHouse), en
+bewaard, net als bij de SQL-engines. Yerd hernoemt de bestaande database naar
+`<name>__yerd_old`, zet het archief terug onder de echte naam en verwijdert
+daarna de oude kopie. Weigert ClickHouse het archief of mislukt de restore, dan
+wordt de halve kopie verwijderd en krijgt de oude database haar naam terug,
+ongewijzigd. Mislukt het verwijderen van de oude kopie, dan waarschuwt het
+joblog en blijft `<name>__yerd_old` in de lijst staan, zodat je hem kunt
+controleren en verwijderen. Bestaat er al een `<name>__yerd_old` (een
+geannuleerde restore noemt hem in zijn waarschuwing), dan wordt de volgende
+restore van `<name>` geweigerd voordat er een snapshot wordt bewaard; maak er
+eerst een back-up van of verwijder hem met `yerd db backup` of `yerd db drop`.
+Een database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan
+niet worden overschreven met een restore, en er verandert niets. Een restore
+accepteert alleen `.zip`-archieven die door Yerds eigen ClickHouse-back-up of
+-snapshot zijn gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die
+buiten Yerd is gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er
+is geen `.sql`-import (`yerd db import` weigert ClickHouse), en
 [Adminer](./tooling#adminer) opent geen ClickHouse-databases.
 
 ### Laravel-app verbinden {#clickhouse-laravel}

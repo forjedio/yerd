@@ -44,7 +44,7 @@ yerd db drop mysql my_app
 对于 `drop`、`backup`、`restore`、`import` 和 `snapshot`，名称指向的通常是已经存在的数据库。这些操作会原样接受引擎认可的名称，包括空白字符、标点、Unicode、引号、反引号、句点和开头的连字符。只有空名称和包含 NUL 的名称会被拒绝。SQL 标识符会按各引擎的规则加引号并转义，备份和恢复的名称会作为单个进程参数直接传递，不经过 shell。当 `restore`、`import` 或 `snapshot restore` 需要创建尚不存在的数据库时，新名称必须符合上面的创建规则。
 
 ::: warning 系统数据库受保护
-引擎内部的数据库（`mysql`、`information_schema`、`performance_schema`、`sys`、`postgres`、`template0`、`template1`，以及 ClickHouse 的 `system` 和 `information_schema` / `INFORMATION_SCHEMA`）会从 `db list` 中过滤掉，并且不能被删除、被恢复覆盖或被导入。ClickHouse 的 `default` 数据库会被列出，但同样不能被删除或被恢复覆盖。
+引擎内部的数据库（`mysql`、`information_schema`、`performance_schema`、`sys`、`postgres`、`template0`、`template1`，以及 ClickHouse 的 `system` 和 `information_schema` / `INFORMATION_SCHEMA`）会从 `db list` 中过滤掉，并且不能被删除、被恢复覆盖或被导入。ClickHouse 的 `default` 数据库会被列出，但同样不能被删除或被恢复覆盖。以 `__yerd_old` 结尾的 ClickHouse 名称保留给恢复使用，`create` 和 `restore` 会拒绝它们。
 :::
 
 ## 备份与恢复 {#backup-restore}
@@ -115,8 +115,8 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
 ```
 
 - **归档**。快照存储为 `<data>/snapshots/clickhouse/<database>/<id>.zip`。`backup` 写入一个 `.zip` 文件，`restore` 读取一个 `.zip` 文件。Yerd 写入的任何归档都可以恢复到任意数据库名称下，因此你可以把备份恢复为一个使用新名称的副本。不支持在 Yerd 之外创建的归档（例如用你自己的 `BACKUP` 语句创建的）。
-- **恢复**会先为数据库的当前状态保存快照，然后替换数据库，确认、`--yes` 和 `--no-snapshot` 规则与 SQL 引擎相同。
-- **`default`** 会被列出，你可以为它拍摄快照或备份它，但它不能被删除，也不能被恢复覆盖。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。
+- **恢复**会先为数据库的当前状态保存快照（确认、`--yes` 和 `--no-snapshot` 规则与 SQL 引擎相同），然后把数据库重命名为 `<name>__yerd_old`，用真实名称恢复归档，再删除旧副本。如果 ClickHouse 拒绝该归档或恢复失败，不完整的副本会被删除，旧数据库会改回原名，保持不变。如果删除旧副本失败，任务日志会给出警告，`<name>__yerd_old` 会继续列出。已存在的 `<name>__yerd_old`（被取消的恢复会在警告中指明它）会让下一次恢复 `<name>` 在保存任何快照之前失败；请先对它执行 `backup` 或 `drop`。引擎不支持重命名的数据库（例如 `Memory`）不能被恢复覆盖；不会有任何改动。
+- **`default`** 会被列出，你可以为它拍摄快照或备份它，但它不能被删除，也不能被恢复覆盖。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。以 `__yerd_old` 结尾的名称会被 `create` 和 `restore` 拒绝；遗留的此类数据库会被列出，可以删除。
 - **不支持导入**。`import` 会被拒绝：ClickHouse 没有 `.sql` 转储。
 
 参见服务指南中的 [ClickHouse](../../guide/services#clickhouse-databases)。
