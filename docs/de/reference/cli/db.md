@@ -235,15 +235,21 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   Datenbank, mit denselben Regeln für Bestätigung, `--yes` und `--no-snapshot`
   wie bei den SQL-Engines, benennt die Datenbank dann in `<name>__yerd_old` um,
   stellt das Archiv unter dem echten Namen wieder her und löscht die alte Kopie.
-  Lehnt ClickHouse das Archiv ab oder schlägt die Wiederherstellung fehl, wird
-  die halbfertige Kopie gelöscht und die alte Datenbank unverändert
-  zurückbenannt. Schlägt das Löschen der alten Kopie fehl, warnt das
-  Job-Protokoll, und `<name>__yerd_old` bleibt aufgelistet. Ein vorhandenes
-  `<name>__yerd_old` (eine abgebrochene Wiederherstellung nennt es in ihrer
-  Warnung) lässt die nächste Wiederherstellung von `<name>` scheitern, bevor ein
-  Snapshot gespeichert wird; sichere es vorher mit `backup` oder lösche es mit
-  `drop`. Eine Datenbank, deren Engine sich nicht umbenennen lässt (etwa
-  `Memory`), kann nicht überschrieben werden; es wird nichts geändert.
+  Lehnt ClickHouse das Archiv ab oder schlägt die Wiederherstellung fehl, löscht
+  Yerd die halbfertige Kopie und benennt die alte Datenbank zurück. Schlägt
+  dieses Zurückbenennen fehl (etwa weil wieder eine Datenbank namens `<name>`
+  existiert), bleibt die alte Datenbank als `<name>__yerd_old` erhalten, und die
+  Fehlermeldung nennt sie. Yerd löscht nur ein `<name>`, das seine eigene
+  Wiederherstellung angelegt hat, eine Datenbank, die jemand anderes in der
+  Zwischenzeit unter diesem Namen anlegt, wird also nie gelöscht. Schlägt das
+  Löschen der alten Kopie fehl, warnt das Job-Protokoll, und `<name>__yerd_old`
+  bleibt aufgelistet. Ein vorhandenes `<name>__yerd_old` (eine abgebrochene
+  Wiederherstellung nennt es in ihrer Warnung) lässt die nächste
+  Wiederherstellung von `<name>` scheitern, bevor ein Snapshot gespeichert wird;
+  sichere es mit `backup`, falls du seine Daten brauchst, und lösche es dann mit
+  `drop`, bevor du es erneut versuchst. Eine Datenbank, deren Engine sich nicht
+  umbenennen lässt (etwa `Memory`), kann nicht überschrieben werden; es wird
+  nichts geändert.
 - **`default`** wird aufgelistet, und du kannst einen Snapshot davon erstellen
   oder sie sichern, aber sie lässt sich weder löschen noch per Wiederherstellung
   überschreiben. `system`, `information_schema` und `INFORMATION_SCHEMA` sind

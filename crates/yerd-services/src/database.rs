@@ -196,12 +196,14 @@ pub fn native_backup_sql(db: &str, path: &Path) -> Option<String> {
 }
 
 /// `ClickHouse`'s `RESTORE` of a Yerd archive at `path` into `target`. `None`
-/// when `path` is not valid UTF-8.
+/// when `path` is not valid UTF-8. `create_database='create'` makes the server
+/// refuse with `DATABASE_ALREADY_EXISTS` whenever `target` exists, even empty,
+/// so any `target` left after another failure was created by this restore.
 #[must_use]
 pub fn native_restore_sql(target: &str, path: &Path) -> Option<String> {
     let file = sql_string_literal(path.to_str()?);
     Some(format!(
-        "RESTORE DATABASE {NATIVE_ARCHIVE_DB} AS {} FROM File({file})",
+        "RESTORE DATABASE {NATIVE_ARCHIVE_DB} AS {} FROM File({file}) SETTINGS create_database='create'",
         quote_ident(SqlEngine::ClickHouse, target)
     ))
 }
@@ -209,7 +211,7 @@ pub fn native_restore_sql(target: &str, path: &Path) -> Option<String> {
 /// The suffix of the name a native restore moves its existing target to while
 /// the archive is restored, and back from if the restore fails. `ClickHouse`
 /// database names ending in it are reserved: they cannot be created or
-/// restored into, and are not listed.
+/// restored into. They are still listed, so a leftover can be dropped.
 pub const REPLACED_SUFFIX: &str = "__yerd_old";
 
 /// The name a native restore moves an existing `target` aside to: `target`
@@ -820,7 +822,7 @@ mod tests {
         );
         assert_eq!(
             native_restore_sql("a`pp", &path).unwrap(),
-            "RESTORE DATABASE yerd_db AS `a\\`pp` FROM File('/Users/a b/o\\'brien\\\\x/20261209T143005000Z.zip')"
+            "RESTORE DATABASE yerd_db AS `a\\`pp` FROM File('/Users/a b/o\\'brien\\\\x/20261209T143005000Z.zip') SETTINGS create_database='create'"
         );
     }
 

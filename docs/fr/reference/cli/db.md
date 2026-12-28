@@ -210,14 +210,19 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   les mêmes règles de confirmation, de `--yes` et de `--no-snapshot` que pour
   les moteurs SQL, puis renomme la base en `<name>__yerd_old`, restaure
   l'archive sous le vrai nom et supprime l'ancienne copie. Si ClickHouse refuse
-  l'archive ou si la restauration échoue, la copie partielle est supprimée et
-  l'ancienne base reprend son nom, inchangée. Si la suppression de l'ancienne
+  l'archive ou si la restauration échoue, Yerd supprime la copie partielle et
+  redonne son nom à l'ancienne base. Si ce renommage échoue (par exemple parce
+  qu'une base nommée `<name>` existe de nouveau), l'ancienne base reste sous le
+  nom `<name>__yerd_old` et l'erreur la nomme. Yerd ne supprime qu'un `<name>`
+  créé par sa propre restauration : une base créée entre-temps sous ce nom par
+  quelqu'un d'autre n'est jamais supprimée. Si la suppression de l'ancienne
   copie échoue, le journal du job affiche un avertissement et `<name>__yerd_old`
   reste listée. Une `<name>__yerd_old` existante (une restauration annulée la
   nomme dans son avertissement) fait échouer la restauration suivante de
-  `<name>` avant tout instantané ; passez-la d'abord à `backup` ou `drop`. Une
-  base dont le moteur ne peut pas être renommé (comme `Memory`) ne peut pas être
-  écrasée ; rien n'est modifié.
+  `<name>` avant tout instantané ; passez-la à `backup` si vous avez besoin de
+  ses données, puis à `drop` avant de réessayer. Une base dont le moteur ne peut
+  pas être renommé (comme `Memory`) ne peut pas être écrasée ; rien n'est
+  modifié.
 - **`default`** est listée, et vous pouvez en prendre un instantané ou la
   sauvegarder, mais elle ne peut être ni supprimée ni écrasée par une
   restauration. `system`, `information_schema` et `INFORMATION_SCHEMA` sont

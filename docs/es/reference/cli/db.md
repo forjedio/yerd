@@ -223,14 +223,19 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   con las mismas reglas de confirmación, `--yes` y `--no-snapshot` que los
   motores SQL, y después renombra la base de datos a `<name>__yerd_old`,
   restaura el archivo con el nombre real y elimina la copia antigua. Si
-  ClickHouse rechaza el archivo o la restauración falla, se elimina la copia
-  parcial y la base de datos antigua recupera su nombre, sin cambios. Si falla
-  la eliminación de la copia antigua, el registro del trabajo lo advierte y
-  `<name>__yerd_old` sigue en la lista. Una `<name>__yerd_old` existente (una
-  restauración cancelada la nombra en su aviso) hace que la siguiente
-  restauración de `<name>` falle antes de guardar ninguna instantánea; haz antes
-  `backup` o `drop` de ella. Una base de datos cuyo motor no se puede renombrar
-  (como `Memory`) no se puede sobrescribir; no se cambia nada.
+  ClickHouse rechaza el archivo o la restauración falla, Yerd elimina la copia
+  parcial y devuelve su nombre a la base de datos antigua. Si ese cambio de
+  nombre falla (por ejemplo, porque vuelve a existir una base de datos llamada
+  `<name>`), la base de datos antigua se queda como `<name>__yerd_old` y el
+  error la nombra. Yerd solo elimina un `<name>` creado por su propia
+  restauración, así que nunca elimina una base de datos que otra persona cree
+  con ese nombre mientras tanto. Si falla la eliminación de la copia antigua, el
+  registro del trabajo lo advierte y `<name>__yerd_old` sigue en la lista. Una
+  `<name>__yerd_old` existente (una restauración cancelada la nombra en su
+  aviso) hace que la siguiente restauración de `<name>` falle antes de guardar
+  ninguna instantánea; haz `backup` de ella si necesitas sus datos y después
+  `drop` antes de reintentarlo. Una base de datos cuyo motor no se puede
+  renombrar (como `Memory`) no se puede sobrescribir; no se cambia nada.
 - **`default`** aparece en la lista, y puedes crear una instantánea o una copia
   de seguridad de ella, pero no se puede eliminar ni sobrescribir con una
   restauración. `system`, `information_schema` e `INFORMATION_SCHEMA` se

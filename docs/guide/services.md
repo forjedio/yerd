@@ -918,16 +918,20 @@ yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under an
 A restore replaces the database after saving a snapshot of its current state, as
 it does for the SQL engines. Yerd renames the existing database to
 `<name>__yerd_old`, restores the archive under the real name, then drops the old
-copy. If ClickHouse refuses the archive or the restore fails, the partial copy
-is dropped and the old database is renamed back, unchanged. If dropping the old
-copy fails, the job log warns and `<name>__yerd_old` stays listed for you to
-check and drop. If a `<name>__yerd_old` already exists (a cancelled restore
-names it in its warning), the next restore of `<name>` is refused before any
-snapshot is saved; back it up or drop it with `yerd db backup` or `yerd db drop`
-first. A database whose engine can't be renamed (such as `Memory`) can't be
-restored over, and nothing is changed. A restore accepts only `.zip` archives
-made by Yerd's own ClickHouse backup or snapshot: any other zip, such as a
-ClickHouse `BACKUP` made outside Yerd, is refused before the database is
+copy. If ClickHouse refuses the archive or the restore fails, Yerd drops the
+partial copy and renames the old database back. If that rename fails (for
+example because a database named `<name>` exists again), the old database stays
+as `<name>__yerd_old` and the error names it. Yerd only drops a `<name>` that
+its own restore created, so a database someone else creates under that name in
+the meantime is never dropped. If dropping the old copy fails, the job log warns
+and `<name>__yerd_old` stays listed for you to check and drop. If a
+`<name>__yerd_old` already exists (a cancelled restore names it in its warning),
+the next restore of `<name>` is refused before any snapshot is saved; back it up
+with `yerd db backup` if you need its data, then drop it with `yerd db drop`
+before retrying. A database whose engine can't be renamed (such as `Memory`)
+can't be restored over, and nothing is changed. A restore accepts only `.zip`
+archives made by Yerd's own ClickHouse backup or snapshot: any other zip, such
+as a ClickHouse `BACKUP` made outside Yerd, is refused before the database is
 touched. There is no `.sql` import (`yerd db import` refuses ClickHouse), and
 [Adminer](./tooling#adminer) doesn't open ClickHouse databases.
 

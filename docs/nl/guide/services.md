@@ -926,15 +926,20 @@ Een restore vervangt de database nadat er een snapshot van de huidige staat is
 bewaard, net als bij de SQL-engines. Yerd hernoemt de bestaande database naar
 `<name>__yerd_old`, zet het archief terug onder de echte naam en verwijdert
 daarna de oude kopie. Weigert ClickHouse het archief of mislukt de restore, dan
-wordt de halve kopie verwijderd en krijgt de oude database haar naam terug,
-ongewijzigd. Mislukt het verwijderen van de oude kopie, dan waarschuwt het
-joblog en blijft `<name>__yerd_old` in de lijst staan, zodat je hem kunt
-controleren en verwijderen. Bestaat er al een `<name>__yerd_old` (een
-geannuleerde restore noemt hem in zijn waarschuwing), dan wordt de volgende
-restore van `<name>` geweigerd voordat er een snapshot wordt bewaard; maak er
-eerst een back-up van of verwijder hem met `yerd db backup` of `yerd db drop`.
-Een database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan
-niet worden overschreven met een restore, en er verandert niets. Een restore
+verwijdert Yerd de halve kopie en krijgt de oude database haar naam terug.
+Mislukt dat terughernoemen (bijvoorbeeld omdat er weer een database met de naam
+`<name>` bestaat), dan blijft de oude database staan als `<name>__yerd_old` en
+noemt de foutmelding hem. Yerd verwijdert alleen een `<name>` die zijn eigen
+restore heeft aangemaakt, dus een database die iemand anders intussen onder die
+naam aanmaakt, wordt nooit verwijderd. Mislukt het verwijderen van de oude
+kopie, dan waarschuwt het joblog en blijft `<name>__yerd_old` in de lijst staan,
+zodat je hem kunt controleren en verwijderen. Bestaat er al een
+`<name>__yerd_old` (een geannuleerde restore noemt hem in zijn waarschuwing),
+dan wordt de volgende restore van `<name>` geweigerd voordat er een snapshot
+wordt bewaard; maak met `yerd db backup` een back-up als je de data nodig hebt
+en verwijder hem daarna met `yerd db drop` voordat je het opnieuw probeert. Een
+database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan niet
+worden overschreven met een restore, en er verandert niets. Een restore
 accepteert alleen `.zip`-archieven die door Yerds eigen ClickHouse-back-up of
 -snapshot zijn gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die
 buiten Yerd is gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er

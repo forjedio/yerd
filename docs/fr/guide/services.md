@@ -1012,19 +1012,24 @@ Une restauration remplace la base après avoir enregistré un instantané de son
 état actuel, comme pour les moteurs SQL. Yerd renomme la base existante en
 `<name>__yerd_old`, restaure l'archive sous le vrai nom, puis supprime
 l'ancienne copie. Si ClickHouse refuse l'archive ou si la restauration échoue,
-la copie partielle est supprimée et l'ancienne base reprend son nom, inchangée.
+Yerd supprime la copie partielle et redonne son nom à l'ancienne base. Si ce
+renommage échoue (par exemple parce qu'une base nommée `<name>` existe de
+nouveau), l'ancienne base reste sous le nom `<name>__yerd_old` et l'erreur la
+nomme. Yerd ne supprime qu'un `<name>` créé par sa propre restauration : une
+base créée entre-temps sous ce nom par quelqu'un d'autre n'est jamais supprimée.
 Si la suppression de l'ancienne copie échoue, le journal du job affiche un
 avertissement et `<name>__yerd_old` reste listée pour que vous la vérifiiez et
 la supprimiez. Si une `<name>__yerd_old` existe déjà (une restauration annulée
 la nomme dans son avertissement), la restauration suivante de `<name>` est
-refusée avant tout instantané ; sauvegardez-la ou supprimez-la d'abord avec
-`yerd db backup` ou `yerd db drop`. Une base dont le moteur ne peut pas être
-renommé (comme `Memory`) ne peut pas être écrasée par une restauration, et rien
-n'est modifié. Une restauration n'accepte que les archives `.zip` produites par
-la sauvegarde ou l'instantané ClickHouse de Yerd : toute autre archive zip,
-comme un `BACKUP` ClickHouse fait en dehors de Yerd, est refusée avant que la
-base ne soit touchée. Il n'y a pas d'import `.sql` (`yerd db import` refuse
-ClickHouse), et [Adminer](./tooling#adminer) n'ouvre pas les bases ClickHouse.
+refusée avant tout instantané ; sauvegardez-la avec `yerd db backup` si vous
+avez besoin de ses données, puis supprimez-la avec `yerd db drop` avant de
+réessayer. Une base dont le moteur ne peut pas être renommé (comme `Memory`) ne
+peut pas être écrasée par une restauration, et rien n'est modifié. Une
+restauration n'accepte que les archives `.zip` produites par la sauvegarde ou
+l'instantané ClickHouse de Yerd : toute autre archive zip, comme un `BACKUP`
+ClickHouse fait en dehors de Yerd, est refusée avant que la base ne soit
+touchée. Il n'y a pas d'import `.sql` (`yerd db import` refuse ClickHouse), et
+[Adminer](./tooling#adminer) n'ouvre pas les bases ClickHouse.
 
 ### Connecter une app Laravel {#clickhouse-laravel}
 

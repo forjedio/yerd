@@ -60,7 +60,8 @@ pub async fn list(service_id: &str, state: &DaemonState) -> Response {
     }
 }
 
-/// `create database <svc> <name>`.
+/// `create database <svc> <name>`. Holds the database's operation lock, so a
+/// create cannot land while a restore of the same name is running.
 pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Response {
     let ctx = match prepare(service_id, state).await {
         Ok(c) => c,
@@ -72,6 +73,10 @@ pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Respon
     if database::is_reserved_database(ctx.engine, name) {
         return refuse_reserved(&ctx, name);
     }
+    let _guard = match lock_db(state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
     match run_client(&ctx, &database::create_sql(ctx.engine, name)).await {
         Ok(_) => Response::Ok,
         Err(r) => r,
@@ -4187,13 +4192,126 @@ mod tests {
             .err()
             .unwrap();
 
-        assert!(!err.touched);
+        assert!(err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("DATABASE_ALREADY_EXISTS"), "{msg}");
+        assert!(
+            msg.contains("could not be moved back and is in the database \"app__yerd_old\""),
+            "{msg}"
+        );
         let q = queries(tmp.path());
         assert!(
             q.iter().all(|l| l != "DROP DATABASE IF EXISTS `app` SYNC;"),
             "{q:?}"
         );
-        assert_eq!(q.last().unwrap(), RENAME_BACK);
+        assert!(q.iter().all(|l| l != RENAME_BACK), "{q:?}");
+        assert!(q.last().unwrap().starts_with("KILL QUERY"), "{q:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_drop_of_a_partial_new_database_is_a_touched_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(
+            tmp.path(),
+            "exit 0",
+            "true",
+            "echo 'Code: 1. DB::Exception: boom' >&2; exit 1",
+            "DROP*) echo 'Code: 1. DB::Exception: drop boom' >&2; exit 1;;",
+        );
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("boom"), "{msg}");
+        assert!(
+            msg.contains("the partially restored database \"app\" could not be dropped"),
+            "{msg}"
+        );
+        let q = queries(tmp.path());
+        assert_eq!(q.last().unwrap(), "DROP DATABASE IF EXISTS `app` SYNC;");
+        assert!(q.iter().all(|l| !l.starts_with("RENAME")), "{q:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_rename_aside_that_errors_after_applying_is_a_touched_error() {
+        let aside_hex = "app__yerd_old"
+            .bytes()
+            .map(|b| format!("{b:02X}"))
+            .collect::<Vec<_>>()
+            .concat();
+        let cases = [
+            (
+                format!("echo {aside_hex}"),
+                "is in the database \"app__yerd_old\"",
+            ),
+            ("true".to_owned(), "check both databases"),
+        ];
+        for (after_rename, expected) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let marker = tmp.path().join("renamed");
+            let on_list = format!(
+                "if [ -f '{}' ]; then {after_rename}; else echo 617070; fi",
+                marker.display()
+            );
+            let on_rename = format!(
+                "RENAME*) touch '{}'; echo 'Code: 999. DB::Exception: keeper timeout' >&2; exit 1;;",
+                marker.display()
+            );
+            let ctx = fake_clickhouse_with(tmp.path(), &on_list, "true", "true", &on_rename);
+            let plan = safety_plan(tmp.path(), 10, None);
+            let source = tmp.path().join("x.zip");
+            native_archive(&source);
+            let state = Arc::new(state_in(tmp.path()));
+            let (id, _cancel) = state.jobs.create().await;
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let job = JobCtx {
+                state,
+                id,
+                tx,
+                touched: Arc::new(AtomicBool::new(false)),
+                committed: Arc::new(AtomicBool::new(false)),
+                saved: Arc::new(std::sync::Mutex::new(None)),
+                aside: Arc::new(std::sync::Mutex::new(None)),
+            };
+
+            let err = replay(
+                &ctx,
+                "app",
+                &source,
+                ReplayMode::Replace,
+                Some(&plan),
+                Some(&job),
+            )
+            .await
+            .err()
+            .unwrap();
+
+            assert!(err.touched, "{expected}");
+            assert!(job.touched.load(Ordering::Relaxed), "{expected}");
+            assert_eq!(
+                job.aside.lock().unwrap().as_deref(),
+                Some("app__yerd_old"),
+                "{expected}"
+            );
+            let (_, msg) = err_parts(err.response);
+            assert!(msg.contains("keeper timeout"), "{msg}");
+            assert!(msg.contains(expected), "{msg}");
+            assert!(
+                msg.contains("the previous state is saved as snapshot"),
+                "{msg}"
+            );
+            assert!(!msg.contains("nothing was changed"), "{msg}");
+            let q = queries(tmp.path());
+            assert!(q.iter().all(|l| !l.starts_with("RESTORE")), "{q:?}");
+        }
     }
 
     #[cfg(unix)]
@@ -4384,7 +4502,14 @@ mod tests {
         assert!(msg.contains("NOT_IMPLEMENTED"), "{msg}");
         assert!(msg.contains("nothing was changed"), "{msg}");
         let q = queries(tmp.path());
-        assert_eq!(q.last().unwrap(), RENAME_ASIDE);
+        let rename = q.iter().position(|l| l == RENAME_ASIDE).unwrap();
+        assert_eq!(q.len(), rename + 3, "{q:?}");
+        assert!(
+            q.iter()
+                .skip(rename + 1)
+                .all(|l| l.contains("system.databases")),
+            "{q:?}"
+        );
         assert!(
             q.iter()
                 .all(|l| !l.starts_with("RESTORE") && !l.starts_with("DROP")),
@@ -4719,7 +4844,7 @@ mod tests {
         let source = app_dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip));
         native_archive(&source);
         let delete_source = format!("{EXISTS}; rm -f '{}'", source.display());
-        let restore_needs_file = r#"r=$(printf '%s' "$q" | sed -n "s/.*File('\(.*\)')$/\1/p"); [ -f "$r" ] || { echo 'Code: 598. DB::Exception: Backup not found. (BACKUP_NOT_FOUND)' >&2; exit 1; }"#;
+        let restore_needs_file = r#"r=$(printf '%s' "$q" | sed -n "s/.*File('\([^']*\)').*/\1/p"); [ -f "$r" ] || { echo 'Code: 598. DB::Exception: Backup not found. (BACKUP_NOT_FOUND)' >&2; exit 1; }"#;
         let ctx = fake_clickhouse(tmp.path(), &delete_source, "true", restore_needs_file);
         let plan = safety_plan(tmp.path(), 10, None);
 

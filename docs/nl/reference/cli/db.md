@@ -217,14 +217,19 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   dezelfde regels voor bevestiging, `--yes` en `--no-snapshot` als de
   SQL-engines, hernoemt de database dan naar `<name>__yerd_old`, zet het archief
   terug onder de echte naam en verwijdert de oude kopie. Weigert ClickHouse het
-  archief of mislukt de restore, dan wordt de halve kopie verwijderd en krijgt
-  de oude database haar naam terug, ongewijzigd. Mislukt het verwijderen van de
-  oude kopie, dan waarschuwt het joblog en blijft `<name>__yerd_old` in de lijst
-  staan. Een bestaande `<name>__yerd_old` (een geannuleerde restore noemt hem in
-  zijn waarschuwing) laat de volgende restore van `<name>` mislukken voordat er
-  een snapshot wordt bewaard; gebruik er eerst `backup` of `drop` op. Een
-  database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan niet
-  worden overschreven; er verandert niets.
+  archief of mislukt de restore, dan verwijdert Yerd de halve kopie en krijgt de
+  oude database haar naam terug. Mislukt dat terughernoemen (bijvoorbeeld omdat
+  er weer een database met de naam `<name>` bestaat), dan blijft de oude
+  database staan als `<name>__yerd_old` en noemt de foutmelding hem. Yerd
+  verwijdert alleen een `<name>` die zijn eigen restore heeft aangemaakt, dus
+  een database die iemand anders intussen onder die naam aanmaakt, wordt nooit
+  verwijderd. Mislukt het verwijderen van de oude kopie, dan waarschuwt het
+  joblog en blijft `<name>__yerd_old` in de lijst staan. Een bestaande
+  `<name>__yerd_old` (een geannuleerde restore noemt hem in zijn waarschuwing)
+  laat de volgende restore van `<name>` mislukken voordat er een snapshot wordt
+  bewaard; gebruik `backup` als je de data nodig hebt en daarna `drop` voordat
+  je het opnieuw probeert. Een database waarvan de engine niet hernoemd kan
+  worden (zoals `Memory`) kan niet worden overschreven; er verandert niets.
 - **`default`** wordt getoond, en je kunt er een snapshot of backup van maken,
   maar hij kan niet worden verwijderd of overschreven met een restore. `system`,
   `information_schema` en `INFORMATION_SCHEMA` zijn verborgen. Namen die

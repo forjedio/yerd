@@ -241,12 +241,9 @@ pub(crate) async fn replay_native(
         if let Some(job) = job {
             job.remember_aside(&aside);
         }
-        if let Err(e) = move_aside(ctx, db, &aside).await {
-            if let Some(job) = job {
-                job.forget_aside();
-            }
-            return Err(e);
-        }
+        move_aside(ctx, db, &aside, job)
+            .await
+            .map_err(|e| e.with_saved(lang, saved.as_deref()))?;
     }
     let query_id = format!(
         "yerd-restore-{}-{}",
@@ -283,12 +280,24 @@ pub(crate) async fn replay_native(
     }
 }
 
-/// Rename the existing `db` to `aside`; a failure leaves everything as it was.
-async fn move_aside(ctx: &DbCtx, db: &str, aside: &str) -> Result<(), ReplayError> {
-    run_client_with(ctx, &[], &database::rename_database_sql(db, aside))
-        .await
-        .map(drop)
-        .map_err(|e| {
+/// Rename the existing `db` to `aside`. `ClickHouse` can apply the rename and
+/// still return an error, so after one the names are checked: only data still
+/// under `db` counts as nothing changed, and only then is the job's aside name
+/// and touched mark cleared.
+async fn move_aside(
+    ctx: &DbCtx,
+    db: &str,
+    aside: &str,
+    job: Option<&JobCtx>,
+) -> Result<(), ReplayError> {
+    let Err(e) = run_client_with(ctx, &[], &database::rename_database_sql(db, aside)).await else {
+        return Ok(());
+    };
+    Err(match moved_after_error(ctx, db, aside).await {
+        Moved::No => {
+            if let Some(job) = job {
+                job.forget_aside();
+            }
             ReplayError::before(append(
                 e,
                 &tr!(
@@ -297,22 +306,64 @@ async fn move_aside(ctx: &DbCtx, db: &str, aside: &str) -> Result<(), ReplayErro
                     name = format!("{db:?}")
                 ),
             ))
-        })
+        }
+        Moved::Yes => ReplayError::after(append(
+            e,
+            &tr!(
+                ctx.lang,
+                "daemon-db-restore-moved-despite-error",
+                name = format!("{aside:?}")
+            ),
+        )),
+        Moved::Unknown => ReplayError::after(append(
+            e,
+            &tr!(
+                ctx.lang,
+                "daemon-db-restore-move-aside-unknown",
+                db = format!("{db:?}"),
+                name = format!("{aside:?}")
+            ),
+        )),
+    })
+}
+
+/// Where the data is after `RENAME db TO aside` returned an error, which
+/// `ClickHouse` can do after applying the rename.
+enum Moved {
+    /// Still under `db`: nothing changed.
+    No,
+    /// Under `aside`.
+    Yes,
+    /// Neither name could be confirmed.
+    Unknown,
+}
+
+async fn moved_after_error(ctx: &DbCtx, db: &str, aside: &str) -> Moved {
+    let at_db = database_exists(ctx, db).await.ok();
+    let at_aside = database_exists(ctx, aside).await.ok();
+    match (at_db, at_aside) {
+        (Some(true), Some(false)) => Moved::No,
+        (Some(false), Some(true)) => Moved::Yes,
+        _ => Moved::Unknown,
+    }
 }
 
 /// How [`roll_back`] left things.
 enum RollBack {
     /// The previous state is back; carries the restore error.
     Restored(Response),
-    /// The moved-aside copy could not be renamed back; carries the restore
-    /// error naming where the previous data is.
+    /// The partial copy could not be dropped or the moved-aside copy could
+    /// not be renamed back; carries the restore error saying which.
     Stranded(Response),
 }
 
 /// Undo a failed restore into `db`: stop the `RESTORE` started as `query_id`
 /// in case the server is still running it after the client gave up, drop
-/// whatever it left (unless the server says `db` already exists, so the
-/// database there is not ours), then rename the moved-aside copy back.
+/// whatever it left, then rename the moved-aside copy back. A
+/// `DATABASE_ALREADY_EXISTS` refusal means someone else created `db` (the
+/// restore runs with `create_database='create'`), so `db` is left alone and
+/// the moved-aside copy stays where it is. Any other `db` present was created
+/// by this restore.
 async fn roll_back(
     ctx: &DbCtx,
     db: &str,
@@ -323,27 +374,55 @@ async fn roll_back(
     if let Err(e) = run_client_with(ctx, &[], &database::kill_query_sql(query_id)).await {
         tracing::warn!(query_id, response = ?e, "couldn't stop a failed restore's query");
     }
-    let someone_elses = matches!(&err, Response::Error { message, .. } if message.contains("DATABASE_ALREADY_EXISTS"));
-    if !someone_elses {
-        drop_best_effort(ctx, db).await;
+    let someone_elses = already_exists(&err);
+    let mut err = err;
+    let mut stranded = false;
+    if !someone_elses && !drop_best_effort(ctx, db).await {
+        err = append(
+            err,
+            &tr!(
+                ctx.lang,
+                "daemon-db-restore-partial-drop-failed",
+                name = format!("{db:?}")
+            ),
+        );
+        stranded = true;
     }
-    let Some(aside) = aside else {
-        return RollBack::Restored(err);
-    };
-    match run_client_with(ctx, &[], &database::rename_database_sql(aside, db)).await {
-        Ok(_) => RollBack::Restored(err),
-        Err(rename_err) => {
-            tracing::warn!(database = db, response = ?rename_err, "couldn't rename a moved-aside database back after a failed restore");
-            RollBack::Stranded(append(
+    if let Some(aside) = aside {
+        let back = if someone_elses {
+            false
+        } else {
+            match run_client_with(ctx, &[], &database::rename_database_sql(aside, db)).await {
+                Ok(_) => true,
+                Err(e) => {
+                    tracing::warn!(database = db, response = ?e, "couldn't rename a moved-aside database back after a failed restore");
+                    false
+                }
+            }
+        };
+        if !back {
+            err = append(
                 err,
                 &tr!(
                     ctx.lang,
                     "daemon-db-restore-rollback-failed",
                     name = format!("{aside:?}")
                 ),
-            ))
+            );
+            stranded = true;
         }
     }
+    if stranded {
+        RollBack::Stranded(err)
+    } else {
+        RollBack::Restored(err)
+    }
+}
+
+/// Whether `err` is the server's `DATABASE_ALREADY_EXISTS` (code 82).
+fn already_exists(err: &Response) -> bool {
+    matches!(err, Response::Error { message, .. }
+        if message.contains("DATABASE_ALREADY_EXISTS") || message.contains("Code: 82."))
 }
 
 /// Drop `name` if it exists. A failure is logged and reported as `false`.

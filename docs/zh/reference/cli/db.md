@@ -115,7 +115,7 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
 ```
 
 - **归档**。快照存储为 `<data>/snapshots/clickhouse/<database>/<id>.zip`。`backup` 写入一个 `.zip` 文件，`restore` 读取一个 `.zip` 文件。Yerd 写入的任何归档都可以恢复到任意数据库名称下，因此你可以把备份恢复为一个使用新名称的副本。不支持在 Yerd 之外创建的归档（例如用你自己的 `BACKUP` 语句创建的）。
-- **恢复**会先为数据库的当前状态保存快照（确认、`--yes` 和 `--no-snapshot` 规则与 SQL 引擎相同），然后把数据库重命名为 `<name>__yerd_old`，用真实名称恢复归档，再删除旧副本。如果 ClickHouse 拒绝该归档或恢复失败，不完整的副本会被删除，旧数据库会改回原名，保持不变。如果删除旧副本失败，任务日志会给出警告，`<name>__yerd_old` 会继续列出。已存在的 `<name>__yerd_old`（被取消的恢复会在警告中指明它）会让下一次恢复 `<name>` 在保存任何快照之前失败；请先对它执行 `backup` 或 `drop`。引擎不支持重命名的数据库（例如 `Memory`）不能被恢复覆盖；不会有任何改动。
+- **恢复**会先为数据库的当前状态保存快照（确认、`--yes` 和 `--no-snapshot` 规则与 SQL 引擎相同），然后把数据库重命名为 `<name>__yerd_old`，用真实名称恢复归档，再删除旧副本。如果 ClickHouse 拒绝该归档或恢复失败，Yerd 会删除不完整的副本，并把旧数据库改回原名。如果改回原名失败（例如又存在名为 `<name>` 的数据库），旧数据库会保留为 `<name>__yerd_old`，错误信息会指明它。Yerd 只会删除由它自己的恢复创建的 `<name>`，因此别人在此期间以该名称创建的数据库永远不会被删除。如果删除旧副本失败，任务日志会给出警告，`<name>__yerd_old` 会继续列出。已存在的 `<name>__yerd_old`（被取消的恢复会在警告中指明它）会让下一次恢复 `<name>` 在保存任何快照之前失败；如果需要其中的数据，请先对它执行 `backup`，然后执行 `drop`，再重试恢复。引擎不支持重命名的数据库（例如 `Memory`）不能被恢复覆盖；不会有任何改动。
 - **`default`** 会被列出，你可以为它拍摄快照或备份它，但它不能被删除，也不能被恢复覆盖。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。以 `__yerd_old` 结尾的名称会被 `create` 和 `restore` 拒绝；遗留的此类数据库会被列出，可以删除。
 - **不支持导入**。`import` 会被拒绝：ClickHouse 没有 `.sql` 转储。
 

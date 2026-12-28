@@ -989,21 +989,26 @@ Eine Wiederherstellung ersetzt die Datenbank, nachdem sie einen Snapshot ihres
 aktuellen Stands gespeichert hat, wie bei den SQL-Engines. Yerd benennt die
 vorhandene Datenbank in `<name>__yerd_old` um, stellt das Archiv unter dem
 echten Namen wieder her und löscht danach die alte Kopie. Lehnt ClickHouse das
-Archiv ab oder schlägt die Wiederherstellung fehl, wird die halbfertige Kopie
-gelöscht und die alte Datenbank unverändert zurückbenannt. Schlägt das Löschen
-der alten Kopie fehl, warnt das Job-Protokoll, und `<name>__yerd_old` bleibt
-aufgelistet, damit du es prüfen und löschen kannst. Gibt es schon ein
-`<name>__yerd_old` (eine abgebrochene Wiederherstellung nennt es in ihrer
-Warnung), wird die nächste Wiederherstellung von `<name>` abgelehnt, bevor ein
-Snapshot gespeichert wird; sichere oder lösche es vorher mit `yerd db backup`
-oder `yerd db drop`. Eine Datenbank, deren Engine sich nicht umbenennen lässt
-(etwa `Memory`), kann nicht durch eine Wiederherstellung überschrieben werden,
-und es wird nichts geändert. Eine Wiederherstellung akzeptiert nur
-`.zip`-Archive aus Yerds eigener ClickHouse-Sicherung oder einem Snapshot: Jedes
-andere Zip, etwa ein außerhalb von Yerd erstelltes ClickHouse-`BACKUP`, wird
-abgelehnt, bevor die Datenbank angefasst wird. Es gibt keinen `.sql`-Import
-(`yerd db import` lehnt ClickHouse ab), und [Adminer](./tooling#adminer) öffnet
-keine ClickHouse-Datenbanken.
+Archiv ab oder schlägt die Wiederherstellung fehl, löscht Yerd die halbfertige
+Kopie und benennt die alte Datenbank zurück. Schlägt dieses Zurückbenennen fehl
+(etwa weil wieder eine Datenbank namens `<name>` existiert), bleibt die alte
+Datenbank als `<name>__yerd_old` erhalten, und die Fehlermeldung nennt sie. Yerd
+löscht nur ein `<name>`, das seine eigene Wiederherstellung angelegt hat, eine
+Datenbank, die jemand anderes in der Zwischenzeit unter diesem Namen anlegt,
+wird also nie gelöscht. Schlägt das Löschen der alten Kopie fehl, warnt das
+Job-Protokoll, und `<name>__yerd_old` bleibt aufgelistet, damit du es prüfen und
+löschen kannst. Gibt es schon ein `<name>__yerd_old` (eine abgebrochene
+Wiederherstellung nennt es in ihrer Warnung), wird die nächste Wiederherstellung
+von `<name>` abgelehnt, bevor ein Snapshot gespeichert wird; sichere es mit
+`yerd db backup`, falls du seine Daten brauchst, und lösche es dann mit
+`yerd db drop`, bevor du es erneut versuchst. Eine Datenbank, deren Engine sich
+nicht umbenennen lässt (etwa `Memory`), kann nicht durch eine Wiederherstellung
+überschrieben werden, und es wird nichts geändert. Eine Wiederherstellung
+akzeptiert nur `.zip`-Archive aus Yerds eigener ClickHouse-Sicherung oder einem
+Snapshot: Jedes andere Zip, etwa ein außerhalb von Yerd erstelltes
+ClickHouse-`BACKUP`, wird abgelehnt, bevor die Datenbank angefasst wird. Es gibt
+keinen `.sql`-Import (`yerd db import` lehnt ClickHouse ab), und
+[Adminer](./tooling#adminer) öffnet keine ClickHouse-Datenbanken.
 
 ### Laravel-App verbinden {#clickhouse-laravel}
 
