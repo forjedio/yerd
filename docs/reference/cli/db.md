@@ -214,11 +214,18 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   real name and drops the old copy. If ClickHouse refuses the archive or the
   restore fails, Yerd drops the partial copy and renames the old database back.
   If that rename fails (for example because a database named `<name>` exists
-  again), the old database stays as `<name>__yerd_old` and the error names it.
-  Yerd only drops a `<name>` that its own restore created, so a database someone
-  else creates under that name in the meantime is never dropped. If dropping the
-  old copy fails, the job log warns and `<name>__yerd_old` stays listed. An
-  existing `<name>__yerd_old` (a cancelled restore names it in its warning)
+  again), the old database stays as `<name>__yerd_old` and the error names it. A
+  restore refuses to reuse an existing `<name>`, so a database that already
+  exists under that name when the restore creates it is left alone, but one that
+  another client creates in the brief moment between a failed restore and Yerd's
+  cleanup can still be dropped: don't create `<name>` while it is being
+  restored. A snapshot restore (from the desktop app or
+  `yerd db snapshot restore`) runs as a job, and if dropping `<name>__yerd_old`
+  fails, the job log warns. A restore from a file (**Restore from file…** in the
+  desktop app or `yerd db restore`) has no job log: it still reports success and
+  the failure only appears in the daemon log, so after a restore from a file,
+  check the database list (or `yerd db list`) for a leftover `<name>__yerd_old`.
+  An existing `<name>__yerd_old` (a cancelled restore names it in its warning)
   makes the next restore of `<name>` fail before any snapshot is saved; `backup`
   it if you need its data, then `drop` it before retrying. A database whose
   engine can't be renamed (such as `Memory`) can't be restored over; nothing is

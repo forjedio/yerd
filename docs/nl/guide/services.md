@@ -929,21 +929,28 @@ daarna de oude kopie. Weigert ClickHouse het archief of mislukt de restore, dan
 verwijdert Yerd de halve kopie en krijgt de oude database haar naam terug.
 Mislukt dat terughernoemen (bijvoorbeeld omdat er weer een database met de naam
 `<name>` bestaat), dan blijft de oude database staan als `<name>__yerd_old` en
-noemt de foutmelding hem. Yerd verwijdert alleen een `<name>` die zijn eigen
-restore heeft aangemaakt, dus een database die iemand anders intussen onder die
-naam aanmaakt, wordt nooit verwijderd. Mislukt het verwijderen van de oude
-kopie, dan waarschuwt het joblog en blijft `<name>__yerd_old` in de lijst staan,
-zodat je hem kunt controleren en verwijderen. Bestaat er al een
-`<name>__yerd_old` (een geannuleerde restore noemt hem in zijn waarschuwing),
-dan wordt de volgende restore van `<name>` geweigerd voordat er een snapshot
-wordt bewaard; maak met `yerd db backup` een back-up als je de data nodig hebt
-en verwijder hem daarna met `yerd db drop` voordat je het opnieuw probeert. Een
-database waarvan de engine niet hernoemd kan worden (zoals `Memory`) kan niet
-worden overschreven met een restore, en er verandert niets. Een restore
-accepteert alleen `.zip`-archieven die door Yerds eigen ClickHouse-back-up of
--snapshot zijn gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die
-buiten Yerd is gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er
-is geen `.sql`-import (`yerd db import` weigert ClickHouse), en
+noemt de foutmelding hem. Een restore weigert een bestaande `<name>` te
+hergebruiken, dus een database die al onder die naam bestaat wanneer de restore
+hem aanmaakt, blijft ongemoeid; maar een database die een andere client net
+tussen een mislukte restore en het opruimen door Yerd aanmaakt, kan nog steeds
+worden verwijderd, dus maak `<name>` niet aan terwijl hij wordt teruggezet. Een
+snapshot-restore (vanuit de desktop-app of met `yerd db snapshot restore`)
+draait als job, en als het verwijderen van `<name>__yerd_old` mislukt,
+waarschuwt het joblog. Een restore uit een bestand (**Herstellen uit bestand…**
+in de desktop-app of `yerd db restore`) heeft geen joblog: die meldt toch succes
+en de fout staat alleen in het daemonlog, dus controleer na een restore uit een
+bestand in de databaselijst (of met `yerd db list`) of er een `<name>__yerd_old`
+is achtergebleven. Bestaat er al een `<name>__yerd_old` (een geannuleerde
+restore noemt hem in zijn waarschuwing), dan wordt de volgende restore van
+`<name>` geweigerd voordat er een snapshot wordt bewaard; maak met
+`yerd db backup` een back-up als je de data nodig hebt en verwijder hem daarna
+met `yerd db drop` voordat je het opnieuw probeert. Een database waarvan de
+engine niet hernoemd kan worden (zoals `Memory`) kan niet worden overschreven
+met een restore, en er verandert niets. Een restore accepteert alleen
+`.zip`-archieven die door Yerds eigen ClickHouse-back-up of -snapshot zijn
+gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die buiten Yerd is
+gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er is geen
+`.sql`-import (`yerd db import` weigert ClickHouse), en
 [Adminer](./tooling#adminer) opent geen ClickHouse-databases.
 
 ### Laravel-app verbinden {#clickhouse-laravel}

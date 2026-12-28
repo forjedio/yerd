@@ -929,20 +929,28 @@ después elimina la copia antigua. Si ClickHouse rechaza el archivo o la
 restauración falla, Yerd elimina la copia parcial y devuelve su nombre a la base
 de datos antigua. Si ese cambio de nombre falla (por ejemplo, porque vuelve a
 existir una base de datos llamada `<name>`), la base de datos antigua se queda
-como `<name>__yerd_old` y el error la nombra. Yerd solo elimina un `<name>`
-creado por su propia restauración, así que nunca elimina una base de datos que
-otra persona cree con ese nombre mientras tanto. Si falla la eliminación de la
-copia antigua, el registro del trabajo lo advierte y `<name>__yerd_old` sigue en
-la lista para que la revises y la elimines. Si ya existe una `<name>__yerd_old`
-(una restauración cancelada la nombra en su aviso), la siguiente restauración de
-`<name>` se rechaza antes de guardar ninguna instantánea; haz una copia de
-seguridad con `yerd db backup` si necesitas sus datos y después elimínala con
-`yerd db drop` antes de reintentarlo. Una base de datos cuyo motor no se puede
-renombrar (como `Memory`) no se puede sobrescribir con una restauración, y no se
-cambia nada. Una restauración solo acepta archivos `.zip` creados por la propia
-copia de seguridad o instantánea de ClickHouse de Yerd: cualquier otro zip, como
-un `BACKUP` de ClickHouse hecho fuera de Yerd, se rechaza antes de tocar la base
-de datos. No hay importación de `.sql` (`yerd db import` rechaza ClickHouse), y
+como `<name>__yerd_old` y el error la nombra. Una restauración se niega a
+reutilizar un `<name>` existente, así que una base de datos que ya exista con
+ese nombre cuando la restauración va a crearla no se toca; pero una que otro
+cliente cree justo entre una restauración fallida y la limpieza de Yerd sí puede
+eliminarse, así que no crees `<name>` mientras se restaura. Una restauración de
+instantánea (desde la app de escritorio o con `yerd db snapshot restore`) se
+ejecuta como trabajo, y si falla la eliminación de `<name>__yerd_old`, el
+registro del trabajo lo advierte. Una restauración desde archivo
+(**Restaurar desde archivo…** en la app de escritorio o `yerd db restore`) no
+tiene registro de trabajo: informa igualmente de éxito y el fallo solo aparece
+en el registro del daemon, así que después de restaurar desde un archivo
+comprueba en la lista de bases de datos (o con `yerd db list`) si queda una
+`<name>__yerd_old`. Si ya existe una `<name>__yerd_old` (una restauración
+cancelada la nombra en su aviso), la siguiente restauración de `<name>` se
+rechaza antes de guardar ninguna instantánea; haz una copia de seguridad con
+`yerd db backup` si necesitas sus datos y después elimínala con `yerd db drop`
+antes de reintentarlo. Una base de datos cuyo motor no se puede renombrar (como
+`Memory`) no se puede sobrescribir con una restauración, y no se cambia nada.
+Una restauración solo acepta archivos `.zip` creados por la propia copia de
+seguridad o instantánea de ClickHouse de Yerd: cualquier otro zip, como un
+`BACKUP` de ClickHouse hecho fuera de Yerd, se rechaza antes de tocar la base de
+datos. No hay importación de `.sql` (`yerd db import` rechaza ClickHouse), y
 [Adminer](./tooling#adminer) no abre bases de datos de ClickHouse.
 
 ### Conectar una app Laravel {#clickhouse-laravel}

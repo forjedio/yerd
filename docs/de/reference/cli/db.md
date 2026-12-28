@@ -239,17 +239,25 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   Yerd die halbfertige Kopie und benennt die alte Datenbank zurück. Schlägt
   dieses Zurückbenennen fehl (etwa weil wieder eine Datenbank namens `<name>`
   existiert), bleibt die alte Datenbank als `<name>__yerd_old` erhalten, und die
-  Fehlermeldung nennt sie. Yerd löscht nur ein `<name>`, das seine eigene
-  Wiederherstellung angelegt hat, eine Datenbank, die jemand anderes in der
-  Zwischenzeit unter diesem Namen anlegt, wird also nie gelöscht. Schlägt das
-  Löschen der alten Kopie fehl, warnt das Job-Protokoll, und `<name>__yerd_old`
-  bleibt aufgelistet. Ein vorhandenes `<name>__yerd_old` (eine abgebrochene
-  Wiederherstellung nennt es in ihrer Warnung) lässt die nächste
-  Wiederherstellung von `<name>` scheitern, bevor ein Snapshot gespeichert wird;
-  sichere es mit `backup`, falls du seine Daten brauchst, und lösche es dann mit
-  `drop`, bevor du es erneut versuchst. Eine Datenbank, deren Engine sich nicht
-  umbenennen lässt (etwa `Memory`), kann nicht überschrieben werden; es wird
-  nichts geändert.
+  Fehlermeldung nennt sie. Eine Wiederherstellung verwendet kein vorhandenes
+  `<name>` wieder: Eine Datenbank, die unter diesem Namen schon existiert, wenn
+  die Wiederherstellung sie anlegt, bleibt unberührt. Eine Datenbank, die ein
+  anderer Client genau zwischen einer fehlgeschlagenen Wiederherstellung und
+  Yerds Aufräumen anlegt, kann aber trotzdem gelöscht werden: Lege `<name>` also
+  nicht an, während es wiederhergestellt wird. Eine Snapshot-Wiederherstellung
+  (in der Desktop-App oder mit `yerd db snapshot restore`) läuft als Job, und
+  schlägt das Löschen von `<name>__yerd_old` fehl, warnt das Job-Protokoll. Eine
+  Wiederherstellung aus einer Datei (**Aus Datei wiederherstellen…** in der
+  Desktop-App oder `yerd db restore`) hat kein Job-Protokoll: Sie meldet
+  trotzdem Erfolg, und der Fehler steht nur im Daemon-Log. Prüfe nach einer
+  Wiederherstellung aus einer Datei also in der Datenbankliste (oder mit
+  `yerd db list`), ob ein `<name>__yerd_old` übrig ist. Ein vorhandenes
+  `<name>__yerd_old` (eine abgebrochene Wiederherstellung nennt es in ihrer
+  Warnung) lässt die nächste Wiederherstellung von `<name>` scheitern, bevor ein
+  Snapshot gespeichert wird; sichere es mit `backup`, falls du seine Daten
+  brauchst, und lösche es dann mit `drop`, bevor du es erneut versuchst. Eine
+  Datenbank, deren Engine sich nicht umbenennen lässt (etwa `Memory`), kann
+  nicht überschrieben werden; es wird nichts geändert.
 - **`default`** wird aufgelistet, und du kannst einen Snapshot davon erstellen
   oder sie sichern, aber sie lässt sich weder löschen noch per Wiederherstellung
   überschreiben. `system`, `information_schema` und `INFORMATION_SCHEMA` sind

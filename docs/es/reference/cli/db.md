@@ -227,15 +227,23 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   parcial y devuelve su nombre a la base de datos antigua. Si ese cambio de
   nombre falla (por ejemplo, porque vuelve a existir una base de datos llamada
   `<name>`), la base de datos antigua se queda como `<name>__yerd_old` y el
-  error la nombra. Yerd solo elimina un `<name>` creado por su propia
-  restauración, así que nunca elimina una base de datos que otra persona cree
-  con ese nombre mientras tanto. Si falla la eliminación de la copia antigua, el
-  registro del trabajo lo advierte y `<name>__yerd_old` sigue en la lista. Una
-  `<name>__yerd_old` existente (una restauración cancelada la nombra en su
-  aviso) hace que la siguiente restauración de `<name>` falle antes de guardar
-  ninguna instantánea; haz `backup` de ella si necesitas sus datos y después
-  `drop` antes de reintentarlo. Una base de datos cuyo motor no se puede
-  renombrar (como `Memory`) no se puede sobrescribir; no se cambia nada.
+  error la nombra. Una restauración se niega a reutilizar un `<name>` existente,
+  así que una base de datos que ya exista con ese nombre cuando la restauración
+  va a crearla no se toca; pero una que otro cliente cree justo entre una
+  restauración fallida y la limpieza de Yerd sí puede eliminarse, así que no
+  crees `<name>` mientras se restaura. Una restauración de instantánea (desde la
+  app de escritorio o con `yerd db snapshot restore`) se ejecuta como trabajo, y
+  si falla la eliminación de `<name>__yerd_old`, el registro del trabajo lo
+  advierte. Una restauración desde archivo (**Restaurar desde archivo…** en la
+  app de escritorio o `yerd db restore`) no tiene registro de trabajo: informa
+  igualmente de éxito y el fallo solo aparece en el registro del daemon, así que
+  después de restaurar desde un archivo comprueba en la lista de bases de datos
+  (o con `yerd db list`) si queda una `<name>__yerd_old`. Una `<name>__yerd_old`
+  existente (una restauración cancelada la nombra en su aviso) hace que la
+  siguiente restauración de `<name>` falle antes de guardar ninguna instantánea;
+  haz `backup` de ella si necesitas sus datos y después `drop` antes de
+  reintentarlo. Una base de datos cuyo motor no se puede renombrar (como
+  `Memory`) no se puede sobrescribir; no se cambia nada.
 - **`default`** aparece en la lista, y puedes crear una instantánea o una copia
   de seguridad de ella, pero no se puede eliminar ni sobrescribir con una
   restauración. `system`, `information_schema` e `INFORMATION_SCHEMA` se

@@ -1015,21 +1015,30 @@ l'ancienne copie. Si ClickHouse refuse l'archive ou si la restauration échoue,
 Yerd supprime la copie partielle et redonne son nom à l'ancienne base. Si ce
 renommage échoue (par exemple parce qu'une base nommée `<name>` existe de
 nouveau), l'ancienne base reste sous le nom `<name>__yerd_old` et l'erreur la
-nomme. Yerd ne supprime qu'un `<name>` créé par sa propre restauration : une
-base créée entre-temps sous ce nom par quelqu'un d'autre n'est jamais supprimée.
-Si la suppression de l'ancienne copie échoue, le journal du job affiche un
-avertissement et `<name>__yerd_old` reste listée pour que vous la vérifiiez et
-la supprimiez. Si une `<name>__yerd_old` existe déjà (une restauration annulée
-la nomme dans son avertissement), la restauration suivante de `<name>` est
-refusée avant tout instantané ; sauvegardez-la avec `yerd db backup` si vous
-avez besoin de ses données, puis supprimez-la avec `yerd db drop` avant de
-réessayer. Une base dont le moteur ne peut pas être renommé (comme `Memory`) ne
-peut pas être écrasée par une restauration, et rien n'est modifié. Une
-restauration n'accepte que les archives `.zip` produites par la sauvegarde ou
-l'instantané ClickHouse de Yerd : toute autre archive zip, comme un `BACKUP`
-ClickHouse fait en dehors de Yerd, est refusée avant que la base ne soit
-touchée. Il n'y a pas d'import `.sql` (`yerd db import` refuse ClickHouse), et
-[Adminer](./tooling#adminer) n'ouvre pas les bases ClickHouse.
+nomme. Une restauration refuse de réutiliser une base `<name>` existante : une
+base qui existe déjà sous ce nom au moment où la restauration la crée n'est pas
+touchée, mais une base créée par un autre client juste entre une restauration
+échouée et le nettoyage de Yerd peut encore être supprimée ; ne créez donc pas
+`<name>` pendant sa restauration. Une restauration d'instantané (depuis
+l'application de bureau ou avec `yerd db snapshot restore`) s'exécute comme un
+job, et si la suppression de `<name>__yerd_old` échoue, le journal du job
+affiche un avertissement. Une restauration depuis un fichier
+(**Restaurer depuis un fichier…** dans l'application de bureau ou
+`yerd db restore`) n'a pas de journal de job : elle signale quand même un succès
+et l'échec n'apparaît que dans le journal du daemon. Après une restauration
+depuis un fichier, vérifiez donc dans la liste des bases (ou avec
+`yerd db list`) qu'il ne reste pas de `<name>__yerd_old`. Si une
+`<name>__yerd_old` existe déjà (une restauration annulée la nomme dans son
+avertissement), la restauration suivante de `<name>` est refusée avant tout
+instantané ; sauvegardez-la avec `yerd db backup` si vous avez besoin de ses
+données, puis supprimez-la avec `yerd db drop` avant de réessayer. Une base dont
+le moteur ne peut pas être renommé (comme `Memory`) ne peut pas être écrasée par
+une restauration, et rien n'est modifié. Une restauration n'accepte que les
+archives `.zip` produites par la sauvegarde ou l'instantané ClickHouse de Yerd :
+toute autre archive zip, comme un `BACKUP` ClickHouse fait en dehors de Yerd,
+est refusée avant que la base ne soit touchée. Il n'y a pas d'import `.sql`
+(`yerd db import` refuse ClickHouse), et [Adminer](./tooling#adminer) n'ouvre
+pas les bases ClickHouse.
 
 ### Connecter une app Laravel {#clickhouse-laravel}
 

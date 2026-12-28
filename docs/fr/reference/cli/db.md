@@ -213,16 +213,24 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   l'archive ou si la restauration échoue, Yerd supprime la copie partielle et
   redonne son nom à l'ancienne base. Si ce renommage échoue (par exemple parce
   qu'une base nommée `<name>` existe de nouveau), l'ancienne base reste sous le
-  nom `<name>__yerd_old` et l'erreur la nomme. Yerd ne supprime qu'un `<name>`
-  créé par sa propre restauration : une base créée entre-temps sous ce nom par
-  quelqu'un d'autre n'est jamais supprimée. Si la suppression de l'ancienne
-  copie échoue, le journal du job affiche un avertissement et `<name>__yerd_old`
-  reste listée. Une `<name>__yerd_old` existante (une restauration annulée la
-  nomme dans son avertissement) fait échouer la restauration suivante de
-  `<name>` avant tout instantané ; passez-la à `backup` si vous avez besoin de
-  ses données, puis à `drop` avant de réessayer. Une base dont le moteur ne peut
-  pas être renommé (comme `Memory`) ne peut pas être écrasée ; rien n'est
-  modifié.
+  nom `<name>__yerd_old` et l'erreur la nomme. Une restauration refuse de
+  réutiliser une base `<name>` existante : une base qui existe déjà sous ce nom
+  au moment où la restauration la crée n'est pas touchée, mais une base créée
+  par un autre client juste entre une restauration échouée et le nettoyage de
+  Yerd peut encore être supprimée ; ne créez donc pas `<name>` pendant sa
+  restauration. Une restauration d'instantané (depuis l'application de bureau ou
+  avec `yerd db snapshot restore`) s'exécute comme un job, et si la suppression
+  de `<name>__yerd_old` échoue, le journal du job affiche un avertissement. Une
+  restauration depuis un fichier (**Restaurer depuis un fichier…** dans
+  l'application de bureau ou `yerd db restore`) n'a pas de journal de job : elle
+  signale quand même un succès et l'échec n'apparaît que dans le journal du
+  daemon. Après une restauration depuis un fichier, vérifiez donc dans la liste
+  des bases (ou avec `yerd db list`) qu'il ne reste pas de `<name>__yerd_old`.
+  Une `<name>__yerd_old` existante (une restauration annulée la nomme dans son
+  avertissement) fait échouer la restauration suivante de `<name>` avant tout
+  instantané ; passez-la à `backup` si vous avez besoin de ses données, puis à
+  `drop` avant de réessayer. Une base dont le moteur ne peut pas être renommé
+  (comme `Memory`) ne peut pas être écrasée ; rien n'est modifié.
 - **`default`** est listée, et vous pouvez en prendre un instantané ou la
   sauvegarder, mais elle ne peut être ni supprimée ni écrasée par une
   restauration. `system`, `information_schema` et `INFORMATION_SCHEMA` sont

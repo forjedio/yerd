@@ -169,10 +169,12 @@ pub(crate) async fn stage_into_allowed(ctx: &DbCtx, source: &Path) -> Result<Sta
 /// the name it restores under and a rename does not rewrite them back.
 ///
 /// On success the moved-aside copy is dropped; if that drop fails the job log
-/// says so and the copy stays listed. On failure the restore query is killed
+/// says so (a job-less restore, `yerd db restore`, only logs it in the daemon
+/// log) and the copy stays listed. On failure the restore query is killed
 /// (the server may still be running it after the client gave up), the partial
 /// `db` is dropped (unless the server says `db` already exists, which means
-/// someone else created it) and the moved-aside copy is renamed back, so a
+/// someone else created it first; a `db` another client creates between the
+/// failed restore and this drop is not told apart) and the moved-aside copy is renamed back, so a
 /// refused archive changes nothing; only a failed rename back leaves the
 /// previous data under the moved-aside name.
 pub(crate) async fn replay_native(

@@ -220,11 +220,18 @@ yerd db restore clickhouse app2 ./app.zip   # restores under a new name
   archief of mislukt de restore, dan verwijdert Yerd de halve kopie en krijgt de
   oude database haar naam terug. Mislukt dat terughernoemen (bijvoorbeeld omdat
   er weer een database met de naam `<name>` bestaat), dan blijft de oude
-  database staan als `<name>__yerd_old` en noemt de foutmelding hem. Yerd
-  verwijdert alleen een `<name>` die zijn eigen restore heeft aangemaakt, dus
-  een database die iemand anders intussen onder die naam aanmaakt, wordt nooit
-  verwijderd. Mislukt het verwijderen van de oude kopie, dan waarschuwt het
-  joblog en blijft `<name>__yerd_old` in de lijst staan. Een bestaande
+  database staan als `<name>__yerd_old` en noemt de foutmelding hem. Een restore
+  weigert een bestaande `<name>` te hergebruiken, dus een database die al onder
+  die naam bestaat wanneer de restore hem aanmaakt, blijft ongemoeid; maar een
+  database die een andere client net tussen een mislukte restore en het opruimen
+  door Yerd aanmaakt, kan nog steeds worden verwijderd, dus maak `<name>` niet
+  aan terwijl hij wordt teruggezet. Een snapshot-restore (vanuit de desktop-app
+  of met `yerd db snapshot restore`) draait als job, en als het verwijderen van
+  `<name>__yerd_old` mislukt, waarschuwt het joblog. Een restore uit een bestand
+  (**Herstellen uit bestand…** in de desktop-app of `yerd db restore`) heeft
+  geen joblog: die meldt toch succes en de fout staat alleen in het daemonlog,
+  dus controleer na een restore uit een bestand in de databaselijst (of met
+  `yerd db list`) of er een `<name>__yerd_old` is achtergebleven. Een bestaande
   `<name>__yerd_old` (een geannuleerde restore noemt hem in zijn waarschuwing)
   laat de volgende restore van `<name>` mislukken voordat er een snapshot wordt
   bewaard; gebruik `backup` als je de data nodig hebt en daarna `drop` voordat
