@@ -23,6 +23,7 @@ daemon-services-relink-persist-failed = no se pudo guardar la configuración tra
 daemon-services-no-linked-site = la instancia por sitio no tiene un sitio enlazado
 daemon-services-port-in-use = el puerto { $port } ya está en uso
 daemon-services-no-secondary-port = el servicio { $id } no tiene un puerto nativo que configurar
+daemon-services-native-port-zero = el puerto nativo no puede ser 0
 daemon-services-managed-directive = { $key } lo gestiona Yerd: { $hint }
 daemon-services-read-log-failed = leer el registro de { $id }: { $error }
 daemon-services-exited-unexpectedly = el servicio se cerró de forma inesperada; consulta sus registros para más detalles

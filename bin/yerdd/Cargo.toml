@@ -81,6 +81,9 @@ lzma-rs        = { workspace = true }
 # `deflate`. Version pinned to 2.x in the workspace (zip >= 4 needs
 # edition2024/MSRV 1.88; see the workspace Cargo.toml pin block).
 zip            = { workspace = true, features = ["deflate"] }
+# Native ClickHouse restores check the archive's `.backup` manifest before
+# anything is dropped.
+quick-xml      = { workspace = true }
 notify-debouncer-mini = "0.4"
 
 # Site creation streams `laravel new` output and process-group-kills it on

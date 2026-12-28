@@ -23,6 +23,7 @@ daemon-services-relink-persist-failed = 重新关联后保存配置
 daemon-services-no-linked-site = 该站点专用实例尚未关联站点
 daemon-services-port-in-use = 端口 { $port } 已被占用
 daemon-services-no-secondary-port = 服务 { $id } 没有可设置的原生端口
+daemon-services-native-port-zero = 原生端口不能为 0
 daemon-services-managed-directive = { $key } 由 Yerd 管理：{ $hint }
 daemon-services-read-log-failed = 读取 { $id } 的日志失败：{ $error }
 daemon-services-exited-unexpectedly = 服务意外退出，请查看日志了解详情

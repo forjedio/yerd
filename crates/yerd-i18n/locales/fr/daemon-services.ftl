@@ -23,6 +23,7 @@ daemon-services-relink-persist-failed = échec de l'enregistrement de la configu
 daemon-services-no-linked-site = l'instance par site n'a pas de site lié
 daemon-services-port-in-use = le port { $port } est déjà utilisé
 daemon-services-no-secondary-port = le service { $id } n'a pas de port natif à définir
+daemon-services-native-port-zero = le port natif ne peut pas être 0
 daemon-services-managed-directive = { $key } est géré par Yerd : { $hint }
 daemon-services-read-log-failed = lecture du journal de { $id } : { $error }
 daemon-services-exited-unexpectedly = le service s'est arrêté de manière inattendue ; consultez ses journaux pour plus de détails

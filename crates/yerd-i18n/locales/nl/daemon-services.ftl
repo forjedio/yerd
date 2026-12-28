@@ -23,6 +23,7 @@ daemon-services-relink-persist-failed = opslaan van de configuratie na opnieuw k
 daemon-services-no-linked-site = instantie per site heeft geen gekoppelde site
 daemon-services-port-in-use = poort { $port } is al in gebruik
 daemon-services-no-secondary-port = service { $id } heeft geen native poort om in te stellen
+daemon-services-native-port-zero = de native poort mag niet 0 zijn
 daemon-services-managed-directive = { $key } wordt beheerd door Yerd: { $hint }
 daemon-services-read-log-failed = log van { $id } lezen: { $error }
 daemon-services-exited-unexpectedly = de service is onverwacht gestopt; bekijk de logs voor details

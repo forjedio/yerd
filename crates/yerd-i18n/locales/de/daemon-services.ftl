@@ -23,6 +23,7 @@ daemon-services-relink-persist-failed = Konfiguration nach erneutem Verknüpfen 
 daemon-services-no-linked-site = Instanz pro Site hat keine verknüpfte Site
 daemon-services-port-in-use = Port { $port } wird bereits verwendet
 daemon-services-no-secondary-port = Dienst { $id } hat keinen nativen Port, der sich setzen lässt
+daemon-services-native-port-zero = Der native Port darf nicht 0 sein
 daemon-services-managed-directive = { $key } wird von Yerd verwaltet: { $hint }
 daemon-services-read-log-failed = Protokoll von { $id } lesen: { $error }
 daemon-services-exited-unexpectedly = der Dienst wurde unerwartet beendet; Details findest du in seinen Protokollen

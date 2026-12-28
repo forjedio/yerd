@@ -782,3 +782,14 @@ fn a_secondary_port_equal_to_the_explicit_port_is_rejected() {
     let inst = ok.services.instances.get("clickhouse").unwrap();
     assert_eq!((inst.port, inst.secondary_port), (Some(8123), Some(9001)));
 }
+
+#[test]
+fn a_zero_secondary_port_is_rejected() {
+    let toml = "version = 44\n[services.clickhouse]\nversion = \"26.8\"\nsecondary_port = 0\n";
+    match Config::from_toml(toml) {
+        Err(yerd_config::ConfigError::Validate {
+            reason: yerd_config::ValidateErrorReason::ServiceSecondaryPortZero,
+        }) => {}
+        other => panic!("expected ServiceSecondaryPortZero, got {other:?}"),
+    }
+}

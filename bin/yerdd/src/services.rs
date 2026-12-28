@@ -1652,8 +1652,9 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
 /// `set-port <wire-id> <port>` - validate against reserved ports, then persist.
 ///
 /// With `secondary`, sets the instance's second port (`ClickHouse`'s native
-/// port) instead; a type without one refuses it. The instance's own ports are
-/// not counted as reserved, but the two may never be equal.
+/// port) instead; a type without one refuses it, and so does port 0. The
+/// instance's own ports are not counted as reserved, but the two may never be
+/// equal.
 pub async fn set_service_port(
     service_id: &str,
     port: u16,
@@ -1673,6 +1674,12 @@ pub async fn set_service_port(
                 "daemon-services-no-secondary-port",
                 id = format!("{service_id:?}")
             ),
+        );
+    }
+    if secondary && port == 0 {
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(lang, "daemon-services-native-port-zero"),
         );
     }
     if let Err(resp) = require_installed(&def, lang, &state.dirs) {
@@ -4924,6 +4931,18 @@ mod tests {
             assert_ne!(ch.port, ch.secondary_port, "round {round}");
             set_entry(&state, "clickhouse", ServiceInstance::default()).await;
         }
+    }
+
+    #[tokio::test]
+    async fn set_port_refuses_a_zero_native_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "clickhouse", CH_LTS);
+        set_entry(&state, "clickhouse", ServiceInstance::default()).await;
+        let (code, message) = err_parts(set_service_port("clickhouse", 0, true, &state).await);
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(message.contains("non-zero"), "{message}");
+        assert_eq!(entry(&state, "clickhouse").await.secondary_port, None);
     }
 
     #[tokio::test]

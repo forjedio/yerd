@@ -227,9 +227,8 @@ enum ArchiveCheck {
     NotYerdBackup,
 }
 
-/// Refuse a source that is not a zip whose central directory lists both the
-/// `.backup` manifest and the `yerd_db` metadata entry. Only entry names are
-/// read, on a blocking thread.
+/// Refuse a source that is not a zip holding the `yerd_db` metadata entry and
+/// a `.backup` manifest that parses and lists it. Runs on a blocking thread.
 async fn check_archive(ctx: &DbCtx, source: &Path) -> Result<(), ReplayError> {
     let path = source.to_path_buf();
     let checked = tokio::task::spawn_blocking(move || inspect_archive(&path)).await;
@@ -255,13 +254,124 @@ fn inspect_archive(path: &Path) -> Result<(), ArchiveCheck> {
     if &head != ZIP_MAGIC {
         return Err(ArchiveCheck::NotYerdBackup);
     }
-    let archive = zip::ZipArchive::new(file).map_err(|_| ArchiveCheck::NotYerdBackup)?;
-    if archive.index_for_name(BACKUP_MANIFEST).is_some()
-        && archive.index_for_name(&archive_db_entry()).is_some()
-    {
+    let mut archive = zip::ZipArchive::new(file).map_err(|_| ArchiveCheck::NotYerdBackup)?;
+    if archive.index_for_name(&archive_db_entry()).is_none() {
+        return Err(ArchiveCheck::NotYerdBackup);
+    }
+    let manifest = archive
+        .by_name(BACKUP_MANIFEST)
+        .map_err(|_| ArchiveCheck::NotYerdBackup)?;
+    if manifest.size() > MANIFEST_MAX_BYTES {
+        return Err(ArchiveCheck::NotYerdBackup);
+    }
+    let capped = std::io::BufReader::new(manifest.take(MANIFEST_MAX_BYTES));
+    if manifest_lists_db(capped) {
         Ok(())
     } else {
         Err(ArchiveCheck::NotYerdBackup)
+    }
+}
+
+/// The largest `.backup` manifest read; a bigger one is refused.
+const MANIFEST_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The deepest element nesting accepted in a manifest.
+const MANIFEST_MAX_DEPTH: usize = 32;
+
+/// Whether `reader` streams a `ClickHouse` backup manifest: a `<config>` root
+/// with a `<version>` child and a `<contents><file><name>` equal to the
+/// `yerd_db` metadata entry. Malformed XML is `false`.
+fn manifest_lists_db(reader: impl std::io::BufRead) -> bool {
+    use quick_xml::events::Event;
+    let mut xml = quick_xml::Reader::from_reader(reader);
+    let mut buf = Vec::new();
+    let mut scan = ManifestScan::default();
+    loop {
+        let ok = match xml.read_event_into(&mut buf) {
+            Err(_) => false,
+            Ok(Event::Eof) => break,
+            Ok(Event::Start(e)) => scan.open(e.name().as_ref()),
+            Ok(Event::Empty(e)) => scan.open(e.name().as_ref()) && scan.close(),
+            Ok(Event::End(_)) => scan.close(),
+            Ok(Event::Text(t)) => scan.text(&t),
+            Ok(Event::CData(t)) => scan.text(&t),
+            Ok(Event::GeneralRef(_)) => scan.text(b"&"),
+            Ok(Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_)) => true,
+        };
+        if !ok {
+            return false;
+        }
+        buf.clear();
+    }
+    scan.root == Root::Closed && scan.has_version && scan.lists_db
+}
+
+/// How far a [`manifest_lists_db`] scan is through the root element.
+#[derive(Default, PartialEq, Eq)]
+enum Root {
+    #[default]
+    Unseen,
+    Open,
+    Closed,
+}
+
+/// Where a [`manifest_lists_db`] scan is and what it has seen.
+#[derive(Default)]
+struct ManifestScan {
+    path: Vec<Vec<u8>>,
+    name: Option<Vec<u8>>,
+    root: Root,
+    has_version: bool,
+    lists_db: bool,
+}
+
+impl ManifestScan {
+    fn at(&self, want: &[&[u8]]) -> bool {
+        self.path.len() == want.len() && self.path.iter().zip(want).all(|(a, b)| a == b)
+    }
+
+    fn open(&mut self, tag: &[u8]) -> bool {
+        if self.path.is_empty() {
+            if self.root != Root::Unseen || tag != b"config" {
+                return false;
+            }
+            self.root = Root::Open;
+        }
+        if self.path.len() >= MANIFEST_MAX_DEPTH {
+            return false;
+        }
+        if self.at(&[b"config"]) && tag == b"version" {
+            self.has_version = true;
+        }
+        if self.at(&[b"config", b"contents", b"file"]) && tag == b"name" {
+            self.name = Some(Vec::new());
+        }
+        self.path.push(tag.to_vec());
+        true
+    }
+
+    fn close(&mut self) -> bool {
+        if self.at(&[b"config", b"contents", b"file", b"name"]) {
+            if let Some(name) = self.name.take() {
+                if name == archive_db_entry().as_bytes() {
+                    self.lists_db = true;
+                }
+            }
+        }
+        if self.path.pop().is_none() {
+            return false;
+        }
+        if self.path.is_empty() {
+            self.root = Root::Closed;
+        }
+        true
+    }
+
+    fn text(&mut self, bytes: &[u8]) -> bool {
+        if let Some(name) = self.name.as_mut() {
+            name.extend_from_slice(bytes);
+        }
+        true
     }
 }
 
@@ -300,4 +410,51 @@ fn non_utf8(ctx: &DbCtx, path: &Path) -> Response {
         "daemon-db-path-not-utf8",
         path = path.display().to_string()
     ))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    const ENTRY: &str = "<file><name>metadata/yerd_db.sql</name><size>83</size></file>";
+
+    fn manifest(contents: &str) -> String {
+        format!(
+            "<config><version>1</version><deduplicate_files>1</deduplicate_files><contents>{contents}</contents></config>"
+        )
+    }
+
+    #[test]
+    fn manifests_must_list_the_yerd_db_metadata_entry() {
+        let other = "<file><name>metadata/shop.sql</name><size>1</size></file>";
+        let cases: Vec<(String, bool)> = vec![
+            (manifest(ENTRY), true),
+            (format!("<?xml version=\"1.0\"?>\n{}", manifest(&format!("{other}{ENTRY}"))), true),
+            (manifest(other), false),
+            (manifest(""), false),
+            (
+                format!("<config><contents>{ENTRY}</contents></config>"),
+                false,
+            ),
+            (format!("<backup><version>1</version><contents>{ENTRY}</contents></backup>"), false),
+            (format!("<config><version>1</version>{ENTRY}</config>"), false),
+            (
+                manifest("<file><name>metadata/yerd_db.sql.bak</name></file>"),
+                false,
+            ),
+            (
+                manifest("<file><name>metadata/yerd&amp;db.sql</name></file>"),
+                false,
+            ),
+            (format!("{}<config/>", manifest(ENTRY)), false),
+            (manifest(ENTRY).replace("</config>", ""), false),
+            ("not xml at all".to_owned(), false),
+            ("<config><version>1</version><contents><file><name>metadata/yerd_db.sql</nam></file></contents></config>".to_owned(), false),
+            (String::new(), false),
+        ];
+        for (xml, want) in cases {
+            assert_eq!(manifest_lists_db(xml.as_bytes()), want, "{xml}");
+        }
+    }
 }

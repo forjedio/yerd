@@ -1989,6 +1989,13 @@ fn validate_ports(c: &Config) -> Result<(), ConfigError> {
     if c.services
         .instances
         .values()
+        .any(|i| i.secondary_port == Some(0))
+    {
+        return Err(ve(ValidateErrorReason::ServiceSecondaryPortZero));
+    }
+    if c.services
+        .instances
+        .values()
         .any(|i| i.secondary_port.is_some() && i.secondary_port == i.port)
     {
         return Err(ve(ValidateErrorReason::ServiceSecondaryPortEqualsPort));

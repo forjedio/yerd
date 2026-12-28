@@ -3830,21 +3830,41 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn zip_with(path: &Path, entries: &[&str]) {
+    fn zip_with(path: &Path, entries: &[(&str, &str)]) {
         let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
-        for name in entries {
+        for (name, body) in entries {
             let opts: zip::write::FileOptions<()> = zip::write::FileOptions::default();
             w.start_file(*name, opts).unwrap();
-            std::io::Write::write_all(&mut w, b"x").unwrap();
+            std::io::Write::write_all(&mut w, body.as_bytes()).unwrap();
         }
         w.finish().unwrap();
     }
 
+    /// A `.backup` manifest shaped like the one `ClickHouse` writes, listing
+    /// `names`.
+    #[cfg(unix)]
+    fn manifest_xml(names: &[&str]) -> String {
+        let files = names
+            .iter()
+            .map(|n| format!("<file><name>{n}</name><size>1</size><checksum>00</checksum></file>"))
+            .collect::<Vec<_>>()
+            .concat();
+        format!(
+            "<config><version>1</version><deduplicate_files>1</deduplicate_files><timestamp>2026-12-28 12:51:28</timestamp><contents>{files}</contents></config>"
+        )
+    }
+
     #[cfg(unix)]
     fn native_archive(path: &Path) {
+        let names = ["metadata/yerd_db.sql", "metadata/yerd_db/t.sql"];
+        let manifest = manifest_xml(&names);
         zip_with(
             path,
-            &[".backup", "metadata/yerd_db.sql", "metadata/yerd_db/t.sql"],
+            &[
+                (".backup", manifest.as_str()),
+                (names[0], "CREATE DATABASE yerd_db"),
+                (names[1], "CREATE TABLE yerd_db.t (x Int8)"),
+            ],
         );
     }
 
@@ -4197,15 +4217,40 @@ mod tests {
         let ctx = fake_clickhouse(tmp.path(), EXISTS, "true", "true");
         let plan = safety_plan(tmp.path(), 10, None);
         let unrelated = tmp.path().join("photos.zip");
-        zip_with(&unrelated, &["img/cat.jpg", "readme.txt"]);
+        zip_with(&unrelated, &[("img/cat.jpg", "x"), ("readme.txt", "x")]);
         let other_db = tmp.path().join("other.zip");
-        zip_with(&other_db, &[".backup", "metadata/shop.sql"]);
+        let shop_manifest = manifest_xml(&["metadata/shop.sql"]);
+        zip_with(
+            &other_db,
+            &[(".backup", &shop_manifest), ("metadata/shop.sql", "x")],
+        );
         let no_manifest = tmp.path().join("no-manifest.zip");
-        zip_with(&no_manifest, &["metadata/yerd_db.sql"]);
+        zip_with(&no_manifest, &[("metadata/yerd_db.sql", "x")]);
+        let junk_manifest = tmp.path().join("junk-manifest.zip");
+        zip_with(
+            &junk_manifest,
+            &[(".backup", "junk"), ("metadata/yerd_db.sql", "x")],
+        );
+        let unlisted = tmp.path().join("unlisted.zip");
+        let unlisted_manifest = manifest_xml(&["metadata/yerd_db/t.sql"]);
+        zip_with(
+            &unlisted,
+            &[
+                (".backup", &unlisted_manifest),
+                ("metadata/yerd_db.sql", "x"),
+            ],
+        );
         let corrupt = tmp.path().join("corrupt.zip");
         std::fs::write(&corrupt, b"PK\x03\x04not really a zip").unwrap();
 
-        for source in [&unrelated, &other_db, &no_manifest, &corrupt] {
+        for source in [
+            &unrelated,
+            &other_db,
+            &no_manifest,
+            &junk_manifest,
+            &unlisted,
+            &corrupt,
+        ] {
             let err = replay(&ctx, "app", source, ReplayMode::Replace, Some(&plan), None)
                 .await
                 .err()
