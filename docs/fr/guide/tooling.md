@@ -65,11 +65,12 @@ Ouvrez la page **Outils** depuis la barre latérale. Une barre d'outils surmonte
   peut pas être désinstallé tant qu'un tunnel est actif.
   `yerd install tool <id>` récupère toujours la dernière version.
 - **Rust** correspond à rustup, qui se trouve dans `~/.cargo`. Sa tuile affiche
-  la version de votre `rustc` par défaut et un bouton **Mettre à jour**
-  toujours disponible, qui exécute `rustup update stable --no-self-update` ; la
-  version en ambre indique la dernière version stable de Rust issue de la
-  vérification des mises à jour quand votre `rustc` par défaut est plus ancien.
-  Il n'a pas de menu **…** : Yerd ne met jamais à jour rustup lui-même et ne le
+  la version de votre `rustc` par défaut. Quand la vérification des mises à jour
+  trouve une version stable de Rust plus récente que votre `rustc` par défaut,
+  la tuile passe en ambre et son bouton **Mettre à jour** exécute
+  `rustup update stable --no-self-update` ; sinon, **Mettre à jour** attend,
+  désactivé, dans le menu **…** comme pour tout autre outil. Ce menu n'a pas de
+  **Désinstaller** : Yerd ne met jamais à jour rustup lui-même et ne le
   désinstalle jamais.
 - La tuile d'**Adminer** affiche son domaine sous forme de lien qui l'ouvre dans
   votre navigateur, avec **Modifier** pour le changer (voir [Adminer](#adminer)).
@@ -135,7 +136,8 @@ pas `composer self-update` sur le Composer géré par Yerd.
 Cliquez sur **Mettre à jour** sur la ligne rustup, ou exécutez
 `yerd install tool rustup`, pour mettre à jour la chaîne d'outils Rust stable.
 Si votre chaîne d'outils par défaut est épinglée ou en nightly, basculez-la
-ensuite avec `rustup default stable`.
+d'abord avec `rustup default stable` ; **Mettre à jour** apparaît dès que votre
+chaîne par défaut suit stable et qu'une version stable plus récente existe.
 :::
 
 ::: tip Mettre à jour ngrok

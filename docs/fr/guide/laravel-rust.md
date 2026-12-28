@@ -21,7 +21,8 @@ première visite compile et démarre l'application (voir
   rustup n'a pas de toolchain utilisable. Installez-le ou mettez-le à jour depuis
   la ligne rustup de la page [Outils](./tooling), ou exécutez
   `yerd install tool rustup`, qui lance `rustup update stable` quand rustup est
-  déjà présent. Yerd utilise le `rustc` de rustup dans `~/.cargo/bin`, même quand
+  déjà présent. Si votre toolchain par défaut est épinglée ou en nightly,
+  exécutez d'abord `rustup default stable`. Yerd utilise le `rustc` de rustup dans `~/.cargo/bin`, même quand
   un Rust de Homebrew ou de la distribution apparaît plus tôt dans votre `PATH`.
 - **Une toolchain C** pour compiler l'application : sur macOS, les Xcode Command
   Line Tools (`xcode-select --install`) ; sur Linux, un éditeur de liens C (`cc`,

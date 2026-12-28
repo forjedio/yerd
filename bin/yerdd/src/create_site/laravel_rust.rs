@@ -585,6 +585,10 @@ mod tests {
         assert!(check_rust(Language::En, &RustProbe::Found("1.100.1".into())).is_ok());
         let old = check_rust(Language::En, &RustProbe::Found("1.95.0".into())).unwrap_err();
         assert!(old.contains("found 1.95.0"), "{old}");
+        assert!(
+            old.contains("if your default toolchain is pinned, run `rustup default stable` first"),
+            "{old}"
+        );
         assert!(old.contains("Update on the rustup row in Tooling"), "{old}");
         assert!(old.contains("yerd install tool rustup"), "{old}");
         assert!(old.contains("rustup default stable"), "{old}");
@@ -600,7 +604,7 @@ mod tests {
             "{broken}"
         );
         assert!(
-            broken.contains("set up the stable toolchain with the rustup row in Tooling"),
+            broken.contains("set up the stable toolchain with `yerd install tool rustup`"),
             "{broken}"
         );
         assert!(broken.contains("yerd install tool rustup"), "{broken}");

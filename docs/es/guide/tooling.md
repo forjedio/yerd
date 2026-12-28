@@ -63,11 +63,13 @@ Abre la página **Herramientas** desde la barra lateral. Encima de las herramien
   confirmación; `cloudflared` no se puede desinstalar mientras haya un túnel en
   ejecución. `yerd install tool <id>` siempre descarga la última versión.
 - **Rust** es rustup, que vive en `~/.cargo`. Su mosaico muestra la versión de
-  tu `rustc` predeterminado y un botón **Actualizar** que siempre está
-  disponible y ejecuta `rustup update stable --no-self-update`; la versión en
-  ámbar muestra el último Rust estable de la comprobación de actualizaciones
-  cuando tu `rustc` predeterminado es más antiguo. No tiene menú **…**: Yerd
-  nunca actualiza rustup en sí y nunca lo desinstala.
+  tu `rustc` predeterminado. Cuando la comprobación de actualizaciones encuentra
+  un Rust estable más reciente que tu `rustc` predeterminado, el mosaico se pone
+  en ámbar y su botón **Actualizar** ejecuta
+  `rustup update stable --no-self-update`; si no, **Actualizar** espera
+  desactivado en el menú **…** como en cualquier otra herramienta. El menú no
+  tiene **Desinstalar**: Yerd nunca actualiza rustup en sí y nunca lo
+  desinstala.
 - El mosaico de **Adminer** muestra su dominio como un enlace que lo abre en tu
   navegador, con **Cambiar** para moverlo (consulta [Adminer](#adminer)).
 - **Instalar herramientas** cambia a la pestaña **Disponibles**, donde cada
@@ -128,7 +130,8 @@ gestionado por Yerd.
 ::: tip Actualizar Rust
 Haz clic en **Actualizar** en la fila de rustup, o ejecuta `yerd install tool rustup`, para poner
 al día la cadena de herramientas estable de Rust. Si tu cadena de herramientas predeterminada está fijada o es una
-nightly, cámbiala después con `rustup default stable`.
+nightly, cámbiala primero con `rustup default stable`; **Actualizar** aparece cuando tu cadena predeterminada
+sigue stable y existe una versión estable más reciente.
 :::
 
 ::: tip Actualizar ngrok

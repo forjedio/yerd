@@ -20,7 +20,8 @@ erste Aufruf baut und startet die App (siehe [Die App ausführen](#running-the-a
   rustup keine nutzbare Toolchain hat. Installiere oder aktualisiere es über die
   rustup-Zeile unter [Werkzeuge](./tooling) oder führe
   `yerd install tool rustup` aus, das `rustup update stable` ausführt, wenn
-  rustup bereits vorhanden ist. Yerd verwendet rustups eigenes `rustc` in
+  rustup bereits vorhanden ist. Ist deine Standard-Toolchain festgepinnt oder
+  eine Nightly, führe zuerst `rustup default stable` aus. Yerd verwendet rustups eigenes `rustc` in
   `~/.cargo/bin`, auch wenn ein Rust von Homebrew oder der Distribution früher
   in deinem `PATH` steht.
 - **Eine C-Toolchain**, um die App zu bauen: unter macOS die Xcode Command Line

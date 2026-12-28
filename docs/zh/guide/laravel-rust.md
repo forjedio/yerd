@@ -8,7 +8,7 @@ Yerd 可以使用官方 Laravel CLI（`laravel new <name> --rust`）为你创建
 
 ### 准备工作 {#what-you-need}
 
-- **通过 rustup 安装的 Rust 1.99 或更新版本。** Yerd 会在创建任何内容之前进行检查，如果 Rust 缺失、版本过旧或 rustup 没有可用的工具链，就会停止并给出提示。可以在[开发工具](./tooling)中的 rustup 一行安装或更新它，也可以运行 `yerd install tool rustup`，在已安装 rustup 时它会运行 `rustup update stable`。Yerd 使用 rustup 自己位于 `~/.cargo/bin` 中的 `rustc`，即使 Homebrew 或发行版提供的 Rust 在你的 `PATH` 中排在更前面也是如此。
+- **通过 rustup 安装的 Rust 1.99 或更新版本。** Yerd 会在创建任何内容之前进行检查，如果 Rust 缺失、版本过旧或 rustup 没有可用的工具链，就会停止并给出提示。可以在[开发工具](./tooling)中的 rustup 一行安装或更新它，也可以运行 `yerd install tool rustup`，在已安装 rustup 时它会运行 `rustup update stable`。如果你的默认工具链被固定到某个版本或是 nightly，请先运行 `rustup default stable`。Yerd 使用 rustup 自己位于 `~/.cargo/bin` 中的 `rustc`，即使 Homebrew 或发行版提供的 Rust 在你的 `PATH` 中排在更前面也是如此。
 - **C 工具链**，用于构建应用：macOS 上需要 Xcode Command Line Tools（`xcode-select --install`），Linux 上需要 C 链接器（`cc`，例如来自 `build-essential`），以及 `curl` 和 `tar`。
 - **Node。** 缺失时 Yerd 会安装它。
 - **Laravel CLI。** Yerd 会在首次使用时把它下载到自己的数据目录中。它不会被添加到你的 `PATH`，通过 Composer 安装的 `laravel` 也不受影响。

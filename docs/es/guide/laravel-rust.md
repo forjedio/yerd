@@ -19,7 +19,8 @@ inicia la app (consulta [Ejecutar la app](#running-the-app)).
   nada y se detiene con un mensaje cuando falta Rust, es demasiado antiguo o rustup
   no tiene una cadena de herramientas utilizable. Instálalo o actualízalo desde la fila de rustup en
   [Herramientas](./tooling), o ejecuta `yerd install tool rustup`, que ejecuta
-  `rustup update stable` cuando rustup ya está instalado. Yerd usa el propio `rustc` de rustup en `~/.cargo/bin`, incluso
+  `rustup update stable` cuando rustup ya está instalado. Si tu cadena de herramientas predeterminada
+  está fijada o es una nightly, ejecuta primero `rustup default stable`. Yerd usa el propio `rustc` de rustup en `~/.cargo/bin`, incluso
   cuando un Rust de Homebrew o de la distribución aparece antes en tu `PATH`.
 - **Una cadena de herramientas de C** para compilar la app: en macOS las Xcode Command Line Tools
   (`xcode-select --install`), en Linux un enlazador de C (`cc`, por ejemplo de

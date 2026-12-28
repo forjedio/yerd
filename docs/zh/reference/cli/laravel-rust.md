@@ -80,8 +80,8 @@ Ctrl-C 会请求 Yerd 取消创建，并继续跟踪进度。如果在 `laravel 
 | 运行 `on` 时，站点的另一个进程已在等待其端口 | `invalid_path`：“进程 `<name>` 已将端口 `<port>` 用作就绪条件，请移除该进程或将其名称改回 laravel-rust”。 |
 | 站点名称无效 | 用法错误（退出码 `2`），在连接守护进程之前报告。 |
 | `new` 的名称不以字母开头，或使用了字母、数字和 `-` 以外的字符 | 用法错误（退出码 `2`），在连接守护进程之前报告：“Laravel Rust app names must start with a letter ...”。 |
-| 运行 `new` 时缺少 Rust 或版本低于 1.99 | “Laravel Rust 需要 Rust 1.99 或更新版本（检测到 `<version>`）。请在‘开发工具’的 rustup 项中点击‘更新’，或运行 `yerd install tool rustup`。若默认工具链固定为特定版本，请再运行 `rustup default stable`”（或说明如何安装 rustup）。 |
-| 运行 `new` 时 `rustc` 存在但无法运行（rustup 没有默认工具链，或固定的工具链未安装） | “rustc 无法运行（`<rustc's message>`）。请在‘开发工具’的 rustup 项中设置稳定版工具链，或运行 `yerd install tool rustup`，也可安装报错中指定的工具链”。 |
+| 运行 `new` 时缺少 Rust 或版本低于 1.99 | “Laravel Rust 需要 Rust 1.99 或更新版本（检测到 `<version>`）。若默认工具链固定为特定版本，请先运行 `rustup default stable`；然后在‘开发工具’的 rustup 项中点击‘更新’，或运行 `yerd install tool rustup`”（或说明如何安装 rustup）。 |
+| 运行 `new` 时 `rustc` 存在但无法运行（rustup 没有默认工具链，或固定的工具链未安装） | “rustc 无法运行（`<rustc's message>`）。请运行 `yerd install tool rustup` 设置稳定版工具链，也可安装报错中指定的工具链”。 |
 | 使用 `postgres`/`mysql` 运行 `new` 时，已存在与站点同名的数据库 | 报告数据库错误；不会创建任何内容。 |
 | `new` 的名称已被某个站点使用，或目标文件夹不为空 | “名为‘...’的站点已存在”或“... 已存在，目录中已有内容”。 |
 

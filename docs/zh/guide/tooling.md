@@ -34,7 +34,7 @@ rustup 提供 [Laravel Rust](./laravel-rust) 站点构建所用的 `cargo`。[La
 - **已安装**、**可更新**、**可安装**和**全部**这几个标签页都会显示其中工具的数量，**可更新**的数量以琥珀色显示。页面始终从**已安装**打开。**筛选工具**可按名称筛选卡片。
 - 工具分为五个分区，顺序为：**PHP**（Composer、Laravel 安装器、Laravel CLI、WP-CLI）、**JavaScript**（pnpm、Bun）、**编程语言**（Rust、Go）、**共享隧道**（cloudflared、ngrok、zrok）和**通用工具**（Adminer）。在当前标签页中没有内容的分区会被隐藏。
 - 已安装工具的卡片显示工具的版本和它提供的命令。当 Yerd 知道有更新的版本时，卡片会加上琥珀色边框，新版本以琥珀色显示在当前版本旁边，卡片上的**更新**按钮会安装新版本。否则，**更新**会以不可用状态放在卡片的 **…** 菜单中，并在下方注明原因（例如“已是最新版本”）。**…** 菜单中还有**卸载**，会在确认后移除该工具；隧道运行期间无法卸载 `cloudflared`。`yerd install tool <id>` 则始终获取最新版本。
-- **Rust** 即 rustup，位于 `~/.cargo` 中。它的卡片显示你默认 `rustc` 的版本，并提供一个始终可用的**更新**按钮，会运行 `rustup update stable --no-self-update`；当你的默认 `rustc` 较旧时，琥珀色版本会显示更新检查得到的最新 stable Rust 版本。它没有 **…** 菜单：Yerd 从不更新 rustup 本身，也从不卸载它。
+- **Rust** 即 rustup，位于 `~/.cargo` 中。它的卡片显示你默认 `rustc` 的版本。当更新检查发现比你默认 `rustc` 更新的 stable Rust 时，卡片会变为琥珀色，其**更新**按钮会运行 `rustup update stable --no-self-update`；否则，**更新**会像其他工具一样以不可用状态放在 **…** 菜单中。该菜单没有**卸载**：Yerd 从不更新 rustup 本身，也从不卸载它。
 - **Adminer** 的卡片把它的域名显示为链接，点击会在浏览器中打开，并提供**更改**用于更换域名（参见 [Adminer](#adminer)）。
 - **安装工具**会切换到**可安装**标签页，每个尚未安装的工具都有一个**安装**按钮，用于获取最新版本。
 - 你自己安装的工具会显示**外部安装**提示、它在 `PATH` 中被发现的位置（带有一个显示该位置的按钮），以及**安装 Yerd 提供的版本**，参见下文的[外部工具](#external-tools)。
@@ -69,7 +69,7 @@ Yerd 的 `wp-cli` 是通过 Composer 安装的，而不是 phar，所以 WP-CLI 
 :::
 
 ::: tip 更新 Rust
-点击 rustup 这一行的**更新**，或运行 `yerd install tool rustup`，即可把 stable Rust 工具链更新到最新。如果你的默认工具链被固定到某个版本或是 nightly，之后请用 `rustup default stable` 切换。
+点击 rustup 这一行的**更新**，或运行 `yerd install tool rustup`，即可把 stable Rust 工具链更新到最新。如果你的默认工具链被固定到某个版本或是 nightly，请先用 `rustup default stable` 切换；当你的默认工具链跟随 stable 且有更新的 stable 版本时，**更新**才会出现。
 :::
 
 ::: tip 更新 ngrok

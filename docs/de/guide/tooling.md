@@ -66,11 +66,12 @@ sauber.
   `cloudflared` lässt sich nicht deinstallieren, solange ein Tunnel läuft.
   `yerd install tool <id>` holt immer das neueste Release.
 - **Rust** ist rustup, das in `~/.cargo` liegt. Seine Kachel zeigt die Version
-  deines Standard-`rustc` und einen Button **Aktualisieren**, der immer
-  verfügbar ist und `rustup update stable --no-self-update` ausführt; die
-  bernsteinfarbene Version zeigt das neueste stabile Rust aus der
-  Update-Prüfung, wenn dein Standard-`rustc` älter ist. Es gibt kein Menü
-  **…**: Yerd aktualisiert rustup selbst nie und deinstalliert es nie.
+  deines Standard-`rustc`. Findet die Update-Prüfung ein neueres stabiles Rust
+  als dein Standard-`rustc`, wird die Kachel bernsteinfarben und ihr Button
+  **Aktualisieren** führt `rustup update stable --no-self-update` aus;
+  ansonsten wartet **Aktualisieren** deaktiviert im Menü **…**, wie bei jedem
+  anderen Werkzeug. Das Menü hat kein **Deinstallieren**: Yerd aktualisiert
+  rustup selbst nie und deinstalliert es nie.
 - Die Kachel von **Adminer** zeigt seine Domain als Link, der sie in deinem
   Browser öffnet, mit **Ändern** zum Verlegen (siehe [Adminer](#adminer)).
 - **Werkzeuge installieren** wechselt zum Tab **Verfügbar**, wo jedes
@@ -135,7 +136,9 @@ nicht auf Yerds verwaltetem Composer ausführen würdest.
 Klicke in der rustup-Zeile auf **Aktualisieren** oder führe
 `yerd install tool rustup` aus, um die stabile Rust-Toolchain auf den neuesten
 Stand zu bringen. Ist deine Standard-Toolchain festgepinnt oder eine Nightly,
-stelle sie danach mit `rustup default stable` um.
+stelle sie zuerst mit `rustup default stable` um; **Aktualisieren** erscheint,
+sobald deine Standard-Toolchain stable folgt und es ein neueres stabiles Release
+gibt.
 :::
 
 ::: tip ngrok aktualisieren
