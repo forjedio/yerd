@@ -41,7 +41,7 @@ Yerd 按顺序检查以下来源，并使用第一个指定了代理的来源：
 
 ## 哪些流量经过代理 {#what-goes-through-the-proxy}
 
-- 守护进程发起的每一次下载和更新检查：PHP（包括旧版构建和扩展）、Node、pnpm、Bun、Composer、服务引擎（包括从 MongoDB 自己的服务器和数据源获取的 MongoDB 和 `mongosh`，以及从 ClickHouse 的 GitHub 发行版获取的 ClickHouse：`api.github.com`、`github.com` 和 `release-assets.githubusercontent.com`）、cloudflared、ngrok、zrok、WordPress 版本列表、Yerd 自身的更新，以及命名隧道背后的 Cloudflare API 调用。
+- 守护进程发起的每一次下载和更新检查：PHP（包括旧版构建和扩展）、Node、pnpm、Bun、Composer、服务引擎（包括从 MongoDB 自己的服务器和数据源获取的 MongoDB 和 `mongosh`、从 ClickHouse 的 GitHub 发行版获取的 ClickHouse：`api.github.com`、`github.com` 和 `release-assets.githubusercontent.com`，以及从 Elastic 获取的 Elasticsearch：`artifacts-api.elastic.co` 和 `artifacts.elastic.co`）、cloudflared、ngrok、zrok、WordPress 版本列表、Yerd 自身的更新，以及命名隧道背后的 Cloudflare API 调用。
 - 守护进程在创建站点或安装工具时运行的工具：Composer、Laravel 安装器、WP-CLI、npm、pnpm、Bun 和 git 会获得 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`（大小写两种形式）以及 `NODE_USE_ENV_PROXY=1`。
 - Yerd bin 目录中的命令（`php`、`composer`、`laravel`、`wp`、`node`、`npm`、`npx`、`pnpm`、`pnpx`、`bun`、`bunx`、`ngrok`、`zrok2` 和 `mongosh`），在你自己运行它们时。Yerd 会把解析出的代理写入数据目录中的 `network.env`，这些命令会自动填入它，**但仅限你的 shell 没有指定自己的代理时**。如果你的环境中设置了 `http_proxy`、`https_proxy` 或 `all_proxy` 中的任何一个（大小写均可），Yerd 不会添加任何内容，以你的设置为准。如果你只设置了 `no_proxy`，Yerd 仍会添加它的代理，并把 `no_proxy` 和 `NO_PROXY` 都设为你的条目加上它自己的条目（回环地址和 `.test`），因此你的绕过列表会被保留。
 

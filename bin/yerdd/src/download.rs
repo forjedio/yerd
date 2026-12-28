@@ -3,7 +3,8 @@
 //! Holding a whole PHP build, service tarball or tool archive in memory left the
 //! daemon's RSS tens of MB higher after every install. Installers now call
 //! [`fetch`], which streams the body into a uniquely named `.part` file under
-//! [`downloads_dir`], hash it with [`sha256_file`], and extract from a reader.
+//! [`downloads_dir`], hash it with [`sha256_file`] (or [`sha512_file`]), and
+//! extract from a reader.
 //!
 //! The temp dir lives under `data` rather than `cache`: every install
 //! destination is under `data`, and on Linux `XDG_CACHE_HOME` may be a
@@ -16,7 +17,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 use tokio::io::AsyncWriteExt as _;
 use yerd_php::{DownloadError, Downloader};
 use yerd_platform::PlatformDirs;
@@ -32,8 +33,17 @@ pub fn downloads_dir(dirs: &PlatformDirs) -> PathBuf {
 
 /// Lowercase hex SHA-256 of the file at `path`, read in 64 KiB chunks.
 pub fn sha256_file(path: &Path) -> io::Result<String> {
+    digest_file::<Sha256>(path)
+}
+
+/// Lowercase hex SHA-512 of the file at `path`, read in 64 KiB chunks.
+pub fn sha512_file(path: &Path) -> io::Result<String> {
+    digest_file::<Sha512>(path)
+}
+
+fn digest_file<D: Digest>(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
+    let mut hasher = D::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         let n = file.read(&mut buf)?;
@@ -273,6 +283,22 @@ mod tests {
             assert_eq!(
                 sha256_file(&path).unwrap(),
                 crate::ext_install::sha256_hex(bytes),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn sha512_file_matches_the_in_memory_hash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let big: Vec<u8> = (0u8..=252).cycle().take(200 * 1024).collect();
+        let cases: [(&str, &[u8]); 3] = [("empty", b""), ("one", b"x"), ("big", &big)];
+        for (name, bytes) in cases {
+            let path = tmp.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            assert_eq!(
+                sha512_file(&path).unwrap(),
+                hex::encode(Sha512::digest(bytes)),
                 "{name}"
             );
         }

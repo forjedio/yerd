@@ -24,6 +24,7 @@ use crate::ConfigError;
 /// sits *below* `yerd-services` in the dependency order and must not depend on it.
 pub(crate) const KNOWN_SINGLE_SERVICES: &[&str] = &[
     "clickhouse",
+    "elasticsearch",
     "mysql",
     "mariadb",
     "meilisearch",
@@ -3674,6 +3675,11 @@ target = \"../../etc/passwd\"\n";
     #[test]
     fn clickhouse_is_a_known_single_service() {
         assert!(KNOWN_SINGLE_SERVICES.contains(&"clickhouse"));
+    }
+
+    #[test]
+    fn elasticsearch_is_a_known_single_service() {
+        assert!(KNOWN_SINGLE_SERVICES.contains(&"elasticsearch"));
     }
 
     #[test]

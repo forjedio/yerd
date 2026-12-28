@@ -2935,10 +2935,19 @@ mod tests {
     }
 
     /// The SSPL line reaches the apply log before a `MongoDB` install is tried,
-    /// and no other engine prints a notice.
+    /// the Elastic License 2.0 line before an Elasticsearch one, and no other
+    /// engine prints a notice.
     #[tokio::test]
-    async fn install_service_logs_the_license_notice_for_mongodb_only() {
-        for (engine, expect_notice) in [("mongodb", true), ("redis", false)] {
+    async fn install_service_logs_the_license_notice_per_engine() {
+        for (engine, version, want) in [
+            ("mongodb", "7", Some("common-mongodb-license-notice")),
+            (
+                "elasticsearch",
+                "9",
+                Some("common-elasticsearch-license-notice"),
+            ),
+            ("redis", "7", None),
+        ] {
             let tmp = tempfile::tempdir().unwrap();
             let state = Arc::new(state_in(tmp.path()));
             let (job_id, _) = state.jobs.create().await;
@@ -2953,13 +2962,17 @@ mod tests {
                 processes_failed: false,
                 label: None,
             };
-            ap.install_service(engine, "7").await;
+            ap.install_service(engine, version).await;
             let Response::JobProgress { log, .. } = state.jobs.poll(&job_id, 0).await else {
                 panic!("expected JobProgress");
             };
-            let notice = tr!(state.lang(), "common-mongodb-license-notice");
-            let has_notice = log.contains(&notice);
-            assert_eq!(has_notice, expect_notice, "{engine}: {log:?}");
+            for id in [
+                "common-mongodb-license-notice",
+                "common-elasticsearch-license-notice",
+            ] {
+                let has_notice = log.contains(&yerd_i18n::tr(state.lang(), id, &[]));
+                assert_eq!(has_notice, want == Some(id), "{engine} {id}: {log:?}");
+            }
         }
     }
 

@@ -179,6 +179,7 @@ describe("serviceSections", () => {
     [redis, "cache"],
     [svc(), "databases"],
     [clickhouse, "databases"],
+    [svc({ service: "elasticsearch", type_id: "elasticsearch", supports_databases: false }), "cache"],
   ])("serviceGroup %#", (s, expected) => {
     expect(serviceGroup(s)).toBe(expected);
   });
@@ -615,6 +616,20 @@ describe("version changes", () => {
     expect(changeVersionNote("postgres", "PostgreSQL", "17.6", "18.4").text).toContain(
       "your PostgreSQL 17 databases stay on disk and come back if you switch back to a 17.x version",
     );
+  });
+
+  it("says an Elasticsearch major change keeps the other major's indices on disk", () => {
+    const note = changeVersionNote("elasticsearch", "Elasticsearch", "8.19.27", "9.6.0");
+    expect(note.blocked).toBe(false);
+    expect(note.text).toContain(
+      "Elasticsearch 9 keeps its own data directory, which is empty unless you've run 9.x before: your Elasticsearch 8 indices stay on disk and come back if you switch back to a 8.x version.",
+    );
+    const back = changeVersionNote("elasticsearch", "Elasticsearch", "9.6.0", "8.19.27");
+    expect(back.blocked).toBe(false);
+    expect(back.text).toContain("Elasticsearch 8 keeps its own data directory");
+    const patch = changeVersionNote("elasticsearch", "Elasticsearch", "9.5.9", "9.6.0");
+    expect(patch.blocked).toBe(false);
+    expect(patch.text).toBe(changeVersionNote("redis", "Redis", "9.1.0", "9.2.0").text);
   });
 
   it("says a MongoDB release-line change keeps the old data on disk", () => {

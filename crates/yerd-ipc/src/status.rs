@@ -501,7 +501,7 @@ pub enum ServiceRunState {
 #[allow(clippy::struct_excessive_bools)]
 pub struct ServiceStatus {
     /// Stable service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
-    /// `"clickhouse"`, `"meilisearch"`, `"versitygw"`).
+    /// `"clickhouse"`, `"meilisearch"`, `"elasticsearch"`, `"versitygw"`).
     pub service: String,
     /// Human-facing label (`"Redis (Valkey)"`, `"PostgreSQL"`, …).
     pub display_name: String,
@@ -585,7 +585,8 @@ pub struct AddableServiceType {
     /// on submit).
     pub suggested_port: u16,
     /// A licence notice to show before installing this type (`MongoDB`'s SSPL
-    /// line); `None` for every other type. Additive: skipped on the wire when
+    /// line, Elasticsearch's Elastic License 2.0 line); `None` for every other
+    /// type. Additive: skipped on the wire when
     /// absent and defaulted on decode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license_notice: Option<String>,

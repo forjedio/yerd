@@ -117,7 +117,7 @@ done: 8 applied, 2 unchanged, 0 warning(s), 0 failed
 - 未安装任何版本：安装并启动与前缀匹配的最新可用版本。
 - 只安装了其他版本，或服务被设置为运行一个不匹配的版本：给出警告，不做任何切换。
 
-可用的引擎有 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis` 和 `meilisearch`。对于 `mongodb`，请固定主版本或次版本（`mongodb = "8"`）：MongoDB 只提供每条发布线的当前补丁版本，因此下一个补丁发布后，就无法再全新安装完整的补丁版本。已经安装的匹配版本仍然满足固定要求，因为会先检查已安装的版本。对于 `clickhouse`，请固定一个发布线（`clickhouse = "26.8"`）：ClickHouse 只提供它所列出的每条发布线的最新补丁版本。应用不会创建数据库；请使用 [`yerd db create`](../reference/cli/db)。
+可用的引擎有 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch` 和 `elasticsearch`。对于 `mongodb`，请固定主版本或次版本（`mongodb = "8"`）：MongoDB 只提供每条发布线的当前补丁版本，因此下一个补丁发布后，就无法再全新安装完整的补丁版本。已经安装的匹配版本仍然满足固定要求，因为会先检查已安装的版本。对于 `clickhouse`，请固定一个发布线（`clickhouse = "26.8"`）：ClickHouse 只提供它所列出的每条发布线的最新补丁版本。对于 `elasticsearch`，请固定一个主版本或 8.19 发布线（`elasticsearch = "9"` 或 `"8.19"`）：Elasticsearch 只提供最新发布的 9.x 和 8.19.x。应用不会创建数据库；请使用 [`yerd db create`](../reference/cli/db)。
 
 ## 保持文件同步 {#keeping-the-file-in-sync}
 

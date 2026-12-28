@@ -57,7 +57,7 @@ Ordner unter seinem Ordnernamen.
 | `extensions` | Array von Strings | PHP-Modulnamen aus Kleinbuchstaben, Ziffern und `_`. Duplikate werden verworfen. | Nur geprüft, gegen die PHP-Version der Site. Eine fehlende Erweiterung ergibt eine Warnung. | Wird nicht zurückgeschrieben. |
 | `[headers]` | Tabelle, Name = Wert | Jeder muss ein gültiger [Antwort-Header](./cli/headers#validation) sein; zwei Namen, die sich nur in der Groß-/Kleinschreibung unterscheiden, werden abgelehnt. | Jeder wird für die Site gesetzt und ersetzt einen gleichnamigen Header. | `yerd header set` / `remove` |
 | `[proxy_rules]` | Tabelle, Pfadpräfix = URL | Ein Pfadpräfix, das mit `/` beginnt, und ein `http://`- oder `https://`-Upstream, wie bei [`yerd proxy add`](./cli/proxies). Zwei Regeln können kein Präfix teilen. | Jede wird hinzugefügt; ein Präfix, das die Site bereits mit einem anderen Upstream hat, wird umgeleitet. | `yerd proxy add` / `edit` / `remove` auf einer Pfadregel |
-| `[services]` | Tabelle, Engine = Version | Die Engine ist eine von `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`. Die Version ist `"*"` oder ein Präfix mit Punkten wie `"8.4"`. | Siehe [Dienstversionen](#service-versions). | Wird nicht zurückgeschrieben. |
+| `[services]` | Tabelle, Engine = Version | Die Engine ist eine von `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Die Version ist `"*"` oder ein Präfix mit Punkten wie `"8.4"`. | Siehe [Dienstversionen](#service-versions). | Wird nicht zurückgeschrieben. |
 | `idle_timeout` | Integer | Minuten, mindestens 1. | Setzt das Leerlauf-Timeout der [Prozesse](../guide/site-processes) der Site. Fehlt der Schlüssel, bleibt es unverändert. | Wird nicht zurückgeschrieben. Der Export enthält ihn. |
 | `[[processes]]` | Array von Tabellen | Siehe [Prozesse](#processes). | Fügt jeden Prozess hinzu oder aktualisiert ihn, nachdem du die Befehle bestätigt hast, und ordnet sie dann in der Reihenfolge der Datei, da `run`-Prozesse in dieser Reihenfolge laufen. Prozesse der Site, die nicht in der Datei stehen, bleiben unverändert und kommen danach. | Werden nicht zurückgeschrieben. Der Export enthält sie. |
 
@@ -101,6 +101,12 @@ Feed geprüft werden. Die Installation von MongoDB fügt der Ausgabe des Anwende
 Auch ClickHouse bietet nur den neuesten Patch jeder Release-Linie an, die es
 listet (siehe [ClickHouse](../guide/services#clickhouse-versions)), daher pinne
 eine Release-Linie wie `clickhouse = "26.8"`.
+
+Elasticsearch bietet nur das neueste veröffentlichte 9.x und 8.19.x an (siehe
+[Elasticsearch](../guide/services#elasticsearch-versions)), daher pinne eine
+Hauptversion oder die Linie 8.19: `elasticsearch = "9"` oder
+`elasticsearch = "8.19"`. Die Installation von Elasticsearch fügt der Ausgabe
+des Anwendens ihren Hinweis zur Elastic License 2.0 hinzu.
 
 ### Prozesse {#processes}
 

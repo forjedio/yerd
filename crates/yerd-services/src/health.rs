@@ -56,6 +56,7 @@ impl ReadinessProbe for ServiceProbes {
             ReadinessKind::MeilisearchHealth => MeilisearchProbe.probe(listen).await,
             ReadinessKind::TcpConnect => TcpConnectProbe.probe(listen).await,
             ReadinessKind::VersityGwHealth => VersityGwProbe.probe(listen).await,
+            ReadinessKind::ElasticsearchRoot => ElasticsearchProbe.probe(listen).await,
         }
     }
 }
@@ -126,24 +127,48 @@ fn is_http_200(response: &[u8]) -> bool {
     )
 }
 
+/// Send `GET <path>` to `listen` and report whether the reply's status line is
+/// HTTP 200, reading at most `limit` bytes of the response.
+async fn get_is_200(listen: &Listen, path: &str, limit: u64) -> Result<bool, io::Error> {
+    let addr = tcp_addr(listen)?;
+    let mut stream = TcpStream::connect(addr).await?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await?;
+    let mut response = Vec::new();
+    stream.take(limit).read_to_end(&mut response).await?;
+    Ok(is_http_200(&response))
+}
+
 #[async_trait]
 impl HealthProbe for VersityGwProbe {
     async fn probe(&self, listen: &Listen) -> Result<(), io::Error> {
-        let addr = tcp_addr(listen)?;
-        let mut stream = TcpStream::connect(addr).await?;
-        let request = format!(
-            "GET {VERSITYGW_HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
-        );
-        stream.write_all(request.as_bytes()).await?;
-        let mut response = Vec::new();
-        stream
-            .take(VERSITYGW_HEALTH_RESPONSE_LIMIT)
-            .read_to_end(&mut response)
-            .await?;
-        if is_http_200(&response) {
+        if get_is_200(
+            listen,
+            VERSITYGW_HEALTH_PATH,
+            VERSITYGW_HEALTH_RESPONSE_LIMIT,
+        )
+        .await?
+        {
             Ok(())
         } else {
             Err(io::Error::other("versitygw health returned non-200 status"))
+        }
+    }
+}
+
+/// Elasticsearch readiness probe: `GET /` must return HTTP 200, which the node
+/// answers only once its HTTP layer is up (an open socket alone is not enough).
+pub struct ElasticsearchProbe;
+
+const ELASTICSEARCH_ROOT_RESPONSE_LIMIT: u64 = 8 * 1024;
+
+#[async_trait]
+impl HealthProbe for ElasticsearchProbe {
+    async fn probe(&self, listen: &Listen) -> Result<(), io::Error> {
+        if get_is_200(listen, "/", ELASTICSEARCH_ROOT_RESPONSE_LIMIT).await? {
+            Ok(())
+        } else {
+            Err(io::Error::other("Elasticsearch returned a non-200 status"))
         }
     }
 }
@@ -398,6 +423,12 @@ mod tests {
             .probe(ReadinessKind::PostgresStartup, &Listen::TcpLoopback(pg))
             .await
             .is_ok());
+
+        let es = fake_http("200 OK", "{}").await;
+        assert!(probes
+            .probe(ReadinessKind::ElasticsearchRoot, &Listen::TcpLoopback(es))
+            .await
+            .is_ok());
     }
 
     async fn fake_http(status: &'static str, body: &'static str) -> SocketAddr {
@@ -529,6 +560,46 @@ mod tests {
             .probe(ReadinessKind::VersityGwHealth, &Listen::TcpLoopback(ok))
             .await
             .is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn elasticsearch_probe_requires_a_200() {
+        let ok = fake_http("200 OK", r#"{"tagline":"You Know, for Search"}"#).await;
+        assert!(ElasticsearchProbe
+            .probe(&Listen::TcpLoopback(ok))
+            .await
+            .is_ok());
+        let unavailable = fake_http("503 Service Unavailable", "{}").await;
+        assert!(ElasticsearchProbe
+            .probe(&Listen::TcpLoopback(unavailable))
+            .await
+            .is_err());
+        let dead: SocketAddr = (Ipv4Addr::LOCALHOST, 1).into();
+        assert!(ElasticsearchProbe
+            .probe(&Listen::TcpLoopback(dead))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn elasticsearch_probe_sends_get_for_the_root() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 256];
+            let n = sock.read(&mut request).await.unwrap();
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .await;
+            String::from_utf8_lossy(&request[..n]).into_owned()
+        });
+        ElasticsearchProbe
+            .probe(&Listen::TcpLoopback(addr))
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+        assert!(request.starts_with("GET / HTTP/1.1\r\n"), "{request}");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1170,6 +1170,7 @@ mod tests {
             ("mysql@8.4", &[("mysql", "8.4")]),
             ("mongodb@7", &[("mongodb", "7")]),
             ("clickhouse@26.8", &[("clickhouse", "26.8")]),
+            ("elasticsearch@9", &[("elasticsearch", "9")]),
             (
                 " Redis , postgres@17 ",
                 &[("postgres", "17"), ("redis", "*")],

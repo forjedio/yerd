@@ -58,6 +58,25 @@ signature every engine shares. The backups `allowed_path` is written into the
 config as escaped text from the `snapshots_root` argument of `render_config`,
 because some ClickHouse builds do not escape `from_env` values.
 
+Elasticsearch (`elasticsearch`, `Search`, port 9200, server binary
+`elasticsearch`) installs from Elastic's own downloads: its `release_source()`
+is `ReleaseSource::ElasticArtifacts`, and the pure
+[`elasticsearch.rs`](#elasticsearch-rs-elastic-s-artifacts-pure) module reads
+Elastic's artifacts API. Its datadir is `DatadirScope::Major` (`data-9`,
+`data-8`), readiness is `ReadinessKind::ElasticsearchRoot` (`GET /` must answer
+`200`), and it is config-backed with the `ElasticsearchYml` override dialect,
+whose sidecars are copied into the rendered `elasticsearch.yml` because
+Elasticsearch has no include directive. It is the one type whose
+`uses_es_path_conf()` is true: its config path is
+`{state}/services/elasticsearch/config/elasticsearch.yml`, and before each
+start the manager lays out that directory as `ES_PATH_CONF` (`logs/` and `tmp/`
+beside it, `jvm.options` and `log4j2.properties` copied from the install, and
+`jvm.options.d/10-yerd-heap.options` with a 1 GiB heap), so the keystore and
+logs never land in the install. `plan_launch` sets `ES_PATH_CONF` and
+`ES_TMPDIR` and strips `ES_JAVA_HOME`, `ES_JAVA_OPTS` and `CLI_JAVA_OPTS`, so the
+bundled JDK and the heap cap always apply. It has no client binary and carries
+the `common-elasticsearch-license-notice` licence notice.
+
 ::: info Redis is served by Valkey
 The "Redis" slot is filled by **Valkey** - the BSD-licensed fork - because Redis
 7.4+ is SSPL/RSALv2 and not cleanly redistributable. It stays wire-compatible, so
@@ -87,6 +106,7 @@ src/
 ├── release.rs        # pure artifact resolution from the hosted listing
 ├── mongodb.rs        # pure MongoDB feed parsing, build choice, SHA-256 check
 ├── clickhouse.rs     # pure ClickHouse GitHub Releases parsing, line selection, asset choice
+├── elasticsearch.rs  # pure Elastic artifacts parsing, probe order, URLs, SHA-512 check, ES_PATH_CONF layout
 ├── version.rs        # version labels + on-disk path layout; discover_installed
 ├── port.rs           # candidate_ports - free-port selection for a new instance
 ├── health.rs         # readiness probes (Redis PING, MySQL/Postgres handshake)
@@ -94,7 +114,7 @@ src/
 └── error.rs          # ServiceError
 ```
 
-Pure modules: `service`, `database`, `config_render`, `release`, `mongodb`, `clickhouse`, plus the path
+Pure modules: `service`, `database`, `config_render`, `release`, `mongodb`, `clickhouse`, `elasticsearch`, plus the path
 builders in `version` and `error`. I/O lives in `manager` (spawning, fs, ports),
 `health` (sockets), and `version::discover_installed`.
 
@@ -220,6 +240,11 @@ here):
   passwordless `default` user inline, limited to loopback. The MySQL,
   PostgreSQL, interserver, HTTPS, gRPC and Prometheus listeners are never
   opened.
+- **`render_elasticsearch_yml`** - a single-node cluster on `127.0.0.1` with
+  the HTTP port, an ephemeral transport port, quoted data and log paths, and
+  security, machine learning and the GeoIP downloader off. Every key it writes
+  is reserved in the `ElasticsearchYml` dialect, because Elasticsearch refuses
+  to start on a duplicate key.
 
 `render_include_lines(dialect, confd_dir)` renders the include line(s) the
 manager appends to each rendered config so the engine reads the
@@ -230,6 +255,10 @@ directory form at all, so both files are named explicitly with `50-local` last -
 the order is what carries the precedence. `ClickHouseXml` renders nothing:
 ClickHouse merges every `conf.d/*.xml` beside its main config by itself, in
 name order, and a line after `</clickhouse>` would break the XML.
+`ElasticsearchYml` renders nothing either: for a dialect whose
+`inlines_sidecars` is true, the manager appends
+`render_inlined_sidecars(managed, local)` instead, which copies `10-yerd.yml`
+and then `50-local.yml` into the rendered file under a marker comment each.
 
 ::: warning `!includedir` has no quoting syntax
 Unlike an option *value*, MySQL's `!includedir` directive cannot be quoted, so
@@ -294,9 +323,12 @@ Every `ServiceDefinition` names where its builds come from with
 the daemon's version listing and install to `bin/yerdd/src/mongodb_install.rs`,
 which uses the pure functions in `mongodb.rs`. `ReleaseSource::ClickHouseReleases`
 (ClickHouse only) does the same through `bin/yerdd/src/clickhouse_install.rs`
-and `clickhouse.rs`. A definition can also carry a
-`license_notice_id()`: the `yerd-i18n` message id of a licence notice
-(MongoDB's SSPL line, `common-mongodb-license-notice`). The CLI, the GUI Add
+and `clickhouse.rs`, and `ReleaseSource::ElasticArtifacts` (Elasticsearch only)
+through `bin/yerdd/src/elasticsearch_install.rs` and `elasticsearch.rs`. A
+definition can also carry a `license_notice_id()`: the `yerd-i18n` message id
+of a licence notice (MongoDB's SSPL line, `common-mongodb-license-notice`, and
+Elasticsearch's Elastic License 2.0 line,
+`common-elasticsearch-license-notice`). The CLI, the GUI Add
 Service dialog (via `AddableServiceType.license_notice`) and the `.yerd.toml`
 apply job render it in the user's language and show it before an install.
 
@@ -357,6 +389,23 @@ macOS it then runs the bare binary once in a scratch directory, behind a
 `Primer` trait, so it unpacks itself before placement. It places it as
 `bin/clickhouse` with a `bin/clickhouse-client` symlink beside it.
 
+## `elasticsearch.rs` - Elastic's artifacts (pure)
+
+Yerd hosts nothing for Elasticsearch. The daemon reads Elastic's version list
+(`VERSIONS_URL`), probes each candidate's `.sha512` beside its tarball under
+`DOWNLOAD_BASE` through `network::downloader`, and downloads and unpacks the
+tarball; this module only parses and decides:
+
+| Function | Purpose |
+| --- | --- |
+| `platform(os, arch)` | Elastic's platform suffix: `darwin-aarch64`, `linux-x86_64` or `linux-aarch64`. `None` on Intel macOS, which has no build. |
+| `parse_versions(body)` | The plain `major.minor.patch` entries of the artifacts API's `versions` array (snapshots dropped). Errors `ListingParse`. |
+| `is_numeric_triple(v)` / `is_offered_line(v)` | A plain `major.minor.patch` (no `-SNAPSHOT`), and whether it belongs to an offered line (9.x or 8.19). |
+| `probe_order(versions)` | The 9.x group and the 8.19 group, each newest first and capped at `PROBE_LIMIT` (3), so a version listed before it is uploaded is skipped in favour of the one before it. |
+| `tarball_name` / `tarball_url` / `sha512_url` | The download for a version and platform. |
+| `parse_sha512(body)` / `verify_sha512_hex(got, want)` | Read the `<hex>  <file>` sidecar and compare a computed digest (`ServiceError::Integrity` on a mismatch). |
+| `logs_dir` / `tmp_dir` | The `ES_PATH_CONF` siblings, derived from the instance log path. |
+
 ## `version.rs` - layout & discovery
 
 `ServiceVersion` is an opaque, validated version label (services don't share PHP's
@@ -378,7 +427,7 @@ resolve their runtime data. The on-disk layout under `PlatformDirs`:
 
 ```text
 {data}/services/<id>/<version>/bin/<server_binary>   # the install (per version/label)
-{data}/services/<id>/data                  (data-<major> for Postgres, data-<major>.<minor> for MongoDB and ClickHouse) # datadir
+{data}/services/<id>/data                  (data-<major> for Postgres and Elasticsearch, data-<major>.<minor> for MongoDB and ClickHouse) # datadir
 {state}/services/<id>/<id>.conf            # rendered config
 {state}/services/<id>/<id>.log             # captured stdout/stderr
 {state}/services/<id>/conf.d/10-yerd.<ext> # rendered overrides (rewritten every start)
@@ -405,6 +454,9 @@ protocol response:
   greeting or `0xff` ERR). MariaDB reuses this probe (same wire protocol).
 - **`PostgresProbe`** - sends a startup message, accepts an `R` (auth) or `E`
   (error) reply tag.
+- **`ElasticsearchProbe`** - sends `GET /` and requires a `200` status line
+  (`ReadinessKind::ElasticsearchRoot`), sharing the HTTP helper with the
+  versitygw probe.
 
 ## `manager.rs` - the `ServiceManager` driver
 

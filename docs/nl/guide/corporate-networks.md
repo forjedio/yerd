@@ -62,7 +62,8 @@ KDE-proxy-instellingen worden niet gelezen; stel de proxy in dat geval handmatig
   extensies), Node, pnpm, Bun, Composer, service-engines (inclusief MongoDB en
   `mongosh` van de eigen servers en feeds van MongoDB, en ClickHouse uit de
   GitHub-releases: `api.github.com`, `github.com` en
-  `release-assets.githubusercontent.com`), cloudflared, ngrok, zrok,
+  `release-assets.githubusercontent.com`, en Elasticsearch van Elastic:
+  `artifacts-api.elastic.co` en `artifacts.elastic.co`), cloudflared, ngrok, zrok,
   de lijst met WordPress-versies, de self-update van Yerd zelf en de
   Cloudflare-API-calls achter benoemde tunnels.
 - De tools die de daemon uitvoert bij het aanmaken van sites of het installeren

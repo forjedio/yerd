@@ -49,7 +49,7 @@ ready = { file = "public/hot" }
 | `extensions` | 字符串数组 | 由小写字母、数字和 `_` 组成的 PHP 模块名称。重复项会被丢弃。 | 只针对站点的 PHP 版本进行检查。缺少的扩展会产生警告。 | 不回写。 |
 | `[headers]` | 表，名称 = 值 | 每一项都必须是有效的[响应头](./cli/headers#validation)；仅大小写不同的两个名称会被拒绝。 | 每一项都会设置到站点上，替换同名的响应头。 | `yerd header set` / `remove` |
 | `[proxy_rules]` | 表，路径前缀 = URL | 以 `/` 开头的路径前缀和 `http://` 或 `https://` 上游，与 [`yerd proxy add`](./cli/proxies) 相同。两条规则不能共用一个前缀。 | 每一条都会被添加；站点已有、但上游不同的前缀会被改为指向新上游。 | 对路径规则执行 `yerd proxy add` / `edit` / `remove` |
-| `[services]` | 表，引擎 = 版本 | 引擎为 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch` 之一。版本为 `"*"` 或带点的前缀，例如 `"8.4"`。 | 参见[服务版本](#service-versions)。 | 不回写。 |
+| `[services]` | 表，引擎 = 版本 | 引擎为 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch`、`elasticsearch` 之一。版本为 `"*"` 或带点的前缀，例如 `"8.4"`。 | 参见[服务版本](#service-versions)。 | 不回写。 |
 | `idle_timeout` | 整数 | 分钟数，至少为 1。 | 设置站点[进程](../guide/site-processes)的空闲超时。缺省时不改动。 | 不回写。导出时包含它。 |
 | `[[processes]]` | 表数组 | 参见[进程](#processes)。 | 在你确认命令后添加或更新每个进程，然后按文件中的顺序排列它们，因为 `run` 进程按该顺序运行。站点有而文件中没有的进程保持不变，排在它们之后。 | 不回写。导出时包含它们。 |
 
@@ -76,6 +76,8 @@ ready = { file = "public/hot" }
 MongoDB 的可用版本只有每个发布系列的当前补丁版本（参见 [MongoDB](../guide/services#mongodb)），因此请固定主版本或次版本（`"8"`、`"8.0"`），它会解析为最新的匹配版本，而不要固定完整的补丁版本，因为一旦 MongoDB 发布了下一个补丁版本，就无法再新安装它。已安装的匹配版本仍然满足固定要求，因为会先检查已安装的版本，再检查版本源。安装 MongoDB 时，应用输出中会加入其 SSPL 许可证声明。
 
 ClickHouse 同样只提供它所列出的每个发布系列的最新补丁版本（参见 [ClickHouse](../guide/services#clickhouse-versions)），因此请固定一个发布系列，例如 `clickhouse = "26.8"`。
+
+Elasticsearch 只提供最新发布的 9.x 和 8.19.x（参见 [Elasticsearch](../guide/services#elasticsearch-versions)），因此请固定一个主版本或 8.19 发布系列：`elasticsearch = "9"` 或 `elasticsearch = "8.19"`。安装 Elasticsearch 时，应用输出中会加入其 Elastic License 2.0 许可证声明。
 
 ### 进程 {#processes}
 

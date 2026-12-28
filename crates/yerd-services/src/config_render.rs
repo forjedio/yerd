@@ -2,14 +2,15 @@
 //!
 //! No I/O - each function takes the resolved values and returns the file body as
 //! a string. The manager writes it. Covers Redis/Valkey (`redis.conf`), `MySQL` and
-//! `MariaDB` (`my.cnf`), `PostgreSQL` (`postgresql.conf`) and `ClickHouse`
-//! (`clickhouse.conf`, XML), plus the include
-//! line(s) that pull in the user's override sidecar files
-//! ([`render_include_lines`]).
+//! `MariaDB` (`my.cnf`), `PostgreSQL` (`postgresql.conf`), `ClickHouse`
+//! (`clickhouse.conf`, XML) and Elasticsearch (`elasticsearch.yml`), plus the
+//! include line(s) that pull in the user's override sidecar files
+//! ([`render_include_lines`]) or, for Elasticsearch, the sidecars copied in
+//! whole ([`render_inlined_sidecars`]).
 
 use std::path::Path;
 
-use yerd_core::service_directives::{file_ext, xml_escape, OverrideDialect};
+use yerd_core::service_directives::{file_ext, xml_escape, yaml_quote, OverrideDialect};
 
 /// The environment variable `ClickHouse` reads its native TCP port from
 /// (`<tcp_port from_env="..."/>` in [`render_clickhouse_config`]).
@@ -297,6 +298,8 @@ pub fn render_clickhouse_config(
 /// - `ClickHouseXml`: nothing. `ClickHouse` merges every `conf.d/*.xml` beside its
 ///   main config by itself, in name order, and text appended after the closing
 ///   `</clickhouse>` would break the XML.
+/// - `ElasticsearchYml`: nothing. There is no include directive for
+///   Elasticsearch; see [`render_inlined_sidecars`].
 #[must_use]
 pub fn render_include_lines(dialect: OverrideDialect, confd_dir: &Path) -> String {
     match dialect {
@@ -311,8 +314,88 @@ pub fn render_include_lines(dialect: OverrideDialect, confd_dir: &Path) -> Strin
             let local = quote_conf_path(&confd_dir.join(format!("50-local.{ext}")));
             format!("include {managed}\ninclude {local}\n")
         }
-        OverrideDialect::ClickHouseXml => String::new(),
+        OverrideDialect::ClickHouseXml | OverrideDialect::ElasticsearchYml => String::new(),
     }
+}
+
+/// Render the two override sidecars for copying into a config that has no
+/// include directive (`elasticsearch.yml`): a marker naming each source, then
+/// the managed `10-yerd` body and the user's `50-local` text, in that order,
+/// each newline-terminated. The copied managed header says edits go in
+/// `50-local.yml` beside "this file", so its marker says which file that is.
+///
+/// YAML document markers (`---`, `...`) are dropped: appended after Yerd's own
+/// settings they would start a second document, which Elasticsearch refuses.
+#[must_use]
+pub fn render_inlined_sidecars(managed: &str, local: &str) -> String {
+    let mut out = String::from(
+        "# copied from conf.d/10-yerd.yml (yerd service set); \"this file\" below means that file\n",
+    );
+    push_terminated(&mut out, &without_document_markers(managed));
+    out.push_str("# copied from conf.d/50-local.yml (your edits)\n");
+    push_terminated(&mut out, &without_document_markers(local));
+    out
+}
+
+fn without_document_markers(text: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| !is_document_marker(line))
+        .collect()
+}
+
+fn is_document_marker(line: &str) -> bool {
+    ["---", "..."].iter().any(|marker| {
+        line.strip_prefix(marker).is_some_and(|rest| {
+            let rest = rest.trim_start();
+            rest.is_empty() || rest.starts_with('#')
+        })
+    })
+}
+
+fn push_terminated(out: &mut String, text: &str) {
+    out.push_str(text);
+    if !text.is_empty() && !text.ends_with('\n') {
+        out.push('\n');
+    }
+}
+
+/// Render Yerd's own `elasticsearch.yml` settings, which the manager writes
+/// before the inlined sidecars.
+///
+/// Every key here is reserved for `ElasticsearchYml`, because Elasticsearch
+/// refuses to start on a duplicate flat key:
+/// - `cluster.name` / `node.name`: a fixed local name, so logs read the same
+///   on every machine.
+/// - `path.data` / `path.logs`: Yerd's datadir and the state dir's `logs/`,
+///   quoted because the macOS data dir has a space.
+/// - `network.host: "127.0.0.1"`: loopback only; `transport.port: 0` gives the
+///   node-to-node layer an ephemeral loopback port, so it never clashes.
+/// - `discovery.type: "single-node"`: the node elects itself and never looks
+///   for peers.
+/// - `xpack.security.enabled: false`: plain HTTP, no password (loopback only).
+/// - `xpack.ml.enabled: false`: no ML native processes.
+/// - `ingest.geoip.downloader.enabled: false`: the only outbound traffic a
+///   stock node makes, and the JVM ignores proxy environment variables.
+#[must_use]
+pub fn render_elasticsearch_yml(port: u16, datadir: &Path, logs_dir: &Path) -> String {
+    let data = yaml_quote(&datadir.display().to_string());
+    let logs = yaml_quote(&logs_dir.display().to_string());
+    format!(
+        "# Managed by Yerd: regenerated on every start; do not edit by hand.\n\
+         # Set overrides with `yerd service set elasticsearch <key> <value>`, or\n\
+         # put your own settings in conf.d/50-local.yml.\n\
+         cluster.name: \"yerd\"\n\
+         node.name: \"yerd\"\n\
+         path.data: {data}\n\
+         path.logs: {logs}\n\
+         network.host: \"127.0.0.1\"\n\
+         http.port: {port}\n\
+         transport.port: 0\n\
+         discovery.type: \"single-node\"\n\
+         xpack.security.enabled: false\n\
+         xpack.ml.enabled: false\n\
+         ingest.geoip.downloader.enabled: false\n"
+    )
 }
 
 #[cfg(test)]
@@ -552,6 +635,120 @@ mod tests {
             render_include_lines(OverrideDialect::ClickHouseXml, &confd),
             ""
         );
+        assert_eq!(
+            render_include_lines(OverrideDialect::ElasticsearchYml, &confd),
+            ""
+        );
+    }
+
+    #[test]
+    fn inlined_sidecars_keep_managed_then_local_order() {
+        const MANAGED_MARK: &str = "# copied from conf.d/10-yerd.yml (yerd service set); \"this file\" below means that file\n";
+        const LOCAL_MARK: &str = "# copied from conf.d/50-local.yml (your edits)\n";
+        let cases: &[(&str, &str, String)] = &[
+            ("", "", format!("{MANAGED_MARK}{LOCAL_MARK}")),
+            (
+                "a: \"1\"\n",
+                "b: 2",
+                format!("{MANAGED_MARK}a: \"1\"\n{LOCAL_MARK}b: 2\n"),
+            ),
+            (
+                "a: \"1\"",
+                "b: 2\n",
+                format!("{MANAGED_MARK}a: \"1\"\n{LOCAL_MARK}b: 2\n"),
+            ),
+        ];
+        for (managed, local, want) in cases {
+            assert_eq!(
+                render_inlined_sidecars(managed, local),
+                *want,
+                "{managed:?} {local:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn inlined_sidecars_drop_yaml_document_markers() {
+        let local = "---\nindices.memory.index_buffer_size: 20%\n--- # second doc\nnode.attr.tag: a\n...\n...  \n";
+        let managed = "# header\n---\nthread_pool.write.queue_size: \"500\"\n";
+        let out = render_inlined_sidecars(managed, local);
+        for line in out.lines() {
+            assert!(!is_document_marker(line), "{line:?} in {out}");
+        }
+        for key in [
+            "indices.memory.index_buffer_size: 20%",
+            "node.attr.tag: a",
+            "thread_pool.write.queue_size: \"500\"",
+            "# header",
+        ] {
+            assert!(out.contains(key), "{key} missing from {out}");
+        }
+    }
+
+    #[test]
+    fn document_marker_detection() {
+        let cases: &[(&str, bool)] = &[
+            ("---", true),
+            ("---\n", true),
+            ("...\n", true),
+            ("---   \n", true),
+            ("--- # doc\n", true),
+            ("... #end", true),
+            ("----\n", false),
+            ("--- a: 1\n", false),
+            ("...x\n", false),
+            ("  ---\n", false),
+            ("a: ---\n", false),
+        ];
+        for (line, want) in cases {
+            assert_eq!(is_document_marker(line), *want, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn elasticsearch_yml_is_loopback_single_node_and_quotes_paths() {
+        let yml = render_elasticsearch_yml(
+            9201,
+            &PathBuf::from(
+                "/Users/a b/Library/Application Support/yerd/services/elasticsearch/data-9",
+            ),
+            &PathBuf::from(
+                "/Users/a b/Library/Application Support/yerd/services/elasticsearch/lo\"gs",
+            ),
+        );
+        let present = [
+            "http.port: 9201\n",
+            "path.data: \"/Users/a b/Library/Application Support/yerd/services/elasticsearch/data-9\"\n",
+            "path.logs: \"/Users/a b/Library/Application Support/yerd/services/elasticsearch/lo\\\"gs\"\n",
+            "network.host: \"127.0.0.1\"\n",
+            "transport.port: 0\n",
+            "discovery.type: \"single-node\"\n",
+            "xpack.security.enabled: false\n",
+            "xpack.ml.enabled: false\n",
+            "ingest.geoip.downloader.enabled: false\n",
+        ];
+        for fragment in present {
+            assert!(yml.contains(fragment), "missing {fragment}: {yml}");
+        }
+        assert!(!yml.contains("0.0.0.0"), "{yml}");
+    }
+
+    #[test]
+    fn every_elasticsearch_yml_key_yerd_writes_is_reserved() {
+        let yml = render_elasticsearch_yml(9200, &PathBuf::from("/d"), &PathBuf::from("/l"));
+        let keys: Vec<&str> = yml
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .map(|line| line.split_once(':').unwrap().0)
+            .collect();
+        assert_eq!(keys.len(), 11, "{yml}");
+        for key in keys {
+            assert!(
+                yerd_core::service_directives::reserved(OverrideDialect::ElasticsearchYml, key)
+                    .is_some(),
+                "{key} is written by Yerd but not reserved"
+            );
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 Yerd instala y supervisa motores locales de bases de datos, caché, búsqueda y
 almacenamiento S3 como procesos nativos por usuario, sin Docker. Cada servicio se
 identifica con un `id` corto: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
-`clickhouse`, `meilisearch`, `versitygw` o, por sitio, `reverb:<site>` (consulta
+`clickhouse`, `meilisearch`, `elasticsearch`, `versitygw` o, por sitio, `reverb:<site>` (consulta
 [Instancias](#instances)). La [guía de servicios y bases de
 datos](../../guide/services) cubre el modelo en profundidad; esta página es la
 referencia de comandos. Para crear y gestionar las bases de datos *dentro* de un
@@ -21,7 +21,7 @@ afectados.
 | Comando | Descripción |
 | --- | --- |
 | `yerd services` | Lista todos los servicios conocidos: versión instalada, estado de ejecución (running / stopped / failed), puerto (ClickHouse muestra sus puertos HTTP y nativo como `8123/9000`) y si aloja bases de datos. La columna `UPDATE` indica un parche más reciente de la línea de versiones instalada cuando se publica uno, o `-`. |
-| `yerd service available` | Lista las versiones que se pueden instalar desde la distribución alojada por Yerd para tu plataforma (las de MongoDB vienen del propio canal de descargas de MongoDB, y las de ClickHouse de sus versiones en GitHub), marcando las que ya están instaladas. |
+| `yerd service available` | Lista las versiones que se pueden instalar desde la distribución alojada por Yerd para tu plataforma (las de MongoDB vienen del propio canal de descargas de MongoDB, las de ClickHouse de sus versiones en GitHub y las de Elasticsearch de las descargas de Elastic), marcando las que ya están instaladas. |
 
 ```sh
 yerd services             # what's installed and running
@@ -33,7 +33,7 @@ yerd service available    # what you could install
 | Comando | Descripción | Ejemplo |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Descarga e instala una compilación del servicio, y luego lo inicia y lo habilita. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Cambia un servicio instalado a otra versión. El directorio de datos se conserva, salvo entre versiones mayores de PostgreSQL y líneas de versión de MongoDB y ClickHouse: cada versión mayor de PostgreSQL y cada línea de versión de MongoDB o ClickHouse (`8.0`, `26.8`) tiene el suyo, así que uno nuevo empieza vacío y el antiguo se queda en disco para volver atrás (la CLI imprime una nota cuando un cambio de MongoDB cruza líneas de versión). Los motores no pueden abrir datos escritos por una versión más reciente, así que no bajes de versión MySQL, MariaDB ni PostgreSQL. | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | Cambia un servicio instalado a otra versión. El directorio de datos se conserva, salvo entre versiones mayores de PostgreSQL y Elasticsearch y líneas de versión de MongoDB y ClickHouse: cada versión mayor de PostgreSQL o Elasticsearch y cada línea de versión de MongoDB o ClickHouse (`8.0`, `26.8`) tiene el suyo, así que uno nuevo empieza vacío y el antiguo se queda en disco para volver atrás (la CLI imprime una nota cuando un cambio de MongoDB cruza líneas de versión). Los motores no pueden abrir datos escritos por una versión más reciente, así que no bajes de versión MySQL, MariaDB ni PostgreSQL. | `yerd service change-version postgres 16.2` |
 | `yerd service update <SVC>` | Lleva un servicio instalado al parche más reciente de su línea de versiones, conservando sus datos. Solo se reinicia si estaba en ejecución y, si el nuevo parche no arranca, se restaura la versión anterior. Nunca cambia de línea de versiones, y Meilisearch nunca se actualiza así. Las actualizaciones se comprueban cada 12 horas y nunca se instalan automáticamente. Consulta [Actualizar un servicio](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Elimina una versión instalada. Añade `--purge` para borrar también los datos guardados del motor (destructivo); la purga se rechaza, sin cambiar nada, mientras otra versión instalada siga usando el mismo directorio de datos. | `yerd service uninstall mysql 8.4 --purge` |
 
@@ -86,6 +86,21 @@ en el puerto HTTP `8123` y en el puerto nativo `9000` (cambia el nativo con
 las sobrescrituras y las copias de seguridad.
 :::
 
+::: info Elasticsearch viene de Elastic, bajo la Elastic License 2.0
+`elasticsearch` instala el tarball oficial y sin modificar de Elastic directamente desde
+los servidores de Elastic y lo comprueba con el SHA-512 que Elastic publica a su lado;
+Yerd no aloja nada para él. `install`, `change-version`, `update` y
+`add --type elasticsearch` imprimen en stderr un aviso de una línea sobre la Elastic License 2.0
+antes de la descarga. `yerd service available` ofrece las 9.x y 8.19.x más recientes
+publicadas, solo para macOS en Apple silicon y Linux en x86_64 y arm64 (Elastic no
+publica compilación para Mac con Intel). `install`, `change-version` y `add` reciben una
+versión exacta; en un proyecto, fija `elasticsearch = "9"` o `"8.19"` en `.yerd.toml`.
+Escucha en el puerto `9200` con la seguridad desactivada (HTTP sin cifrar, sin contraseña),
+así que nunca expongas ese puerto. Consulta
+[Elasticsearch](../../guide/services#elasticsearch) para el heap, los directorios de
+datos y las sobrescrituras.
+:::
+
 ::: info PostgreSQL tiene una variante `full` (PostGIS)
 `postgres` publica dos compilaciones por versión mayor: la base ligera (`17`) y
 una compilación con PostGIS (`17-full`). Instala cualquiera de las dos por su
@@ -134,7 +149,7 @@ yerd service logs mysql --lines 50
 Puertos predeterminados: Redis `6379`, MySQL / MariaDB `3306` (comparten el
 puerto, así que solo uno puede estar habilitado en él a la vez), PostgreSQL
 `5432`, MongoDB `27017`, ClickHouse `8123` (HTTP) y `9000` (nativo), Meilisearch
-`7700`. Cuando añades ClickHouse y `9000` está ocupado, Yerd elige el siguiente
+`7700`, Elasticsearch `9200`. Cuando añades ClickHouse y `9000` está ocupado, Yerd elige el siguiente
 puerto libre para el puerto nativo.
 
 ### Sobrescrituras de configuración {#configuration-overrides}
@@ -155,11 +170,13 @@ yerd service restart mysql           # overrides apply on the next start
 ```
 
 Solo lo admiten los motores basados en archivo de configuración: `mysql`,
-`mariadb`, `postgres`, `redis` y `clickhouse`. ClickHouse solo acepta ajustes de
+`mariadb`, `postgres`, `redis`, `clickhouse` y `elasticsearch`. ClickHouse solo acepta ajustes de
 servidor de nivel superior, así que un nombre con puntos como
 `merge_tree.parts_to_throw_insert` se rechaza con una indicación hacia
 `conf.d/50-local.xml` (consulta
-[ClickHouse](../../guide/services#clickhouse-overrides)). Meilisearch, MongoDB y Reverb se configuran por
+[ClickHouse](../../guide/services#clickhouse-overrides)). Elasticsearch acepta
+ajustes de `elasticsearch.yml`, que Yerd copia en la configuración que genera
+(consulta [Elasticsearch](../../guide/services#elasticsearch-overrides)). Meilisearch, MongoDB y Reverb se configuran por
 argv/env, así que responden `no admite sobrescrituras de configuración`.
 
 Los nombres y valores se **validan en su forma** en el cliente antes de conectar
@@ -213,7 +230,7 @@ yerd service remove reverb:blog --purge
 ```
 
 - `--type` es un id de tipo (`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
-  `clickhouse`, `meilisearch`, `versitygw`, `reverb`), no un id de protocolo.
+  `clickhouse`, `meilisearch`, `elasticsearch`, `versitygw`, `reverb`), no un id de protocolo.
 - `--site` es **obligatorio** para un tipo por sitio, y debe nombrar un sitio
   **Laravel enlazado** (uno con un archivo `artisan`). La instancia se ejecuta con
   el PHP y la raíz de documentos de ese sitio, por eso `--version` no se le

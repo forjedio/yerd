@@ -22,6 +22,11 @@
 //! directory, the socket, logging, the bootstrap init file, and the
 //! loopback-only binding).
 //!
+//! Most dialects' engines include the sidecars natively. `elasticsearch.yml`
+//! has no include directive, so for [`OverrideDialect::ElasticsearchYml`]
+//! ([`inlines_sidecars`]) the manager copies both sidecars into the main
+//! config instead.
+//!
 //! This module is pure: string validation and rendering only, hand-rolled
 //! (no `regex` dependency), mirroring [`crate::php_directives`].
 
@@ -58,6 +63,10 @@ pub enum OverrideDialect {
     /// `<clickhouse>` root, in a file `ClickHouse` merges itself from the
     /// `conf.d` directory beside its main config.
     ClickHouseXml,
+    /// Flat `name: value` settings of `elasticsearch.yml`. Elasticsearch has
+    /// no include directive, so the sidecars are copied into that file after
+    /// Yerd's own settings ([`inlines_sidecars`]).
+    ElasticsearchYml,
 }
 
 /// The dialect a service type accepts overrides in, or `None` when it accepts
@@ -75,6 +84,7 @@ pub fn dialect_for(type_id: &str) -> Option<OverrideDialect> {
         "postgres" => Some(OverrideDialect::PostgresConf),
         "redis" => Some(OverrideDialect::RedisConf),
         "clickhouse" => Some(OverrideDialect::ClickHouseXml),
+        "elasticsearch" => Some(OverrideDialect::ElasticsearchYml),
         _ => None,
     }
 }
@@ -83,14 +93,24 @@ pub fn dialect_for(type_id: &str) -> Option<OverrideDialect> {
 ///
 /// `MyCnf` is `cnf` because `!includedir` reads only `*.cnf` on Unix, and
 /// `ClickHouseXml` is `xml` because `ClickHouse` reads a `.conf` file in its
-/// `conf.d` as YAML unless it starts with `<`; the other two are plain `conf`.
+/// `conf.d` as YAML unless it starts with `<`; `ElasticsearchYml` is `yml`
+/// like the config it is copied into; the other two are plain `conf`.
 #[must_use]
 pub const fn file_ext(dialect: OverrideDialect) -> &'static str {
     match dialect {
         OverrideDialect::MyCnf => "cnf",
         OverrideDialect::PostgresConf | OverrideDialect::RedisConf => "conf",
         OverrideDialect::ClickHouseXml => "xml",
+        OverrideDialect::ElasticsearchYml => "yml",
     }
+}
+
+/// Whether the manager copies both sidecars into the main config instead of
+/// emitting an include line: true only for `ElasticsearchYml`, because
+/// `elasticsearch.yml` has no include directive.
+#[must_use]
+pub const fn inlines_sidecars(dialect: OverrideDialect) -> bool {
+    matches!(dialect, OverrideDialect::ElasticsearchYml)
 }
 
 /// `MySQL`/`MariaDB` directives Yerd owns, paired with a hint naming the typed
@@ -215,6 +235,66 @@ const RESERVED_CLICKHOUSE_XML: &[(&str, &str)] = &[
     ),
 ];
 
+/// Elasticsearch settings Yerd owns, paired with a hint naming the typed path
+/// that manages each. Matched case-insensitively. Every key Yerd's own
+/// `elasticsearch.yml` writes is here, because Elasticsearch refuses to start
+/// on a duplicate flat key; any name under `xpack.security.` is refused too
+/// ([`reserved`]).
+const RESERVED_ELASTICSEARCH_YML: &[(&str, &str)] = &[
+    ("cluster.name", ELASTICSEARCH_NODE_HINT),
+    ("node.name", ELASTICSEARCH_NODE_HINT),
+    ("path.data", "Yerd owns this service's data directory"),
+    (
+        "path.logs",
+        "Yerd owns the log path: read it with `yerd service logs <service>`",
+    ),
+    ("network.host", LOOPBACK_HINT),
+    ("network.bind_host", LOOPBACK_HINT),
+    ("network.publish_host", LOOPBACK_HINT),
+    ("http.host", LOOPBACK_HINT),
+    ("http.bind_host", LOOPBACK_HINT),
+    ("http.publish_host", LOOPBACK_HINT),
+    ("transport.host", LOOPBACK_HINT),
+    ("transport.bind_host", LOOPBACK_HINT),
+    ("transport.publish_host", LOOPBACK_HINT),
+    (
+        "http.port",
+        "the port is managed with `yerd service set-port <service>`",
+    ),
+    (
+        "transport.port",
+        "Yerd binds the transport layer to an ephemeral loopback port",
+    ),
+    ("discovery.type", ELASTICSEARCH_SINGLE_NODE_HINT),
+    ("discovery.seed_hosts", ELASTICSEARCH_SINGLE_NODE_HINT),
+    ("cluster.initial_master_nodes", ELASTICSEARCH_SINGLE_NODE_HINT),
+    ("xpack.security.enabled", ELASTICSEARCH_SECURITY_HINT),
+    (
+        "xpack.ml.enabled",
+        "Yerd runs Elasticsearch with machine learning off",
+    ),
+    (
+        "ingest.geoip.downloader.enabled",
+        "Yerd keeps Elasticsearch from downloading GeoIP databases, so it makes no outbound connections",
+    ),
+];
+
+/// Every setting under this prefix is refused for `ElasticsearchYml`.
+const ELASTICSEARCH_SECURITY_PREFIX: &str = "xpack.security.";
+
+/// Shared hint for the Elasticsearch security settings.
+const ELASTICSEARCH_SECURITY_HINT: &str =
+    "Yerd runs Elasticsearch with security off: plain HTTP, no password, loopback only";
+
+/// Shared hint for the Elasticsearch cluster and node names.
+const ELASTICSEARCH_NODE_HINT: &str = "Yerd names the single local node";
+
+/// Shared hint for the Elasticsearch discovery settings.
+const ELASTICSEARCH_SINGLE_NODE_HINT: &str = "Yerd runs a single-node cluster";
+
+/// Shared hint for every loopback-pinned host setting.
+const LOOPBACK_HINT: &str = "Yerd pins this service to loopback";
+
 /// Shared hint for the `ClickHouse` listeners Yerd leaves closed.
 const CLICKHOUSE_LISTENER_HINT: &str = "Yerd opens only the HTTP and native ports, on loopback";
 
@@ -256,6 +336,10 @@ const INCLUDE_HINT: &str =
 /// a dotted name is always refused: when its first segment is reserved (such as
 /// `logger.level`) the hint is that entry's, otherwise it points nested settings
 /// at the hand-edited `50-local.xml`.
+///
+/// `ElasticsearchYml` refuses every key Yerd's own `elasticsearch.yml` writes
+/// (a flat duplicate key stops Elasticsearch), the loopback host keys, and any
+/// name starting with `xpack.security.`.
 #[must_use]
 pub fn reserved(dialect: OverrideDialect, name: &str) -> Option<&'static str> {
     match dialect {
@@ -274,6 +358,13 @@ pub fn reserved(dialect: OverrideDialect, name: &str) -> Option<&'static str> {
             }
             None => lookup(RESERVED_CLICKHOUSE_XML, name),
         },
+        OverrideDialect::ElasticsearchYml => {
+            lookup(RESERVED_ELASTICSEARCH_YML, name).or_else(|| {
+                name.get(..ELASTICSEARCH_SECURITY_PREFIX.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(ELASTICSEARCH_SECURITY_PREFIX))
+                    .then_some(ELASTICSEARCH_SECURITY_HINT)
+            })
+        }
     }
 }
 
@@ -328,8 +419,9 @@ pub fn validate_name(name: &str) -> Result<(), OverrideError> {
 /// bare, and Valkey's argument splitter aborts the *entire* config load on an
 /// unbalanced quote, so both `'` and `"` are refused there rather than risk a
 /// service that will not start. `PostgresConf` values always render
-/// single-quoted with `''` escaping, and `ClickHouseXml` values are
-/// XML-escaped element text, so a quote stays inert there and is accepted.
+/// single-quoted with `''` escaping, `ClickHouseXml` values are XML-escaped
+/// element text, and `ElasticsearchYml` values render double-quoted with
+/// [`yaml_quote`], so a quote stays inert there and is accepted.
 ///
 /// # Errors
 /// [`OverrideError::Value`] with the specific [`OverrideValueErrorReason`].
@@ -354,7 +446,9 @@ pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), Overr
         OverrideDialect::MyCnf | OverrideDialect::RedisConf => {
             value.chars().any(|c| matches!(c, '\'' | '"'))
         }
-        OverrideDialect::PostgresConf | OverrideDialect::ClickHouseXml => false,
+        OverrideDialect::PostgresConf
+        | OverrideDialect::ClickHouseXml
+        | OverrideDialect::ElasticsearchYml => false,
     };
     if quoted {
         return err(OverrideValueErrorReason::Quote);
@@ -381,6 +475,8 @@ fn is_xml_noncharacter(c: char) -> bool {
 ///
 /// `ClickHouseXml` renders an XML comment header and one escaped
 /// `<name>value</name>` element per override inside a `<clickhouse>` root.
+/// `ElasticsearchYml` renders `name: "value"` lines quoted with [`yaml_quote`],
+/// so YAML never reinterprets a value.
 #[must_use]
 pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, String>) -> String {
     let ext = file_ext(dialect);
@@ -391,7 +487,10 @@ pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, Str
              Your own edits belong in 50-local.xml beside this file. -->\n\
              <clickhouse>\n",
         ),
-        OverrideDialect::MyCnf | OverrideDialect::PostgresConf | OverrideDialect::RedisConf => {
+        OverrideDialect::MyCnf
+        | OverrideDialect::PostgresConf
+        | OverrideDialect::RedisConf
+        | OverrideDialect::ElasticsearchYml => {
             format!(
                 "# Managed by Yerd — regenerated on every start; do not edit by hand.\n\
                  # Set these with `yerd service set <service> <key> <value>`.\n\
@@ -436,6 +535,11 @@ pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, Str
                 out.push_str(name);
                 out.push('>');
             }
+            OverrideDialect::ElasticsearchYml => {
+                out.push_str(name);
+                out.push_str(": ");
+                out.push_str(&yaml_quote(value));
+            }
         }
         out.push('\n');
     }
@@ -460,6 +564,24 @@ pub fn xml_escape(text: &str) -> String {
     out
 }
 
+/// Quote text as a YAML double-quoted scalar, escaping `\` and `"`. The
+/// injection boundary has already refused control characters, so no other
+/// escape is needed.
+#[must_use]
+pub fn yaml_quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Render the one-time hand-edit sidecar (`50-local.<ext>`) body for a
 /// dialect: an all-comment explanation of who owns the file and how it is
 /// read, plus an uncommented `[mysqld]` group line for `MyCnf` (a directive
@@ -473,12 +595,15 @@ pub fn xml_escape(text: &str) -> String {
 ///
 /// `ClickHouseXml` gets the explanation as an XML comment plus an empty
 /// `<clickhouse>` root, because `ClickHouse` refuses to start on an empty or
-/// rootless file in `conf.d`.
+/// rootless file in `conf.d`. `ElasticsearchYml` gets its own all-comment
+/// stub, because the file is copied into `elasticsearch.yml` rather than
+/// included.
 #[must_use]
 pub fn render_local_stub(dialect: OverrideDialect) -> String {
     let ext = file_ext(dialect);
     let (syntax, notes) = match dialect {
         OverrideDialect::ClickHouseXml => return CLICKHOUSE_LOCAL_STUB.to_owned(),
+        OverrideDialect::ElasticsearchYml => return ELASTICSEARCH_LOCAL_STUB.to_owned(),
         OverrideDialect::MyCnf => (
             "name = value",
             "# Accumulating directives (plugin-load-add) append rather than replace,\n\
@@ -533,6 +658,24 @@ const CLICKHOUSE_LOCAL_STUB: &str = "<!--
 </clickhouse>
 ";
 
+/// The hand-edit sidecar for `ElasticsearchYml`.
+const ELASTICSEARCH_LOCAL_STUB: &str = "\
+# Your own overrides. This file belongs to you: Yerd created it once and
+# never rewrites it, so hand edits survive restarts.
+#
+# Yerd copies it into elasticsearch.yml after its own settings and after
+# 10-yerd.yml. One `name: value` setting per line; nested YAML blocks work.
+#
+# Each setting may appear only once across Yerd's settings, `yerd service
+# set` overrides and this file: Elasticsearch refuses to start on a
+# duplicate key.
+#
+# Restart the service to apply: `yerd service restart <service>`
+#
+# Settings Yerd manages itself (the port, data and log paths, loopback
+# binding, security) are still refused here: `yerd doctor` flags them.
+";
+
 /// Scan a hand-edited `50-local.<ext>` file for entries `yerd doctor` should
 /// flag: a directive Yerd manages itself, or a line that is not a directive at
 /// all for this dialect.
@@ -544,6 +687,10 @@ const CLICKHOUSE_LOCAL_STUB: &str = "<!--
 /// `ClickHouseXml` files are scanned as XML instead: a reserved element that
 /// is a direct child of the root is flagged at its line, and unbalanced
 /// nesting is reported once as malformed.
+///
+/// `ElasticsearchYml` files are scanned flat: an indented line (inside a
+/// nested block), a list item, a `---` or `...` document marker and a
+/// valueless `key:` block opener are skipped, so nested forms are not checked.
 #[must_use]
 pub fn scan_local(dialect: OverrideDialect, content: &str) -> Vec<LocalOverrideIssue> {
     if dialect == OverrideDialect::ClickHouseXml {
@@ -558,6 +705,9 @@ pub fn scan_local(dialect: OverrideDialect, content: &str) -> Vec<LocalOverrideI
         if dialect == OverrideDialect::MyCnf
             && (line.starts_with(';') || line.starts_with('[') || line.starts_with('!'))
         {
+            continue;
+        }
+        if dialect == OverrideDialect::ElasticsearchYml && is_unscanned_yaml_line(raw, line) {
             continue;
         }
         let line_number = index + 1;
@@ -580,6 +730,18 @@ pub fn scan_local(dialect: OverrideDialect, content: &str) -> Vec<LocalOverrideI
     issues
 }
 
+/// A line of a hand-edited `50-local.yml` the flat scan does not read: one
+/// inside a nested block (indented), a list item, a document marker, or a
+/// valueless `key:` that opens a nested block.
+fn is_unscanned_yaml_line(raw: &str, line: &str) -> bool {
+    raw.starts_with(char::is_whitespace)
+        || line.starts_with("- ")
+        || line == "-"
+        || line.starts_with("---")
+        || line.starts_with("...")
+        || line.strip_suffix(':').is_some_and(|key| !key.contains(':'))
+}
+
 /// The directive name on a non-comment line of a hand-edited file, or `None`
 /// when the line does not read as a directive for this dialect.
 ///
@@ -599,6 +761,10 @@ fn local_line_key(dialect: OverrideDialect, line: &str) -> Option<&str> {
         }
         OverrideDialect::RedisConf => {
             let (key, value) = line.split_once(char::is_whitespace)?;
+            (key.trim(), value.trim())
+        }
+        OverrideDialect::ElasticsearchYml => {
+            let (key, value) = line.split_once(':')?;
             (key.trim(), value.trim())
         }
         OverrideDialect::ClickHouseXml => return None,
@@ -994,6 +1160,32 @@ mod tests {
                     "daemonize",
                     "include",
                     "unixsocket",
+                ],
+            ),
+            (
+                OverrideDialect::ElasticsearchYml,
+                &[
+                    "cluster.name",
+                    "node.name",
+                    "path.data",
+                    "path.logs",
+                    "network.host",
+                    "network.bind_host",
+                    "network.publish_host",
+                    "http.host",
+                    "http.bind_host",
+                    "http.publish_host",
+                    "transport.host",
+                    "transport.bind_host",
+                    "transport.publish_host",
+                    "http.port",
+                    "transport.port",
+                    "discovery.type",
+                    "discovery.seed_hosts",
+                    "cluster.initial_master_nodes",
+                    "xpack.security.enabled",
+                    "xpack.ml.enabled",
+                    "ingest.geoip.downloader.enabled",
                 ],
             ),
         ];
@@ -1423,6 +1615,162 @@ mod tests {
         ];
         for (content, want) in cases {
             let issues = scan_local(OverrideDialect::ClickHouseXml, content);
+            let got: Vec<(usize, Option<&str>)> = issues
+                .iter()
+                .map(|issue| (issue.line, issue.key.as_deref()))
+                .collect();
+            assert_eq!(got, *want, "{content:?}");
+            for issue in &issues {
+                let reserved_with_hint = matches!(issue.problem, LocalOverrideProblem::Reserved { hint } if !hint.is_empty());
+                assert_eq!(reserved_with_hint, issue.key.is_some(), "{content:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn elasticsearch_yml_dialect_facts() {
+        let cases: &[(OverrideDialect, &str, bool)] = &[
+            (OverrideDialect::MyCnf, "cnf", false),
+            (OverrideDialect::PostgresConf, "conf", false),
+            (OverrideDialect::RedisConf, "conf", false),
+            (OverrideDialect::ClickHouseXml, "xml", false),
+            (OverrideDialect::ElasticsearchYml, "yml", true),
+        ];
+        for (dialect, ext, inlines) in cases {
+            assert_eq!(file_ext(*dialect), *ext, "{dialect:?}");
+            assert_eq!(inlines_sidecars(*dialect), *inlines, "{dialect:?}");
+        }
+        assert_eq!(
+            dialect_for("elasticsearch"),
+            Some(OverrideDialect::ElasticsearchYml)
+        );
+        assert_eq!(dialect_for("Elasticsearch"), None);
+        assert_eq!(dialect_for("opensearch"), None);
+    }
+
+    #[test]
+    fn elasticsearch_yml_reservations() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("http.port", Some("set-port <service>`")),
+            ("HTTP.Port", Some("set-port <service>`")),
+            ("network.host", Some("loopback")),
+            ("transport.port", Some("ephemeral loopback port")),
+            ("path.data", Some("data directory")),
+            ("path.logs", Some("yerd service logs")),
+            ("discovery.type", Some("single-node")),
+            ("cluster.name", Some("single local node")),
+            ("xpack.security.enabled", Some("security off")),
+            ("XPACK.Security.Enabled", Some("security off")),
+            ("xpack.security.http.ssl.enabled", Some("security off")),
+            ("xpack.ml.enabled", Some("machine learning off")),
+            ("ingest.geoip.downloader.enabled", Some("outbound")),
+            ("indices.memory.index_buffer_size", None),
+            ("cluster.routing.allocation.disk.threshold_enabled", None),
+            ("xpack.security", None),
+            ("xpack.monitoring.enabled", None),
+        ];
+        for (name, want) in cases {
+            let got = reserved(OverrideDialect::ElasticsearchYml, name);
+            match want {
+                Some(fragment) => assert!(
+                    got.is_some_and(|hint| hint.contains(fragment)),
+                    "{name}: {got:?}"
+                ),
+                None => assert!(got.is_none(), "{name}: {got:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn elasticsearch_yml_values_accept_quotes_and_render_escaped() {
+        for value in ["it's", "\"quoted\"", "a\"b\\c"] {
+            assert!(
+                validate_value(OverrideDialect::ElasticsearchYml, value).is_ok(),
+                "{value:?}"
+            );
+        }
+        let overrides = BTreeMap::from([("node.attr.tag".to_owned(), "a\"b\\c".to_owned())]);
+        let rendered = render_managed(OverrideDialect::ElasticsearchYml, &overrides);
+        assert!(
+            rendered.contains("node.attr.tag: \"a\\\"b\\\\c\"\n"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn yaml_quote_escapes_backslash_and_double_quote() {
+        let cases: &[(&str, &str)] = &[
+            ("plain", "\"plain\""),
+            ("", "\"\""),
+            ("20%", "\"20%\""),
+            ("a\"b", "\"a\\\"b\""),
+            ("a\\b", "\"a\\\\b\""),
+            ("it's", "\"it's\""),
+            (
+                "/Users/x/Library/Application Support",
+                "\"/Users/x/Library/Application Support\"",
+            ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(yaml_quote(input), *want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn render_managed_elasticsearch_yml_skips_reserved_and_invalid_entries() {
+        let overrides = BTreeMap::from([
+            (
+                "indices.memory.index_buffer_size".to_owned(),
+                " 20% ".to_owned(),
+            ),
+            ("http.port".to_owned(), "9300".to_owned()),
+            (
+                "xpack.security.http.ssl.enabled".to_owned(),
+                "true".to_owned(),
+            ),
+            ("bad name".to_owned(), "1".to_owned()),
+            ("bad_value".to_owned(), "a\nb".to_owned()),
+        ]);
+        let rendered = render_managed(OverrideDialect::ElasticsearchYml, &overrides);
+        assert!(rendered.starts_with("# Managed by Yerd"), "{rendered}");
+        let settings: Vec<&str> = rendered.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(settings, vec!["indices.memory.index_buffer_size: \"20%\""]);
+        assert!(rendered.contains("50-local.yml"), "{rendered}");
+    }
+
+    #[test]
+    fn elasticsearch_local_stub_is_all_comments() {
+        let stub = render_local_stub(OverrideDialect::ElasticsearchYml);
+        for line in stub.lines().filter(|l| !l.trim().is_empty()) {
+            assert!(line.starts_with('#'), "{line}");
+        }
+        assert!(stub.contains("yerd service restart"));
+        assert!(stub.contains("never rewrites it"));
+        assert!(stub.contains("duplicate key"));
+        assert!(scan_local(OverrideDialect::ElasticsearchYml, &stub).is_empty());
+    }
+
+    #[test]
+    fn scan_local_elasticsearch_yml_reads_flat_settings_only() {
+        type Case<'a> = (&'a str, &'a [(usize, Option<&'a str>)]);
+        let cases: &[Case] = &[
+            ("", &[]),
+            ("# mine\nhttp.port: 9300\n", &[(2, Some("http.port"))]),
+            (
+                "xpack.security.http.ssl.enabled: true\n",
+                &[(1, Some("xpack.security.http.ssl.enabled"))],
+            ),
+            ("indices.memory.index_buffer_size: 20%\n", &[]),
+            ("xpack:\n  security:\n    enabled: true\n", &[]),
+            ("foo:\n  http.port: 1\n", &[]),
+            ("tags:\n- a\n- b\n", &[]),
+            ("---\nnode.attr.x: y\n...\n", &[]),
+            ("# http.port: 1\n", &[]),
+            ("garbage\n", &[(1, None)]),
+            ("1bad: x\n", &[(1, None)]),
+        ];
+        for (content, want) in cases {
+            let issues = scan_local(OverrideDialect::ElasticsearchYml, content);
             let got: Vec<(usize, Option<&str>)> = issues
                 .iter()
                 .map(|issue| (issue.line, issue.key.as_deref()))
