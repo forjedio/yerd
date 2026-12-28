@@ -283,7 +283,7 @@ Yerd 掌管每个基于配置文件的引擎的配置文件，并**在每次启�
 
 生成的配置以引擎自己的原生 include 结尾：MySQL/MariaDB 用 `!includedir`，PostgreSQL 用 `include_dir`，而 Redis/Valkey 没有目录形式，所以用两行显式的 `include` 按顺序指定这两个文件。这些方式都会最后读取它们的文件，并按名称顺序读取，优先级正是由此而来。ClickHouse 不需要 include 行：它会自行按名称顺序合并其配置旁边的所有 `conf.d/*.xml`。Elasticsearch 根本没有 include 指令，因此 Yerd 会把这两个文件复制到它生成的 `elasticsearch.yml` 中，放在它自己的设置之后（参见 [Elasticsearch](#elasticsearch-overrides)）。
 
-**优先级**：`50-local` 高于 `10-yerd`，`10-yerd` 又高于 Yerd 自己的默认值。
+**优先级**：`50-local` 高于 `10-yerd`，`10-yerd` 又高于 Yerd 自己的默认值。Elasticsearch 是例外：设置出现两次时它会拒绝启动，因此一个设置只应出现在这两个文件之一中（参见 [Elasticsearch](#elasticsearch-overrides)）。
 
 ::: info 哪些引擎支持此功能
 `mysql`、`mariadb`、`postgres`、`redis`、`clickhouse` 和 `elasticsearch`（ClickHouse 只接受顶层服务器设置；参见 [ClickHouse](#clickhouse-overrides)；Elasticsearch 请参见 [Elasticsearch](#elasticsearch-overrides)）。Meilisearch、MongoDB 和 S3（versitygw）通过命令行参数和环境变量而不是配置文件获取设置，因此它们会以 `does not support configuration overrides` 拒绝（Reverb 等站点专用的应用服务器也一样）。在桌面应用中，它们根本不会显示**配置覆盖项**卡片。
@@ -612,7 +612,7 @@ Elasticsearch 按名称顺序读取那里的文件，后读取的优先，因此
 
 ### 数据与版本更改 {#elasticsearch-data}
 
-数据按主版本各存放在一个目录中（`<data>/services/elasticsearch/` 下的 `data-8` 和 `data-9`）。更新的 9.x 补丁版本或次版本（例如从 9.5 到 9.6）会保留数据：`yerd service update elasticsearch` 会提供它。在 8.19 和 9.x 之间切换时，会使用另一个主版本自己的数据目录，除非你以前运行过那个主版本，否则它是空的；旧主版本的索引保留在磁盘上，切换回去时就会回来，桌面应用在你切换时会提示这一点。Elasticsearch 拒绝打开由更新版本写入的数据，因此如果改用比已在 `data-9` 上运行过的版本更旧的 9.x，它将无法启动：请切换回去，或清除数据。
+数据按主版本各存放在一个目录中（`<data>/services/elasticsearch/` 下的 `data-8` 和 `data-9`）。更新的 9.x 补丁版本或次版本（例如从 9.5 到 9.6）会保留数据：`yerd service update elasticsearch` 会提供它。在 8.19 和 9.x 之间切换时，会使用另一个主版本自己的数据目录，除非你以前运行过那个主版本，否则它是空的；旧主版本的索引保留在磁盘上，切换回去时就会回来，桌面应用在你切换时会提示这一点。Elasticsearch 拒绝打开由更新版本写入的数据，因此 Yerd 会在停止或安装任何内容之前，拒绝改用同一主版本上更旧的版本（例如从 9.6.0 到 9.5.9）：请安装该主版本更新的补丁版本，或者改为切换到另一个主版本。
 
 节点自己的日志和临时文件与它的配置一起放在状态目录中，从不放在安装目录内，`yerd service logs elasticsearch` 会显示节点日志。`yerd service uninstall elasticsearch <version>` 会保留数据目录；`--purge` 会删除该主版本的数据目录，清除最后一个已安装的版本时还会移除配置目录（连同其中的密钥库）和日志。
 
@@ -625,9 +625,9 @@ yerd service set elasticsearch cluster.routing.allocation.disk.threshold_enabled
 yerd service restart elasticsearch
 ```
 
-`yerd service set` 会渲染到 `conf.d/10-yerd.yml`，每个设置一行 `name: "value"`，你自己的手动编辑则放在 `conf.d/50-local.yml` 中，那里也可以使用嵌套的 YAML 块。Elasticsearch 没有 include 指令，因此 Yerd 每次启动时都会把这两个文件复制到它生成的 `elasticsearch.yml` 中，放在它自己的设置之后。每个设置在 Yerd 的设置、`yerd service set` 和 `50-local.yml` 中只能出现一次：遇到重复的键时，Elasticsearch 会拒绝启动，服务日志会指出是哪一个。
+`yerd service set` 会渲染到 `conf.d/10-yerd.yml`，每个设置一行 `name: "value"`，你自己的手动编辑则放在 `conf.d/50-local.yml` 中，那里也可以使用嵌套的 YAML 块。Elasticsearch 没有 include 指令，因此 Yerd 每次启动时都会把这两个文件复制到它生成的 `elasticsearch.yml` 中，放在它自己的设置之后。每个设置在 Yerd 的设置、`yerd service set` 和 `50-local.yml` 中只能出现一次：遇到重复的键时，Elasticsearch 会拒绝启动，服务日志会指出是哪一个。因此 `50-local.yml` 不会像对其他引擎那样覆盖 `yerd service set` 的值：要把某个设置移到 `50-local.yml` 中，请先用 `yerd service unset elasticsearch <name>` 删除它（或在桌面应用的**配置覆盖项**卡片中删除）。
 
-以下设置由 Yerd 管理，因此 `yerd service set` 会拒绝它们，`50-local.yml` 设置了其中之一时 `yerd doctor` 会发出警告：`cluster.name`、`node.name`、`path.data`、`path.logs`、`network.host`、`network.bind_host`、`network.publish_host`、`http.host`、`http.bind_host`、`http.publish_host`、`transport.host`、`transport.bind_host`、`transport.publish_host`、`http.port`、`transport.port`、`discovery.type`、`discovery.seed_hosts`、`cluster.initial_master_nodes`、`xpack.ml.enabled`、`ingest.geoip.downloader.enabled`，以及 `xpack.security.` 下的所有设置。`yerd doctor` 逐行读取 `50-local.yml`，不会检查以嵌套 YAML 块形式写入的设置。
+以下设置由 Yerd 管理，因此 `yerd service set` 会拒绝它们，`50-local.yml` 设置了其中之一时 `yerd doctor` 会发出警告：`cluster.name`、`node.name`、`path.data`、`path.logs`、`network.host`、`network.bind_host`、`network.publish_host`、`http.host`、`http.bind_host`、`http.publish_host`、`transport.host`、`transport.bind_host`、`transport.publish_host`、`http.port`、`transport.port`、`discovery.type`、`discovery.seed_hosts`、`cluster.initial_master_nodes`、`xpack.ml.enabled`、`ingest.geoip.downloader.enabled`，`xpack.security.` 和 `transport.profiles.` 下的所有设置，以及这些名称的列表项形式，例如 `http.bind_host.0`。`yerd doctor` 逐行读取 `50-local.yml`，不会检查以嵌套 YAML 块形式写入的设置。
 
 ## PostgreSQL：基础构建与 PostGIS（`full`）构建 {#postgresql-base-and-postgis-full-builds}
 

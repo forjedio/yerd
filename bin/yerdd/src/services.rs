@@ -126,15 +126,16 @@ pub(crate) const ELASTICSEARCH_FEED_TIMEOUT: Duration = Duration::from_secs(10);
 /// engines' versions (logged). The response is an error only when all four
 /// fail, so an offline CLI still says why.
 pub async fn available_services(state: &DaemonState, dl: &Arc<dyn Downloader>) -> Response {
-    available_services_for(state, dl, mongo_host()).await
+    available_services_for(state, dl, mongo_host(), elastic_host()).await
 }
 
-/// [`available_services`] with the `MongoDB` host given, so tests don't read
-/// the machine's `os-release`.
+/// [`available_services`] with the `MongoDB` and Elasticsearch hosts given, so
+/// tests don't read the machine's `os-release` or architecture.
 async fn available_services_for(
     state: &DaemonState,
     dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
+    elastic_host: ElasticHost,
 ) -> Response {
     let lang = state.lang();
     let (os, arch) = match current_os_arch() {
@@ -145,7 +146,7 @@ async fn available_services_for(
         fetch_listing(lang, dl.as_ref()),
         mongodb_feed_versions(lang, dl.as_ref(), mongo_host, MONGODB_FEED_TIMEOUT),
         clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT),
-        elasticsearch_feed_versions(lang, dl.as_ref(), ELASTICSEARCH_FEED_TIMEOUT)
+        elasticsearch_feed_versions(lang, dl.as_ref(), elastic_host, ELASTICSEARCH_FEED_TIMEOUT)
     );
     if let (Err(listing_err), Err(mongodb_err), Err(clickhouse_err), Err(elastic_err)) =
         (&listing, &mongodb, &clickhouse, &elastic)
@@ -196,15 +197,16 @@ pub(crate) async fn available_labels(
     type_id: &str,
     dl: &Arc<dyn Downloader>,
 ) -> Result<Vec<String>, String> {
-    available_labels_for(state, type_id, dl, mongo_host()).await
+    available_labels_for(state, type_id, dl, mongo_host(), elastic_host()).await
 }
 
-/// [`available_labels`] with the `MongoDB` host given.
+/// [`available_labels`] with the `MongoDB` and Elasticsearch hosts given.
 async fn available_labels_for(
     state: &DaemonState,
     type_id: &str,
     dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
+    elastic_host: ElasticHost,
 ) -> Result<Vec<String>, String> {
     let lang = state.lang();
     match registry().get(type_id).map(|d| d.release_source()) {
@@ -216,8 +218,13 @@ async fn available_labels_for(
             return clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT).await;
         }
         Some(ReleaseSource::ElasticArtifacts) => {
-            return elasticsearch_feed_versions(lang, dl.as_ref(), ELASTICSEARCH_FEED_TIMEOUT)
-                .await;
+            return elasticsearch_feed_versions(
+                lang,
+                dl.as_ref(),
+                elastic_host,
+                ELASTICSEARCH_FEED_TIMEOUT,
+            )
+            .await;
         }
         Some(ReleaseSource::YerdListing) | None => {}
     }
@@ -232,14 +239,15 @@ async fn available_labels_for(
 /// `addable-service-types` - the "Add Service" dialog catalog: per-type
 /// multiplicity, install state, versions, and a suggested next-free port.
 pub async fn addable_service_types(state: &DaemonState, dl: &Arc<dyn Downloader>) -> Response {
-    addable_service_types_for(state, dl, mongo_host()).await
+    addable_service_types_for(state, dl, mongo_host(), elastic_host()).await
 }
 
-/// [`addable_service_types`] with the `MongoDB` host given.
+/// [`addable_service_types`] with the `MongoDB` and Elasticsearch hosts given.
 async fn addable_service_types_for(
     state: &DaemonState,
     dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
+    elastic_host: ElasticHost,
 ) -> Response {
     let lang = state.lang();
     let (listing, mongodb, clickhouse, elasticsearch) = match current_os_arch() {
@@ -248,7 +256,12 @@ async fn addable_service_types_for(
                 fetch_listing(lang, dl.as_ref()),
                 mongodb_feed_versions(lang, dl.as_ref(), mongo_host, MONGODB_FEED_TIMEOUT),
                 clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT),
-                elasticsearch_feed_versions(lang, dl.as_ref(), ELASTICSEARCH_FEED_TIMEOUT)
+                elasticsearch_feed_versions(
+                    lang,
+                    dl.as_ref(),
+                    elastic_host,
+                    ELASTICSEARCH_FEED_TIMEOUT
+                )
             );
             (
                 listing_or_empty(listing),
@@ -351,16 +364,26 @@ fn elasticsearch_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> 
     })
 }
 
-/// Elasticsearch's offered version labels for this host, waiting at most
+/// The host Elastic's builds are chosen for: `(os, arch)`, or why it can't be
+/// read.
+type ElasticHost = Result<(yerd_services::Os, yerd_services::Arch), String>;
+
+/// This machine's [`ElasticHost`].
+fn elastic_host() -> ElasticHost {
+    current_os_arch().map_err(|e| e.to_string())
+}
+
+/// Elasticsearch's offered version labels for `host`, waiting at most
 /// `timeout` for Elastic's version API and probes. An unsupported host (an
 /// Intel Mac) is reported as itself; any other failure says Elastic's
 /// downloads couldn't be reached or did not answer in time.
 async fn elasticsearch_feed_versions(
     lang: Language,
     dl: &dyn Downloader,
+    host: ElasticHost,
     timeout: Duration,
 ) -> Result<Vec<String>, String> {
-    let host = current_os_arch().map_err(|e| e.to_string())?;
+    let host = host?;
     match tokio::time::timeout(timeout, crate::elasticsearch_install::available(dl, host)).await {
         Ok(Ok(versions)) => Ok(versions.iter().map(ToString::to_string).collect()),
         Ok(Err(e @ ServiceError::UnsupportedPlatform { .. })) => Err(e.to_string()),
@@ -627,6 +650,9 @@ pub async fn change_service_version(
         Ok(v) => v,
         Err(e) => return service_error_response(&e),
     };
+    if let Some(refused) = downgrade_refusal(state, &*def, &new_version).await {
+        return refused;
+    }
 
     let superseded: Vec<ServiceVersion> = installed_versions(def.id(), &state.dirs)
         .into_iter()
@@ -688,6 +714,56 @@ pub async fn change_service_version(
         }
     }
     Response::Ok
+}
+
+/// The refusal for changing `def` to `target` when that would move an engine
+/// whose datadir refuses older versions back onto data its configured (or
+/// newest installed) version wrote; `None` when the change may go ahead.
+async fn downgrade_refusal(
+    state: &DaemonState,
+    def: &dyn ServiceDefinition,
+    target: &ServiceVersion,
+) -> Option<Response> {
+    let configured = {
+        let cfg = state.config.lock().await;
+        cfg.services
+            .instances
+            .get(def.id())
+            .and_then(|i| i.version.clone())
+    };
+    let current = yerd_services::client::select_version(
+        installed_versions(def.id(), &state.dirs),
+        configured.as_deref(),
+    )?;
+    refuses_downgrade(def, &state.dirs, &current, target).then(|| {
+        err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                state.lang(),
+                "daemon-services-downgrade-refused",
+                name = def.display_name(),
+                current = current.to_string(),
+                target = target.to_string(),
+                major = target.major().to_owned()
+            ),
+        )
+    })
+}
+
+/// Whether moving from `current` to `target` would start an engine whose
+/// datadir refuses older versions on data a newer version wrote: `target` is
+/// older and shares `current`'s datadir.
+fn refuses_downgrade(
+    def: &dyn ServiceDefinition,
+    dirs: &PlatformDirs,
+    current: &ServiceVersion,
+    target: &ServiceVersion,
+) -> bool {
+    let scope = def.datadir_scope();
+    def.datadir_refuses_older_versions()
+        && target < current
+        && svc_version::datadir(dirs, def.id(), scope, current)
+            == svc_version::datadir(dirs, def.id(), scope, target)
 }
 
 /// `service update <svc>` - move an installed engine to the newest patch label
@@ -2974,7 +3050,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(b"{\"schema\":1,\"services\":{}}".to_vec()),
         };
-        match available_services_for(&state, &shared(dl), Ok(test_host())).await {
+        match available_services_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 assert!(services.iter().all(|s| s.service != "reverb"));
                 let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
@@ -2992,6 +3068,11 @@ mod tests {
     /// every other URL.
     /// A fixed Ubuntu 22.04 host, so the MongoDB listing tests never depend on
     /// the machine's own `os-release`.
+    /// A host Elastic publishes builds for, so the Elasticsearch feed tests
+    /// don't depend on the machine running them.
+    const ES_HOST: (yerd_services::Os, yerd_services::Arch) =
+        (yerd_services::Os::Linux, yerd_services::Arch::X86_64);
+
     fn test_host() -> MongoHost {
         MongoHost::Linux {
             arch: yerd_services::Arch::X86_64,
@@ -3053,6 +3134,7 @@ mod tests {
             "mongodb",
             &shared(MongoFeedDownloader),
             Ok(test_host()),
+            Ok(ES_HOST),
         )
         .await
         .unwrap();
@@ -3064,9 +3146,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let dl = FakeDownloader { body: None };
-        let err = available_labels_for(&state, "mongodb", &shared(dl), Ok(test_host()))
-            .await
-            .unwrap_err();
+        let err =
+            available_labels_for(&state, "mongodb", &shared(dl), Ok(test_host()), Ok(ES_HOST))
+                .await
+                .unwrap_err();
         assert!(err.contains("MongoDB's downloads feed"), "{err}");
     }
 
@@ -3074,7 +3157,13 @@ mod tests {
     async fn addable_service_types_carries_mongodb_versions_and_notice() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        match addable_service_types_for(&state, &shared(MongoFeedDownloader), Ok(test_host())).await
+        match addable_service_types_for(
+            &state,
+            &shared(MongoFeedDownloader),
+            Ok(test_host()),
+            Ok(ES_HOST),
+        )
+        .await
         {
             Response::AddableServices { types } => {
                 for t in &types {
@@ -3133,7 +3222,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(postgres_listing(POSTGRES_PATCHES)),
         };
-        match available_services_for(&state, &shared(dl), Ok(test_host())).await {
+        match available_services_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 let postgres = services.iter().find(|s| s.service == "postgres").unwrap();
                 assert_eq!(postgres.available.len(), POSTGRES_PATCHES.len());
@@ -3150,7 +3239,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(postgres_listing(POSTGRES_PATCHES)),
         };
-        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await {
             Response::AddableServices { types } => {
                 let postgres = types.iter().find(|t| t.type_id == "postgres").unwrap();
                 assert_eq!(postgres.available_versions.len(), POSTGRES_PATCHES.len());
@@ -3251,7 +3340,7 @@ mod tests {
         ];
         for (label, dl, want) in cases {
             match (
-                available_services_for(&state, &shared(dl), Ok(test_host())).await,
+                available_services_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await,
                 want,
             ) {
                 (Response::AvailableServices { services }, Some(want)) => {
@@ -3302,7 +3391,7 @@ mod tests {
             mongodb_feed: Reply::Hang,
             other: empty_listing(),
         };
-        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());
@@ -3316,7 +3405,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let dl = FakeDownloader { body: None };
-        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host()), Ok(ES_HOST)).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());
@@ -4969,7 +5058,7 @@ mod tests {
             Reply::Offline,
             Reply::Body(clickhouse_page()),
         );
-        let labels = available_labels_for(&state, "clickhouse", &dl, Ok(test_host()))
+        let labels = available_labels_for(&state, "clickhouse", &dl, Ok(test_host()), Ok(ES_HOST))
             .await
             .unwrap();
         assert_eq!(labels, clickhouse_labels());
@@ -4984,7 +5073,7 @@ mod tests {
             Reply::Offline,
             Reply::Body(clickhouse_page()),
         );
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 let ch = services.iter().find(|s| s.service == "clickhouse").unwrap();
                 assert_eq!(ch.available, clickhouse_labels());
@@ -4992,7 +5081,7 @@ mod tests {
             }
             other => panic!("expected AvailableServices, got {other:?}"),
         }
-        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+        match addable_service_types_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AddableServices { types } => {
                 let ch = types.iter().find(|t| t.type_id == "clickhouse").unwrap();
                 assert_eq!(ch.available_versions, clickhouse_labels());
@@ -5012,7 +5101,7 @@ mod tests {
             Reply::Hang,
         );
         let started = tokio::time::Instant::now();
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 let ch = services.iter().find(|s| s.service == "clickhouse").unwrap();
                 assert!(ch.available.is_empty());
@@ -5038,7 +5127,7 @@ mod tests {
             Reply::Body(clickhouse_page()),
         );
         assert_eq!(
-            available_labels_for(&state, "clickhouse", &online, Ok(test_host()))
+            available_labels_for(&state, "clickhouse", &online, Ok(test_host()), Ok(ES_HOST))
                 .await
                 .unwrap(),
             clickhouse_labels()
@@ -5046,7 +5135,7 @@ mod tests {
         tokio::time::advance(crate::clickhouse_install::RELEASES_TTL * 2).await;
         let offline = sources(Reply::Offline, Reply::Offline, Reply::Offline);
         assert_eq!(
-            available_labels_for(&state, "clickhouse", &offline, Ok(test_host()))
+            available_labels_for(&state, "clickhouse", &offline, Ok(test_host()), Ok(ES_HOST))
                 .await
                 .unwrap(),
             clickhouse_labels()
@@ -5058,7 +5147,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let all_down = sources(Reply::Offline, Reply::Offline, Reply::Offline);
-        match available_services_for(&state, &all_down, Ok(test_host())).await {
+        match available_services_for(&state, &all_down, Ok(test_host()), Ok(ES_HOST)).await {
             Response::Error { message, .. } => {
                 assert!(message.contains("services distribution"), "{message}");
                 assert!(message.contains("MongoDB's downloads feed"), "{message}");
@@ -5073,7 +5162,7 @@ mod tests {
             Reply::Body(clickhouse_page()),
         );
         assert!(matches!(
-            available_services_for(&state, &clickhouse_up, Ok(test_host())).await,
+            available_services_for(&state, &clickhouse_up, Ok(test_host()), Ok(ES_HOST)).await,
             Response::AvailableServices { .. }
         ));
     }
@@ -5122,7 +5211,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let dl = shared(ElasticDl { hang: false });
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 let es = services
                     .iter()
@@ -5133,7 +5222,7 @@ mod tests {
             }
             other => panic!("expected AvailableServices, got {other:?}"),
         }
-        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+        match addable_service_types_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AddableServices { types } => {
                 let es = types.iter().find(|t| t.type_id == "elasticsearch").unwrap();
                 assert_eq!(es.available_versions, elastic_labels());
@@ -5147,7 +5236,7 @@ mod tests {
             other => panic!("expected AddableServices, got {other:?}"),
         }
         assert_eq!(
-            available_labels_for(&state, "elasticsearch", &dl, Ok(test_host()))
+            available_labels_for(&state, "elasticsearch", &dl, Ok(test_host()), Ok(ES_HOST))
                 .await
                 .unwrap(),
             elastic_labels()
@@ -5160,7 +5249,7 @@ mod tests {
         let state = state_in(tmp.path());
         let dl = shared(ElasticDl { hang: true });
         let started = tokio::time::Instant::now();
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &dl, Ok(test_host()), Ok(ES_HOST)).await {
             Response::AvailableServices { services } => {
                 let es = services
                     .iter()
@@ -5173,11 +5262,118 @@ mod tests {
             other => panic!("expected AvailableServices, got {other:?}"),
         }
         assert_eq!(started.elapsed(), ELASTICSEARCH_FEED_TIMEOUT);
-        let err =
-            elasticsearch_feed_versions(Language::En, dl.as_ref(), ELASTICSEARCH_FEED_TIMEOUT)
-                .await
-                .unwrap_err();
+        let err = elasticsearch_feed_versions(
+            Language::En,
+            dl.as_ref(),
+            Ok(ES_HOST),
+            ELASTICSEARCH_FEED_TIMEOUT,
+        )
+        .await
+        .unwrap_err();
         assert!(err.contains("no answer within 10s"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_intel_mac_host_gets_no_elasticsearch_versions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = shared(ElasticDl { hang: false });
+        let intel_mac = Ok((yerd_services::Os::Macos, yerd_services::Arch::X86_64));
+        let err = elasticsearch_feed_versions(
+            Language::En,
+            dl.as_ref(),
+            intel_mac.clone(),
+            ELASTICSEARCH_FEED_TIMEOUT,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("Intel Macs"), "{err}");
+        match available_services_for(&state, &dl, Ok(test_host()), intel_mac).await {
+            Response::AvailableServices { services } => {
+                let es = services
+                    .iter()
+                    .find(|s| s.service == "elasticsearch")
+                    .unwrap();
+                assert!(es.available.is_empty());
+            }
+            other => panic!("expected AvailableServices, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn refuses_downgrade_only_onto_a_shared_datadir_for_engines_refusing_older_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let cases: &[(&str, &str, &str, bool)] = &[
+            ("elasticsearch", "9.6.0", "9.5.9", true),
+            ("elasticsearch", "9.6.1", "9.6.0", true),
+            ("elasticsearch", "9.6.0", "8.19.27", false),
+            ("elasticsearch", "8.19.27", "9.6.0", false),
+            ("elasticsearch", "9.5.9", "9.6.0", false),
+            ("elasticsearch", "9.6.0", "9.6.0", false),
+            ("redis", "9.1.1", "9.1.0", false),
+            ("postgres", "17.6", "17.4", false),
+        ];
+        for (id, current, target, want) in cases {
+            assert_eq!(
+                refuses_downgrade(&*def_of(id), &dirs, &ver(current), &ver(target)),
+                *want,
+                "{id} {current} -> {target}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn change_version_refuses_an_elasticsearch_downgrade_on_the_same_major() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "elasticsearch", "9.6.0");
+        let inst = ServiceInstance {
+            version: Some("9.6.0".to_owned()),
+            port: Some(9200),
+            ..ServiceInstance::default()
+        };
+        set_entry(&state, "elasticsearch", inst.clone()).await;
+        let dl = crate::test_support::UrlDl::default();
+
+        let (_, message) =
+            err_parts(change_service_version("elasticsearch", "9.5.9", &state, &dl).await);
+
+        assert!(
+            message.contains("can't move back from 9.6.0 to 9.5.9"),
+            "{message}"
+        );
+        assert_eq!(entry(&state, "elasticsearch").await, inst);
+        assert_eq!(
+            installed_versions("elasticsearch", &state.dirs),
+            vec![ver("9.6.0")]
+        );
+        assert!(state.service_manager.lock().await.snapshots().is_empty());
+    }
+
+    #[tokio::test]
+    async fn change_version_lets_elasticsearch_switch_major_and_redis_downgrade() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "elasticsearch", "9.6.0");
+        install_fake(&state.dirs, "redis", "9.1.1");
+        for (id, version) in [("elasticsearch", "9.6.0"), ("redis", "9.1.1")] {
+            set_entry(
+                &state,
+                id,
+                ServiceInstance {
+                    version: Some(version.to_owned()),
+                    ..ServiceInstance::default()
+                },
+            )
+            .await;
+        }
+        let dl = crate::test_support::UrlDl::default();
+
+        for (id, target) in [("elasticsearch", "8.19.27"), ("redis", "9.1.0")] {
+            let (_, message) = err_parts(change_service_version(id, target, &state, &dl).await);
+            assert!(!message.contains("can't move back"), "{id}: {message}");
+        }
     }
 
     async fn set_entry(state: &DaemonState, id: &str, inst: ServiceInstance) {

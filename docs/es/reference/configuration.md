@@ -449,7 +449,7 @@ el puerto, el directorio de datos, el socket, el archivo pid, el registro, el
 `init-file` de arranque de MySQL/MariaDB, la escucha en loopback y las propias
 directivas `include` de los motores (en ClickHouse, también sus otros puertos de escucha, los usuarios y
 los ajustes de copias de seguridad; en Elasticsearch, también los nombres del clúster y del nodo, el descubrimiento,
-el aprendizaje automático, el descargador de GeoIP y todos los ajustes `xpack.security.`). La comparación no distingue mayúsculas en ningún dialecto, y la
+el aprendizaje automático, el descargador de GeoIP, todos los ajustes `xpack.security.` y `transport.profiles.`, y las formas de elemento de lista como `http.bind_host.0`). La comparación no distingue mayúsculas en ningún dialecto, y la
 familia MySQL además equipara `-` y `_`, así que `Bind_Address` se rechaza igual que
 `bind-address`.
 

@@ -75,7 +75,8 @@ struct VersionsBody {
 }
 
 /// The platform token in Elastic's tarball names for this host, or `None`
-/// where Elastic publishes no build (Intel Macs).
+/// on an Intel Mac: Elastic no longer publishes `darwin-x86_64` builds for
+/// current releases (8.19 and 9.x).
 #[must_use]
 pub fn platform(os: Os, arch: Arch) -> Option<&'static str> {
     match (os, arch) {

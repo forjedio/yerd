@@ -556,6 +556,9 @@ fichiers dans l'`elasticsearch.yml` qu'il génère, après ses propres réglages
 
 **Priorité :** `50-local` l'emporte sur `10-yerd`, qui l'emporte sur les valeurs
 par défaut de Yerd.
+Elasticsearch fait exception : il refuse de démarrer quand un réglage apparaît
+deux fois, si bien qu'un réglage ne doit figurer que dans l'un des deux fichiers
+(voir [Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Moteurs pris en charge
 `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` et `elasticsearch`
@@ -1173,9 +1176,10 @@ inversement utilise le répertoire de données propre à l'autre version majeure
 vide sauf si vous l'avez déjà utilisée ; les index de l'ancienne majeure
 restent sur le disque et reviennent si vous y repassez, et l'application de
 bureau le signale lors du changement. Elasticsearch refuse d'ouvrir des données
-écrites par une version plus récente : passer à une 9.x plus ancienne qu'une
-version qui a déjà tourné sur `data-9` échoue donc au démarrage. Revenez à la
-version précédente, ou purgez les données.
+écrites par une version plus récente : Yerd refuse donc de passer à une version
+plus ancienne de la même version majeure (par exemple de la 9.6.0 à la 9.5.9)
+avant d'arrêter ou d'installer quoi que ce soit. Installez un correctif plus
+récent de cette majeure, ou passez plutôt à l'autre version majeure.
 
 Les journaux et fichiers temporaires du nœud se trouvent à côté de sa
 configuration dans le répertoire d'état, jamais dans l'installation, et
@@ -1205,6 +1209,10 @@ donc les deux fichiers dans l'`elasticsearch.yml` qu'il génère, après ses
 propres réglages. Chaque réglage ne peut apparaître qu'une seule fois parmi les
 réglages de Yerd, `yerd service set` et `50-local.yml` : Elasticsearch refuse de
 démarrer sur une clé en double, et le journal du service indique laquelle.
+`50-local.yml` ne l'emporte donc pas sur une valeur de `yerd service set`
+comme il le fait pour les autres moteurs : pour déplacer un réglage dans
+`50-local.yml`, supprimez-le d'abord avec `yerd service unset elasticsearch <name>`
+(ou dans la carte **Surcharges de configuration** de l'application de bureau).
 
 Yerd gère ces réglages : `yerd service set` les refuse donc, et `yerd doctor`
 avertit quand `50-local.yml` en définit un : `cluster.name`, `node.name`,
@@ -1213,7 +1221,9 @@ avertit quand `50-local.yml` en définit un : `cluster.name`, `node.name`,
 `transport.host`, `transport.bind_host`, `transport.publish_host`,
 `http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
 `cluster.initial_master_nodes`, `xpack.ml.enabled`,
-`ingest.geoip.downloader.enabled`, et tout réglage sous `xpack.security.`.
+`ingest.geoip.downloader.enabled`, tout réglage sous `xpack.security.` et
+`transport.profiles.`, ainsi que les formes en éléments de liste de ces noms,
+comme `http.bind_host.0`.
 `yerd doctor` lit `50-local.yml` ligne par ligne et ne vérifie pas les réglages
 écrits sous forme de blocs YAML imbriqués.
 

@@ -10,6 +10,7 @@ daemon-services-clickhouse-feed-unreachable = 无法连接到 GitHub 上的 Clic
 daemon-services-clickhouse-feed-timeout = 无法连接到 GitHub 上的 ClickHouse 版本列表：{ $seconds } 秒内未收到响应
 daemon-services-elasticsearch-feed-unreachable = 无法连接到 Elastic 的 Elasticsearch 下载服务：{ $error }
 daemon-services-elasticsearch-feed-timeout = 无法连接到 Elastic 的 Elasticsearch 下载服务：{ $seconds } 秒内未收到响应
+daemon-services-downgrade-refused = { $name } 无法从 { $current } 回退到 { $target }：其数据文件夹已由较新版本写入。请安装更新的 { $major }.x 补丁，或改为切换到其他主版本。
 daemon-services-not-versioned = 服务 { $id } 不支持按版本安装
 daemon-services-no-versions = 服务 { $id } 没有可切换的版本
 daemon-services-not-per-site = 服务 { $id } 不是站点专用服务

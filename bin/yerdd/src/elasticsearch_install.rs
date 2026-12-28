@@ -17,8 +17,10 @@ use yerd_services::mongodb::strip_archive_root;
 use yerd_services::{Arch, Os, ServiceError, ServiceVersion};
 use yerd_supervise::{DownloadError, Downloader};
 
+use crate::download::TempDownload;
 use crate::service_install::{
-    extract_tar_gz, fs_ctx, place_install, require_file, write_version_marker, InstallGuard,
+    extract_msg, extract_tar_gz, fs_ctx, place_install, require_file, write_version_marker,
+    InstallGuard,
 };
 
 const SERVICE_ID: &str = "elasticsearch";
@@ -27,10 +29,10 @@ const SERVICE_ID: &str = "elasticsearch";
 ///
 /// # Errors
 /// [`ServiceError::UnsupportedPlatform`] on an Intel Mac, for which Elastic
-/// publishes no build.
+/// no longer publishes builds of current releases.
 fn platform(os: Os, arch: Arch) -> Result<&'static str, ServiceError> {
     elasticsearch::platform(os, arch).ok_or_else(|| ServiceError::UnsupportedPlatform {
-        detail: "Elastic publishes no Elasticsearch build for Intel Macs".to_owned(),
+        detail: "Elastic no longer publishes Elasticsearch builds for Intel Macs".to_owned(),
     })
 }
 
@@ -142,11 +144,36 @@ pub(crate) async fn install(
     let downloads = crate::download::downloads_dir(dirs);
     let archive =
         crate::download::fetch(dl, &downloads, &url, &crate::download::no_progress).await?;
-    let got = fs_ctx(crate::download::sha512_file(archive.path()), archive.path())?;
+    let path = archive.path().to_path_buf();
+    let got =
+        tokio::task::spawn_blocking(move || fs_ctx(crate::download::sha512_file(&path), &path))
+            .await
+            .map_err(|e| extract_msg(&url, e.to_string()))??;
     elasticsearch::verify_sha512_hex(&got, &want, &url)?;
 
     let guard = crate::service_install::install_lock().await;
-    place_install(&guard, SERVICE_ID, version, dirs, |staging| {
+    let version = version.clone();
+    let dirs = dirs.clone();
+    let task_url = url.clone();
+    tokio::task::spawn_blocking(move || {
+        place(&guard, &version, &dirs, &archive, &task_url)?;
+        drop(archive);
+        Ok(guard)
+    })
+    .await
+    .map_err(|e| extract_msg(&url, e.to_string()))?
+}
+
+/// Unpack the verified `archive` as the install of `version`, holding
+/// `guard`. Runs on a blocking thread: unpacking is synchronous file work.
+fn place(
+    guard: &InstallGuard,
+    version: &ServiceVersion,
+    dirs: &PlatformDirs,
+    archive: &TempDownload,
+    url: &str,
+) -> Result<(), ServiceError> {
+    place_install(guard, SERVICE_ID, version, dirs, |staging| {
         let map = |member: &Path| {
             member
                 .to_str()
@@ -154,14 +181,13 @@ pub(crate) async fn install(
                 .map(PathBuf::from)
         };
         let file = fs_ctx(archive.open(), archive.path())?;
-        extract_tar_gz(file, staging, &url, &map)?;
-        require_file(staging, "bin/elasticsearch", &url)?;
+        extract_tar_gz(file, staging, url, &map)?;
+        require_file(staging, "bin/elasticsearch", url)?;
         for rel in elasticsearch::INSTALL_CONFIG_FILES {
-            require_file(staging, rel, &url)?;
+            require_file(staging, rel, url)?;
         }
         write_version_marker(staging)
-    })?;
-    Ok(guard)
+    })
 }
 
 #[cfg(test)]

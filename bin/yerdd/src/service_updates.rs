@@ -13,7 +13,7 @@ use std::time::Instant;
 use yerd_services::mongodb::MongoHost;
 use yerd_services::{
     available_versions, client, current_os_arch, listing_url, newer_patch, version as svc_version,
-    ReleaseSource, ServiceDefinition, ServiceError, ServiceVersion,
+    Arch, Os, ReleaseSource, ServiceDefinition, ServiceError, ServiceVersion,
 };
 use yerd_supervise::Downloader;
 
@@ -24,7 +24,7 @@ use crate::state::DaemonState;
 /// versioned service is installed; a source that fails to fetch keeps its
 /// previous entries.
 pub(crate) async fn poll_and_refresh(state: &DaemonState, dl: &Arc<dyn Downloader>) {
-    refresh(state, dl, crate::mongodb_install::host()).await;
+    refresh(state, dl, crate::mongodb_install::host(), current_os_arch()).await;
 }
 
 /// The newer patch label `def` can move to, from the cache (no network). The
@@ -41,12 +41,13 @@ pub(crate) async fn pending(
     newer_patch(def.datadir_scope(), &current, cache.get(def.id())?)
 }
 
-/// [`poll_and_refresh`] with the `MongoDB` host given, so tests don't read the
-/// machine's `os-release`.
+/// [`poll_and_refresh`] with the `MongoDB` and Elasticsearch hosts given, so
+/// tests don't read the machine's `os-release` or architecture.
 async fn refresh(
     state: &DaemonState,
     dl: &Arc<dyn Downloader>,
     host: Result<MongoHost, ServiceError>,
+    elastic_host: Result<(Os, Arch), ServiceError>,
 ) {
     let reg = crate::services::registry();
     let installed = svc_version::discover_installed(&state.dirs, &reg).unwrap_or_default();
@@ -97,7 +98,7 @@ async fn refresh(
                 None
             }
         },
-        elasticsearch_labels(dl.as_ref(), wants_elasticsearch)
+        elasticsearch_labels(dl.as_ref(), wants_elasticsearch, elastic_host)
     );
 
     let mut fresh: BTreeMap<String, Vec<ServiceVersion>> = BTreeMap::new();
@@ -147,14 +148,18 @@ async fn refresh(
     state.service_releases.write().await.extend(fresh);
 }
 
-/// Elasticsearch's offered labels when `wants` (an Elastic-sourced engine is
-/// installed), or `None` when not wanted or the poll failed (logged), so the
-/// cached entry is kept.
-async fn elasticsearch_labels(dl: &dyn Downloader, wants: bool) -> Option<Vec<ServiceVersion>> {
+/// Elasticsearch's offered labels for `host` when `wants` (an Elastic-sourced
+/// engine is installed), or `None` when not wanted or the poll failed
+/// (logged), so the cached entry is kept.
+async fn elasticsearch_labels(
+    dl: &dyn Downloader,
+    wants: bool,
+    host: Result<(Os, Arch), ServiceError>,
+) -> Option<Vec<ServiceVersion>> {
     if !wants {
         return None;
     }
-    let host = current_os_arch()
+    let host = host
         .map_err(
             |e| tracing::debug!(error = %e, "no Elasticsearch host, skipping its update check"),
         )
@@ -374,6 +379,10 @@ mod tests {
 
     /// Elastic's version API plus a published `.sha512` for each offered
     /// version on every CI host.
+    /// A host Elastic publishes builds for, so the test doesn't depend on the
+    /// machine running it.
+    const ES_HOST: (Os, Arch) = (Os::Linux, Arch::X86_64);
+
     fn elastic_routes() -> UrlDl {
         let mut dl = UrlDl::default().with(
             yerd_services::elasticsearch::VERSIONS_URL,
@@ -402,7 +411,7 @@ mod tests {
         }
         let dl: Arc<dyn Downloader> = Arc::new(elastic_routes());
 
-        poll_and_refresh(&state, &dl).await;
+        refresh(&state, &dl, crate::mongodb_install::host(), Ok(ES_HOST)).await;
 
         let def = crate::services::registry().get("elasticsearch").unwrap();
         let installed = [v("8.19.26"), v("9.5.9")];
@@ -416,7 +425,13 @@ mod tests {
         );
 
         let offline: Arc<dyn Downloader> = Arc::new(UrlDl::default());
-        poll_and_refresh(&state, &offline).await;
+        refresh(
+            &state,
+            &offline,
+            crate::mongodb_install::host(),
+            Ok(ES_HOST),
+        )
+        .await;
         assert_eq!(
             pending(&state, def.as_ref(), &installed, Some("9.5.9")).await,
             Some(v("9.6.0"))

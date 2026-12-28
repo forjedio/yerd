@@ -734,6 +734,18 @@ mod tests {
     }
 
     #[test]
+    fn elasticsearch_yml_escapes_line_breaks_in_paths() {
+        let yml = render_elasticsearch_yml(
+            9200,
+            &PathBuf::from("/d\nata\tx"),
+            &PathBuf::from("/lo\r\ngs"),
+        );
+        assert!(yml.contains("path.data: \"/d\\nata\\tx\"\n"), "{yml}");
+        assert!(yml.contains("path.logs: \"/lo\\r\\ngs\"\n"), "{yml}");
+        assert_eq!(yml.matches("path.").count(), 2, "{yml}");
+    }
+
+    #[test]
     fn every_elasticsearch_yml_key_yerd_writes_is_reserved() {
         let yml = render_elasticsearch_yml(9200, &PathBuf::from("/d"), &PathBuf::from("/l"));
         let keys: Vec<&str> = yml

@@ -282,6 +282,10 @@ const RESERVED_ELASTICSEARCH_YML: &[(&str, &str)] = &[
 /// Every setting under this prefix is refused for `ElasticsearchYml`.
 const ELASTICSEARCH_SECURITY_PREFIX: &str = "xpack.security.";
 
+/// Every transport profile (its own bind host and port) is refused for
+/// `ElasticsearchYml`, since a profile could open a non-loopback listener.
+const ELASTICSEARCH_TRANSPORT_PROFILES_PREFIX: &str = "transport.profiles.";
+
 /// Shared hint for the Elasticsearch security settings.
 const ELASTICSEARCH_SECURITY_HINT: &str =
     "Yerd runs Elasticsearch with security off: plain HTTP, no password, loopback only";
@@ -359,13 +363,37 @@ pub fn reserved(dialect: OverrideDialect, name: &str) -> Option<&'static str> {
             None => lookup(RESERVED_CLICKHOUSE_XML, name),
         },
         OverrideDialect::ElasticsearchYml => {
-            lookup(RESERVED_ELASTICSEARCH_YML, name).or_else(|| {
-                name.get(..ELASTICSEARCH_SECURITY_PREFIX.len())
-                    .is_some_and(|head| head.eq_ignore_ascii_case(ELASTICSEARCH_SECURITY_PREFIX))
-                    .then_some(ELASTICSEARCH_SECURITY_HINT)
-            })
+            let base = without_index_segments(name);
+            lookup(RESERVED_ELASTICSEARCH_YML, base)
+                .or_else(|| {
+                    starts_with_ignore_case(base, ELASTICSEARCH_SECURITY_PREFIX)
+                        .then_some(ELASTICSEARCH_SECURITY_HINT)
+                })
+                .or_else(|| {
+                    starts_with_ignore_case(base, ELASTICSEARCH_TRANSPORT_PROFILES_PREFIX)
+                        .then_some(LOOPBACK_HINT)
+                })
         }
     }
+}
+
+/// `name` without trailing `.<digits>` segments. Elasticsearch reads
+/// `http.bind_host.0` as the first list item of `http.bind_host`, so an
+/// indexed name must be checked against its base setting.
+fn without_index_segments(name: &str) -> &str {
+    let mut base = name;
+    while let Some((head, tail)) = base.rsplit_once('.') {
+        if tail.is_empty() || !tail.bytes().all(|b| b.is_ascii_digit()) {
+            break;
+        }
+        base = head;
+    }
+    base
+}
+
+fn starts_with_ignore_case(name: &str, prefix: &str) -> bool {
+    name.get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
 fn lookup(table: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
@@ -564,9 +592,9 @@ pub fn xml_escape(text: &str) -> String {
     out
 }
 
-/// Quote text as a YAML double-quoted scalar, escaping `\` and `"`. The
-/// injection boundary has already refused control characters, so no other
-/// escape is needed.
+/// Quote text as a YAML double-quoted scalar, escaping `\`, `"`, and line
+/// breaks and tabs as `\n`, `\r`, `\t`, so a value such as a path round-trips
+/// exactly instead of being folded by the YAML parser.
 #[must_use]
 pub fn yaml_quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
@@ -575,6 +603,9 @@ pub fn yaml_quote(text: &str) -> String {
         match c {
             '\\' => out.push_str("\\\\"),
             '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
             other => out.push(other),
         }
     }
@@ -1668,6 +1699,21 @@ mod tests {
             ("cluster.routing.allocation.disk.threshold_enabled", None),
             ("xpack.security", None),
             ("xpack.monitoring.enabled", None),
+            ("http.bind_host.0", Some("loopback")),
+            ("network.host.1", Some("loopback")),
+            ("network.host.0.1", Some("loopback")),
+            ("discovery.seed_hosts.0", Some("single-node")),
+            ("HTTP.Bind_Host.0", Some("loopback")),
+            (
+                "xpack.security.transport.ssl.enabled.0",
+                Some("security off"),
+            ),
+            ("transport.profiles.default.bind_host", Some("loopback")),
+            ("transport.profiles.client.port", Some("loopback")),
+            ("Transport.Profiles.client.port", Some("loopback")),
+            ("foo.0", None),
+            ("http.bind_host.x", None),
+            ("transport.profiles", None),
         ];
         for (name, want) in cases {
             let got = reserved(OverrideDialect::ElasticsearchYml, name);
@@ -1700,6 +1746,10 @@ mod tests {
     #[test]
     fn yaml_quote_escapes_backslash_and_double_quote() {
         let cases: &[(&str, &str)] = &[
+            ("a\nb", "\"a\\nb\""),
+            ("a\rb", "\"a\\rb\""),
+            ("a\tb", "\"a\\tb\""),
+            ("/data\n/x", "\"/data\\n/x\""),
             ("plain", "\"plain\""),
             ("", "\"\""),
             ("20%", "\"20%\""),

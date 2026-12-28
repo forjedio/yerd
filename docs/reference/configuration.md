@@ -448,7 +448,7 @@ the port, the data directory, the socket, the pid file, logging, the
 MySQL/MariaDB bootstrap `init-file`, the loopback binding, and the engines' own
 `include` directives (for ClickHouse also its other listeners, users and
 backups settings; for Elasticsearch also the cluster and node names, discovery,
-machine learning, the GeoIP downloader and every `xpack.security.` setting). Matching is case-insensitive in every dialect, and the
+machine learning, the GeoIP downloader, every `xpack.security.` and `transport.profiles.` setting, and list-item forms such as `http.bind_host.0`). Matching is case-insensitive in every dialect, and the
 MySQL family also folds `-` and `_`, so `Bind_Address` is refused just as
 `bind-address` is.
 

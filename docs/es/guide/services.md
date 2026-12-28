@@ -499,6 +499,9 @@ que genera, después de sus propios ajustes (consulta
 [Elasticsearch](#elasticsearch-overrides)).
 
 **Precedencia:** `50-local` gana a `10-yerd`, que gana a los valores predeterminados de Yerd.
+Elasticsearch es la excepción: se niega a arrancar cuando un ajuste aparece dos veces, así que
+un ajuste debe estar en uno solo de los dos archivos (consulta
+[Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Qué motores lo admiten
 `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` y `elasticsearch`
@@ -1071,9 +1074,10 @@ Los datos viven en un directorio por versión mayor (`data-8` y `data-9` dentro 
 entre 8.19 y 9.x usa el directorio de datos propio de la otra versión mayor, que está vacío
 salvo que ya hayas ejecutado esa versión mayor antes; los índices de la versión mayor anterior se quedan en disco
 y vuelven si regresas a ella, y la app de escritorio lo indica cuando cambias.
-Elasticsearch se niega a abrir datos escritos por una versión más reciente, así que pasar a una
-9.x más antigua que una que ya se ejecutó sobre `data-9` no arranca: vuelve a la anterior, o
-purga los datos.
+Elasticsearch se niega a abrir datos escritos por una versión más reciente, así que Yerd se niega
+a cambiar a una versión más antigua dentro de la misma versión mayor (por ejemplo, de 9.6.0 a 9.5.9)
+antes de detener o instalar nada: instala un parche más nuevo de esa versión mayor, o
+cambia a la otra versión mayor.
 
 Los registros y archivos temporales propios del nodo están junto a su configuración en el
 directorio de estado, nunca dentro de la instalación, y `yerd service logs elasticsearch`
@@ -1099,7 +1103,11 @@ funcionan los bloques YAML anidados. Elasticsearch no tiene directiva de inclusi
 Yerd copia ambos archivos en el `elasticsearch.yml` que genera, después de sus propios
 ajustes. Cada ajuste solo puede aparecer una vez entre los ajustes de Yerd,
 `yerd service set` y `50-local.yml`: Elasticsearch se niega a arrancar con una
-clave duplicada, y el registro del servicio dice cuál.
+clave duplicada, y el registro del servicio dice cuál. Por eso `50-local.yml` no
+sobrescribe un valor de `yerd service set` como hace con los demás motores: para
+mover un ajuste a `50-local.yml`, primero quítalo con
+`yerd service unset elasticsearch <name>` (o en la tarjeta **Sobrescrituras de
+configuración** de la app de escritorio).
 
 Yerd gestiona estos ajustes, así que `yerd service set` los rechaza y
 `yerd doctor` avisa cuando `50-local.yml` define alguno: `cluster.name`, `node.name`,
@@ -1108,7 +1116,9 @@ Yerd gestiona estos ajustes, así que `yerd service set` los rechaza y
 `transport.host`, `transport.bind_host`, `transport.publish_host`,
 `http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
 `cluster.initial_master_nodes`, `xpack.ml.enabled`,
-`ingest.geoip.downloader.enabled` y todos los ajustes bajo `xpack.security.`.
+`ingest.geoip.downloader.enabled`, todos los ajustes bajo `xpack.security.` y
+`transport.profiles.`, y las formas de elemento de lista de estos nombres, como
+`http.bind_host.0`.
 `yerd doctor` lee `50-local.yml` línea a línea y no comprueba los ajustes
 escritos como bloques YAML anidados.
 

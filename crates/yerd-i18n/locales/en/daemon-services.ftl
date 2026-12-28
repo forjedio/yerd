@@ -10,6 +10,7 @@ daemon-services-clickhouse-feed-unreachable = couldn't reach ClickHouse's releas
 daemon-services-clickhouse-feed-timeout = couldn't reach ClickHouse's releases on GitHub: no answer within { $seconds }s
 daemon-services-elasticsearch-feed-unreachable = couldn't reach Elastic's Elasticsearch downloads: { $error }
 daemon-services-elasticsearch-feed-timeout = couldn't reach Elastic's Elasticsearch downloads: no answer within { $seconds }s
+daemon-services-downgrade-refused = { $name } can't move back from { $current } to { $target }: its data folder was written by the newer version. Install a newer { $major }.x patch or switch to another major instead.
 daemon-services-not-versioned = service { $id } is not installed by version
 daemon-services-no-versions = service { $id } has no versions to change
 daemon-services-not-per-site = service { $id } is not a per-site service

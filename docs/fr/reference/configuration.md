@@ -450,8 +450,9 @@ réservées : le port, le répertoire de données, le socket, le fichier pid, la
 l'`init-file` d'amorçage de MySQL/MariaDB, l'écoute sur le loopback, et les directives
 `include` propres aux moteurs (pour ClickHouse, également ses autres écouteurs, ses
 utilisateurs et ses réglages de sauvegarde ; pour Elasticsearch, également les noms du
-cluster et du nœud, la découverte, l'apprentissage automatique, le téléchargeur GeoIP et tout
-réglage `xpack.security.`). La correspondance est insensible à la casse dans tous les
+cluster et du nœud, la découverte, l'apprentissage automatique, le téléchargeur GeoIP, tout
+réglage `xpack.security.` et `transport.profiles.`, et les formes en éléments de liste
+comme `http.bind_host.0`). La correspondance est insensible à la casse dans tous les
 dialectes, et la famille MySQL confond aussi `-` et `_` : `Bind_Address` est donc refusé
 tout comme `bind-address`.
 

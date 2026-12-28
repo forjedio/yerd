@@ -500,6 +500,9 @@ helemaal geen include-directief, dus Yerd kopieert beide bestanden naar de
 [Elasticsearch](#elasticsearch-overrides)).
 
 **Voorrang:** `50-local` gaat voor `10-yerd`, en dat gaat weer voor de eigen standaardwaarden van Yerd.
+Elasticsearch is de uitzondering: het weigert te starten als een instelling twee keer
+voorkomt, dus een instelling hoort in maar één van de twee bestanden (zie
+[Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Welke engines dit ondersteunen
 `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` en `elasticsearch`
@@ -1071,9 +1074,10 @@ Data staat in één map per majorversie (`data-8` en `data-9` onder
 tussen 8.19 en 9.x gebruikt de eigen datamap van de andere major, die leeg is
 tenzij je die major eerder hebt gedraaid; de indices van de oude major blijven op schijf staan en
 komen terug als je terugschakelt, en de desktop-app meldt dit wanneer je overschakelt.
-Elasticsearch weigert data te openen die door een nieuwere versie is geschreven, dus overstappen
-naar een oudere 9.x dan een die al op `data-9` heeft gedraaid, start niet: schakel terug, of
-purge de data.
+Elasticsearch weigert data te openen die door een nieuwere versie is geschreven, dus Yerd
+weigert over te stappen naar een oudere versie van dezelfde major (bijvoorbeeld 9.6.0 naar
+9.5.9), nog voordat er iets wordt gestopt of geïnstalleerd: installeer een nieuwere patch van
+die major, of schakel in plaats daarvan over naar de andere major.
 
 De eigen logs en tijdelijke bestanden van de node staan naast zijn config in de state-map,
 nooit in de installatie, en `yerd service logs elasticsearch`
@@ -1099,7 +1103,10 @@ YAML-blokken ook werken. Elasticsearch heeft geen include-directief, dus bij elk
 kopieert Yerd beide bestanden naar de `elasticsearch.yml` die het genereert, na zijn eigen
 instellingen. Elke instelling mag maar één keer voorkomen in de instellingen van Yerd,
 `yerd service set` en `50-local.yml` samen: Elasticsearch weigert te starten bij een
-dubbele sleutel, en de servicelog zegt welke.
+dubbele sleutel, en de servicelog zegt welke. `50-local.yml` overschrijft dus geen
+`yerd service set`-waarde zoals bij de andere engines: om een instelling naar `50-local.yml`
+te verplaatsen, verwijder je die eerst met `yerd service unset elasticsearch <name>` (of in de
+kaart **Config-overrides** van de desktop-app).
 
 Yerd beheert deze instellingen, dus `yerd service set` weigert ze en
 `yerd doctor` waarschuwt als `50-local.yml` er een instelt: `cluster.name`, `node.name`,
@@ -1108,7 +1115,9 @@ Yerd beheert deze instellingen, dus `yerd service set` weigert ze en
 `transport.host`, `transport.bind_host`, `transport.publish_host`,
 `http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
 `cluster.initial_master_nodes`, `xpack.ml.enabled`,
-`ingest.geoip.downloader.enabled`, en elke instelling onder `xpack.security.`.
+`ingest.geoip.downloader.enabled`, elke instelling onder `xpack.security.` en
+`transport.profiles.`, en de lijstitemvormen van deze namen, zoals
+`http.bind_host.0`.
 `yerd doctor` leest `50-local.yml` regel voor regel en controleert geen instellingen
 die als geneste YAML-blokken zijn geschreven.
 

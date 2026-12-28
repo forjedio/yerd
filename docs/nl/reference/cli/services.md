@@ -30,7 +30,7 @@ yerd service available    # what you could install
 | Commando | Beschrijving | Voorbeeld |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Download en installeer een servicebuild, en start en activeer hem daarna. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL- en Elasticsearch-majors en releaselijnen van MongoDB en ClickHouse: elke PostgreSQL- of Elasticsearch-major en elke releaselijn van MongoDB of ClickHouse (`8.0`, `26.8`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet. | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL- en Elasticsearch-majors en releaselijnen van MongoDB en ClickHouse: elke PostgreSQL- of Elasticsearch-major en elke releaselijn van MongoDB of ClickHouse (`8.0`, `26.8`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet; Yerd weigert een Elasticsearch-wissel naar een oudere versie van dezelfde major. | `yerd service change-version postgres 16.2` |
 | `yerd service update <SVC>` | Zet een geïnstalleerde service over naar de nieuwste patch van zijn releaselijn, met behoud van de data. Hij herstart alleen als hij draaide, en start de nieuwe patch niet, dan wordt de vorige versie hersteld. Het wisselt nooit van releaselijn, en Meilisearch wordt nooit zo bijgewerkt. Updates worden elke 12 uur gecontroleerd en nooit automatisch geïnstalleerd. Zie [Een service bijwerken](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Verwijder een geïnstalleerde versie. Voeg `--purge` toe om ook de opgeslagen data van de engine te wissen (destructief); de purge wordt geweigerd, zonder dat er iets verandert, zolang een andere geïnstalleerde versie dezelfde datamap gebruikt. | `yerd service uninstall mysql 8.4 --purge` |
 
@@ -89,7 +89,7 @@ Yerd host er zelf niets voor. `install`, `change-version`, `update` en
 `add --type elasticsearch` tonen vóór de download een licentiemelding van één regel over
 de Elastic License 2.0 op stderr. `yerd service available` biedt de nieuwste
 gepubliceerde 9.x en 8.19.x aan, alleen voor macOS op Apple silicon en Linux op x86_64 en
-arm64 (Elastic publiceert geen build voor Intel-Macs). `install`, `change-version`
+arm64 (Elastic publiceert geen Intel-Mac-builds meer voor huidige releases). `install`, `change-version`
 en `add` verwachten een exacte versie; zet in een project `elasticsearch = "9"` of
 `"8.19"` vast in `.yerd.toml`. Hij luistert op poort `9200` met beveiliging uit (gewone
 HTTP, geen wachtwoord), dus stel die poort nooit bloot. Zie

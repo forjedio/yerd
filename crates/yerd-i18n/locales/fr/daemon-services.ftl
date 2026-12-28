@@ -10,6 +10,7 @@ daemon-services-clickhouse-feed-unreachable = impossible de joindre les versions
 daemon-services-clickhouse-feed-timeout = impossible de joindre les versions de ClickHouse sur GitHub : aucune réponse en { $seconds } s
 daemon-services-elasticsearch-feed-unreachable = impossible de joindre les téléchargements Elasticsearch d'Elastic : { $error }
 daemon-services-elasticsearch-feed-timeout = impossible de joindre les téléchargements Elasticsearch d'Elastic : aucune réponse en { $seconds } s
+daemon-services-downgrade-refused = { $name } ne peut pas revenir de la { $current } à la { $target } : son dossier de données a été écrit par la version plus récente. Installez un correctif { $major }.x plus récent ou passez plutôt à une autre version majeure.
 daemon-services-not-versioned = le service { $id } ne s'installe pas par version
 daemon-services-no-versions = le service { $id } n'a pas de version à changer
 daemon-services-not-per-site = le service { $id } n'est pas un service par site

@@ -10,6 +10,7 @@ daemon-services-clickhouse-feed-unreachable = kan de ClickHouse-versies op GitHu
 daemon-services-clickhouse-feed-timeout = kan de ClickHouse-versies op GitHub niet bereiken: geen antwoord binnen { $seconds } s
 daemon-services-elasticsearch-feed-unreachable = kan de Elasticsearch-downloads van Elastic niet bereiken: { $error }
 daemon-services-elasticsearch-feed-timeout = kan de Elasticsearch-downloads van Elastic niet bereiken: geen antwoord binnen { $seconds } s
+daemon-services-downgrade-refused = { $name } kan niet terug van { $current } naar { $target }: de nieuwere versie heeft de datamap al beschreven. Installeer een nieuwere { $major }.x-patch of stap over op een andere hoofdversie.
 daemon-services-not-versioned = service { $id } wordt niet per versie geïnstalleerd
 daemon-services-no-versions = service { $id } heeft geen versies om te wijzigen
 daemon-services-not-per-site = service { $id } is geen service per site

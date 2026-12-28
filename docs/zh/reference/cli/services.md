@@ -23,7 +23,7 @@ yerd service available    # what you could install
 | 命令 | 说明 | 示例 |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | 下载并安装服务构建，然后启动并启用它。 | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | 将已安装的服务切换到另一个版本。数据目录会保留，但跨 PostgreSQL 和 Elasticsearch 主版本以及 MongoDB 和 ClickHouse 发布线时除外：每个 PostgreSQL 或 Elasticsearch 主版本和每条 MongoDB 或 ClickHouse 发布线（`8.0`、`26.8`）都有自己的数据目录，因此新版本从空数据开始，旧数据目录保留在磁盘上，方便切换回去（MongoDB 切换跨越发布线时，CLI 会输出提示）。引擎无法打开由更新版本写入的数据，因此不要降级 MySQL、MariaDB 或 PostgreSQL。 | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | 将已安装的服务切换到另一个版本。数据目录会保留，但跨 PostgreSQL 和 Elasticsearch 主版本以及 MongoDB 和 ClickHouse 发布线时除外：每个 PostgreSQL 或 Elasticsearch 主版本和每条 MongoDB 或 ClickHouse 发布线（`8.0`、`26.8`）都有自己的数据目录，因此新版本从空数据开始，旧数据目录保留在磁盘上，方便切换回去（MongoDB 切换跨越发布线时，CLI 会输出提示）。引擎无法打开由更新版本写入的数据，因此不要降级 MySQL、MariaDB 或 PostgreSQL；Yerd 会拒绝把 Elasticsearch 改为同一主版本上更旧的版本。 | `yerd service change-version postgres 16.2` |
 | `yerd service update <SVC>` | 把已安装的服务切换到其发行系列的最新补丁，并保留数据。只有原本正在运行时才会重启；如果新补丁无法启动，会恢复之前的版本。它绝不会跨越发行系列，Meilisearch 也不会以这种方式更新。每 12 小时检查一次更新，且从不自动安装。参见[更新服务](../../guide/services#updating-a-service)。 | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | 删除一个已安装的版本。加上 `--purge` 还会删除引擎存储的数据（破坏性操作）；如果另一个已安装版本仍在使用同一数据目录，清除会被拒绝，且不做任何更改。 | `yerd service uninstall mysql 8.4 --purge` |
 
@@ -48,7 +48,7 @@ yerd service uninstall redis 8 --purge # remove binaries AND data
 :::
 
 ::: info Elasticsearch 来自 Elastic，采用 Elastic License 2.0
-`elasticsearch` 直接从 Elastic 的服务器安装 Elastic 官方未经修改的 tarball，并根据 Elastic 在其旁边发布的 SHA-512 进行校验；Yerd 不为它托管任何内容。`install`、`change-version`、`update` 和 `add --type elasticsearch` 会在下载前向 stderr 打印一行 Elastic License 2.0 许可说明。`yerd service available` 提供最新发布的 9.x 和 8.19.x，且仅适用于 Apple 芯片的 macOS 以及 x86_64 和 arm64 的 Linux（Elastic 不发布 Intel Mac 构建）。`install`、`change-version` 和 `add` 需要使用确切版本；在项目中，请在 `.yerd.toml` 中写入 `elasticsearch = "9"` 或 `"8.19"` 来固定版本。它监听端口 `9200`，且安全功能已关闭（纯 HTTP，没有密码），因此切勿暴露该端口。堆内存、数据目录和覆盖项请参阅 [Elasticsearch](../../guide/services#elasticsearch)。
+`elasticsearch` 直接从 Elastic 的服务器安装 Elastic 官方未经修改的 tarball，并根据 Elastic 在其旁边发布的 SHA-512 进行校验；Yerd 不为它托管任何内容。`install`、`change-version`、`update` 和 `add --type elasticsearch` 会在下载前向 stderr 打印一行 Elastic License 2.0 许可说明。`yerd service available` 提供最新发布的 9.x 和 8.19.x，且仅适用于 Apple 芯片的 macOS 以及 x86_64 和 arm64 的 Linux（Elastic 已不再为当前发行版发布 Intel Mac 构建）。`install`、`change-version` 和 `add` 需要使用确切版本；在项目中，请在 `.yerd.toml` 中写入 `elasticsearch = "9"` 或 `"8.19"` 来固定版本。它监听端口 `9200`，且安全功能已关闭（纯 HTTP，没有密码），因此切勿暴露该端口。堆内存、数据目录和覆盖项请参阅 [Elasticsearch](../../guide/services#elasticsearch)。
 :::
 
 ::: info PostgreSQL 提供 `full`（PostGIS）变体

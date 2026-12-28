@@ -540,7 +540,9 @@ die es erzeugt, nach seinen eigenen Einstellungen (siehe
 [Elasticsearch](#elasticsearch-overrides)).
 
 **Vorrang:** `50-local` schlägt `10-yerd`, das wiederum Yerds eigene Standards
-schlägt.
+schlägt. Elasticsearch ist die Ausnahme: Es verweigert den Start, wenn eine
+Einstellung doppelt vorkommt, daher gehört eine Einstellung in nur eine der
+beiden Dateien (siehe [Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Welche Engines das unterstützen
 `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` und `elasticsearch`
@@ -1147,9 +1149,10 @@ anderen Hauptversion, das leer ist, sofern du diese Hauptversion nicht schon
 einmal betrieben hast; die Indizes der alten Hauptversion bleiben auf der
 Festplatte und sind wieder da, wenn du zurückwechselst, und die Desktop-App sagt
 das beim Wechsel an. Elasticsearch weigert sich, Daten zu öffnen, die eine
-neuere Version geschrieben hat, daher startet ein Wechsel auf ein älteres 9.x
-als eines, das bereits auf `data-9` lief, nicht: Wechsle zurück oder lösche die
-Daten.
+neuere Version geschrieben hat, daher lehnt Yerd einen Wechsel auf eine ältere
+Version derselben Hauptversion (zum Beispiel von 9.6.0 auf 9.5.9) ab, bevor es
+etwas stoppt oder installiert: Installiere einen neueren Patch dieser
+Hauptversion oder wechsle stattdessen auf die andere Hauptversion.
 
 Die eigenen Protokolle und temporären Dateien des Knotens liegen neben seiner
 Konfiguration im State-Verzeichnis, nie in der Installation, und
@@ -1179,7 +1182,10 @@ beide Dateien in die `elasticsearch.yml`, die es erzeugt, nach seinen eigenen
 Einstellungen. Jede Einstellung darf über Yerds Einstellungen,
 `yerd service set` und `50-local.yml` hinweg nur einmal vorkommen: Bei einem
 doppelten Schlüssel verweigert Elasticsearch den Start, und das Dienstprotokoll
-nennt ihn.
+nennt ihn. `50-local.yml` überschreibt also keinen `yerd service set`-Wert, wie
+es bei den anderen Engines der Fall ist: Um eine Einstellung nach `50-local.yml`
+zu verschieben, entferne sie zuerst mit `yerd service unset elasticsearch <name>`
+(oder in der Karte **Konfig-Überschreibungen** der Desktop-App).
 
 Yerd verwaltet diese Einstellungen, daher lehnt `yerd service set` sie ab, und
 `yerd doctor` warnt, wenn `50-local.yml` eine davon setzt: `cluster.name`,
@@ -1188,7 +1194,9 @@ Yerd verwaltet diese Einstellungen, daher lehnt `yerd service set` sie ab, und
 `transport.host`, `transport.bind_host`, `transport.publish_host`,
 `http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
 `cluster.initial_master_nodes`, `xpack.ml.enabled`,
-`ingest.geoip.downloader.enabled` und jede Einstellung unter `xpack.security.`.
+`ingest.geoip.downloader.enabled`, jede Einstellung unter `xpack.security.` und
+`transport.profiles.` sowie die Listenelement-Formen dieser Namen, etwa
+`http.bind_host.0`.
 `yerd doctor` liest `50-local.yml` Zeile für Zeile und prüft keine
 Einstellungen, die als verschachtelte YAML-Blöcke geschrieben sind.
 

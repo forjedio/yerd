@@ -33,7 +33,7 @@ yerd service available    # what you could install
 | Comando | Descripción | Ejemplo |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Descarga e instala una compilación del servicio, y luego lo inicia y lo habilita. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Cambia un servicio instalado a otra versión. El directorio de datos se conserva, salvo entre versiones mayores de PostgreSQL y Elasticsearch y líneas de versión de MongoDB y ClickHouse: cada versión mayor de PostgreSQL o Elasticsearch y cada línea de versión de MongoDB o ClickHouse (`8.0`, `26.8`) tiene el suyo, así que uno nuevo empieza vacío y el antiguo se queda en disco para volver atrás (la CLI imprime una nota cuando un cambio de MongoDB cruza líneas de versión). Los motores no pueden abrir datos escritos por una versión más reciente, así que no bajes de versión MySQL, MariaDB ni PostgreSQL. | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | Cambia un servicio instalado a otra versión. El directorio de datos se conserva, salvo entre versiones mayores de PostgreSQL y Elasticsearch y líneas de versión de MongoDB y ClickHouse: cada versión mayor de PostgreSQL o Elasticsearch y cada línea de versión de MongoDB o ClickHouse (`8.0`, `26.8`) tiene el suyo, así que uno nuevo empieza vacío y el antiguo se queda en disco para volver atrás (la CLI imprime una nota cuando un cambio de MongoDB cruza líneas de versión). Los motores no pueden abrir datos escritos por una versión más reciente, así que no bajes de versión MySQL, MariaDB ni PostgreSQL; Yerd se niega a cambiar Elasticsearch a una versión más antigua dentro de la misma versión mayor. | `yerd service change-version postgres 16.2` |
 | `yerd service update <SVC>` | Lleva un servicio instalado al parche más reciente de su línea de versiones, conservando sus datos. Solo se reinicia si estaba en ejecución y, si el nuevo parche no arranca, se restaura la versión anterior. Nunca cambia de línea de versiones, y Meilisearch nunca se actualiza así. Las actualizaciones se comprueban cada 12 horas y nunca se instalan automáticamente. Consulta [Actualizar un servicio](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Elimina una versión instalada. Añade `--purge` para borrar también los datos guardados del motor (destructivo); la purga se rechaza, sin cambiar nada, mientras otra versión instalada siga usando el mismo directorio de datos. | `yerd service uninstall mysql 8.4 --purge` |
 
@@ -92,8 +92,8 @@ los servidores de Elastic y lo comprueba con el SHA-512 que Elastic publica a su
 Yerd no aloja nada para él. `install`, `change-version`, `update` y
 `add --type elasticsearch` imprimen en stderr un aviso de una línea sobre la Elastic License 2.0
 antes de la descarga. `yerd service available` ofrece las 9.x y 8.19.x más recientes
-publicadas, solo para macOS en Apple silicon y Linux en x86_64 y arm64 (Elastic no
-publica compilación para Mac con Intel). `install`, `change-version` y `add` reciben una
+publicadas, solo para macOS en Apple silicon y Linux en x86_64 y arm64 (Elastic ya no
+publica compilaciones para Mac con Intel para las versiones actuales). `install`, `change-version` y `add` reciben una
 versión exacta; en un proyecto, fija `elasticsearch = "9"` o `"8.19"` en `.yerd.toml`.
 Escucha en el puerto `9200` con la seguridad desactivada (HTTP sin cifrar, sin contraseña),
 así que nunca expongas ese puerto. Consulta

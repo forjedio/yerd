@@ -497,6 +497,9 @@ it generates, after its own settings (see
 [Elasticsearch](#elasticsearch-overrides)).
 
 **Precedence:** `50-local` beats `10-yerd`, which beats Yerd's own defaults.
+Elasticsearch is the exception: it refuses to start when a setting appears
+twice, so a setting belongs in only one of the two files (see
+[Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Which engines support this
 `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` and `elasticsearch`
@@ -1061,9 +1064,10 @@ Data lives in one directory per major version (`data-8` and `data-9` under
 between 8.19 and 9.x uses the other major's own data directory, which is empty
 unless you have run that major before; the old major's indices stay on disk and
 come back if you switch back, and the desktop app says so when you switch.
-Elasticsearch refuses to open data written by a newer version, so moving to an
-older 9.x than one that already ran on `data-9` fails to start: switch back, or
-purge the data.
+Elasticsearch refuses to open data written by a newer version, so Yerd refuses
+to change to an older version on the same major (for example 9.6.0 to 9.5.9)
+before stopping or installing anything: install a newer patch of that major, or
+switch to the other major instead.
 
 The node's own logs and temporary files sit beside its config in the state
 directory, never inside the install, and `yerd service logs elasticsearch`
@@ -1089,7 +1093,11 @@ YAML blocks work too. Elasticsearch has no include directive, so on every start
 Yerd copies both files into the `elasticsearch.yml` it generates, after its own
 settings. Each setting may appear only once across Yerd's settings,
 `yerd service set` and `50-local.yml`: Elasticsearch refuses to start on a
-duplicate key, and the service log says which one.
+duplicate key, and the service log says which one. So `50-local.yml` doesn't
+override a `yerd service set` value the way it does for the other engines: to
+move a setting into `50-local.yml`, first remove it with
+`yerd service unset elasticsearch <name>` (or in the desktop app's **Config
+overrides** card).
 
 Yerd manages these settings, so `yerd service set` refuses them and
 `yerd doctor` warns when `50-local.yml` sets one: `cluster.name`, `node.name`,
@@ -1098,7 +1106,9 @@ Yerd manages these settings, so `yerd service set` refuses them and
 `transport.host`, `transport.bind_host`, `transport.publish_host`,
 `http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
 `cluster.initial_master_nodes`, `xpack.ml.enabled`,
-`ingest.geoip.downloader.enabled`, and every setting under `xpack.security.`.
+`ingest.geoip.downloader.enabled`, every setting under `xpack.security.` and
+`transport.profiles.`, and the list-item forms of these names, such as
+`http.bind_host.0`.
 `yerd doctor` reads `50-local.yml` line by line and doesn't check settings
 written as nested YAML blocks.
 

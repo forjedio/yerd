@@ -453,7 +453,7 @@ Datenverzeichnis, der Socket, die PID-Datei, das Logging, die Bootstrap-`init-fi
 von MySQL/MariaDB, die Loopback-Bindung und die eigenen `include`-Direktiven der
 Engines (bei ClickHouse außerdem seine übrigen Listener sowie die Einstellungen für
 Benutzer und Sicherungen; bei Elasticsearch außerdem die Cluster- und Knotennamen, Discovery,
-maschinelles Lernen, der GeoIP-Downloader und jede `xpack.security.`-Einstellung). Der Abgleich ignoriert in jedem Dialekt die Groß-/Kleinschreibung, und die
+maschinelles Lernen, der GeoIP-Downloader, jede `xpack.security.`- und `transport.profiles.`-Einstellung sowie Listenelement-Formen wie `http.bind_host.0`). Der Abgleich ignoriert in jedem Dialekt die Groß-/Kleinschreibung, und die
 MySQL-Familie behandelt zudem `-` und `_` gleich, sodass `Bind_Address` genauso
 abgelehnt wird wie `bind-address`.
 
