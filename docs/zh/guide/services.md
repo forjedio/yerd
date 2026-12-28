@@ -2,7 +2,7 @@
 
 Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库、缓存、搜索和 S3 存储**引擎，方式与 [DBngin](https://dbngin.com) 类似，但它们都整合进了同一个 [`yerdd` 守护进程](./daemon)，也就是已经在运行你的站点、PHP、HTTPS 和 DNS 的那个守护进程。无需 Docker，没有容器，没有虚拟机。一条 `yerd status` 就能显示整个技术栈。
 
-八种引擎：
+九种引擎：
 
 | 服务 | `id` | 类型 | 默认端口 |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 | MongoDB | `mongodb` | 文档数据库 | 27017 |
 | ClickHouse | `clickhouse` | 分析型（列式）数据库 | 8123（HTTP）、9000（原生） |
 | Meilisearch | `meilisearch` | 搜索索引 | 7700 |
+| Elasticsearch | `elasticsearch` | 搜索引擎 | 9200 |
 | S3 (versitygw) | `versitygw` | 兼容 S3 的对象存储 | 7070 |
 
 ::: info Redis 由 Valkey 提供
@@ -20,14 +21,14 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 :::
 
 ::: tip 引擎可用性
-全部八种引擎都已完整实现。某个引擎的某个版本能否安装，取决于 Yerd 托管的分发渠道（对 MongoDB 而言则是 [MongoDB 自己的下载](#mongodb)，对 ClickHouse 而言则是 [ClickHouse 的 GitHub 发行版](#clickhouse)）是否为你的平台发布了预构建版本；运行 `yerd service available` 可查看当前能安装哪些版本。MySQL 和 MariaDB 共用 3306 端口，因此同一时间只能启用其中一个。
+全部九种引擎都已完整实现。某个引擎的某个版本能否安装，取决于 Yerd 托管的分发渠道（对 MongoDB 而言则是 [MongoDB 自己的下载](#mongodb)，对 ClickHouse 而言则是 [ClickHouse 的 GitHub 发行版](#clickhouse)，对 Elasticsearch 而言则是 [Elastic 自己的下载](#elasticsearch)）是否为你的平台发布了预构建版本；运行 `yerd service available` 可查看当前能安装哪些版本。MySQL 和 MariaDB 共用 3306 端口，因此同一时间只能启用其中一个。
 :::
 
 ## 工作原理 {#how-it-works}
 
 服务支持遵循与 [PHP 版本](./php-versions)相同的模式：
 
-- **原生进程，而非 Docker**。预构建的二进制文件按需从 Yerd 自己托管的分发渠道下载，然后以你的用户身份在本地回环地址上运行。MongoDB 和 ClickHouse 是例外：Yerd 分别直接从 MongoDB（参见 [MongoDB](#mongodb)）和 ClickHouse 的 GitHub 发行版（参见 [ClickHouse](#clickhouse)）下载它们的官方构建。
+- **原生进程，而非 Docker**。预构建的二进制文件按需从 Yerd 自己托管的分发渠道下载，然后以你的用户身份在本地回环地址上运行。MongoDB、ClickHouse 和 Elasticsearch 是例外：Yerd 分别直接从 MongoDB（参见 [MongoDB](#mongodb)）、ClickHouse 的 GitHub 发行版（参见 [ClickHouse](#clickhouse)）和 Elastic（参见 [Elasticsearch](#elasticsearch)）下载它们的官方构建。
 - **受监管**。`yerdd` 为每个已启用的服务运行一个进程，崩溃时以退避方式重启它，并报告健康状态，与 PHP 进程池使用的是同一套监管机制（[`yerd-supervise`](/developer/crates/yerd-supervise)）。
 - **无需 root**。一切都以你的用户身份运行，无需提权。参见[权限模型](./elevation)。
 - **面向本地开发的安全姿态**。引擎只绑定到本地回环地址，数据库和缓存引擎接受来自你的用户的无密码连接。S3 存储是例外：S3 要求请求签名，因此它使用[生成的访问密钥](#access-keys)。这对本地开发很方便，但不应暴露到网络上。
@@ -113,7 +114,7 @@ yerd service update redis   # move to the newest patch of its release line
 - 只有在引擎原本正在运行时，才会以新补丁重启。已停止的引擎保持停止。
 - 如果新补丁无法启动，Yerd 会重启之前的版本，移除新版本，并显示失败原因。
 
-Yerd 每 12 小时检查一次新补丁（与 PHP、Node 和工具的检查一起进行），且从不自动安装。MongoDB 的补丁来自 MongoDB 自己的下载源，ClickHouse 的补丁来自 ClickHouse 的 GitHub 发行版。Meilisearch 不会提供更新，因为每个 Meilisearch 版本都有自己的数据目录：请使用 `change-version` 并重建索引。
+Yerd 每 12 小时检查一次新补丁（与 PHP、Node 和工具的检查一起进行），且从不自动安装。MongoDB 的补丁来自 MongoDB 自己的下载源，ClickHouse 的补丁来自 ClickHouse 的 GitHub 发行版，Elasticsearch 的补丁来自 Elastic 的下载源。Meilisearch 不会提供更新，因为每个 Meilisearch 版本都有自己的数据目录：请使用 `change-version` 并重建索引。
 
 ### 管理数据库 {#managing-databases}
 
@@ -278,14 +279,14 @@ Yerd 掌管每个基于配置文件的引擎的配置文件，并**在每次启�
    └─ 50-local.cnf           # yours - created once, never rewritten
 ```
 
-`<state>` 在 macOS 上是 `~/Library/Application Support/io.yerd.Yerd`，在 Linux 上是 `~/.local/state/yerd`。MySQL/MariaDB 的扩展名是 `.cnf`，ClickHouse 的是 `.xml`，PostgreSQL 和 Redis 的扩展名是 `.conf`，因为 MySQL 的 include 指令只读取 `*.cnf`。
+`<state>` 在 macOS 上是 `~/Library/Application Support/io.yerd.Yerd`，在 Linux 上是 `~/.local/state/yerd`。MySQL/MariaDB 的扩展名是 `.cnf`，ClickHouse 的是 `.xml`，Elasticsearch 的是 `.yml`，PostgreSQL 和 Redis 的扩展名是 `.conf`，因为 MySQL 的 include 指令只读取 `*.cnf`。
 
-生成的配置以引擎自己的原生 include 结尾：MySQL/MariaDB 用 `!includedir`，PostgreSQL 用 `include_dir`，而 Redis/Valkey 没有目录形式，所以用两行显式的 `include` 按顺序指定这两个文件。这些方式都会最后读取它们的文件，并按名称顺序读取，优先级正是由此而来。ClickHouse 不需要 include 行：它会自行按名称顺序合并其配置旁边的所有 `conf.d/*.xml`。
+生成的配置以引擎自己的原生 include 结尾：MySQL/MariaDB 用 `!includedir`，PostgreSQL 用 `include_dir`，而 Redis/Valkey 没有目录形式，所以用两行显式的 `include` 按顺序指定这两个文件。这些方式都会最后读取它们的文件，并按名称顺序读取，优先级正是由此而来。ClickHouse 不需要 include 行：它会自行按名称顺序合并其配置旁边的所有 `conf.d/*.xml`。Elasticsearch 根本没有 include 指令，因此 Yerd 会把这两个文件复制到它生成的 `elasticsearch.yml` 中，放在它自己的设置之后（参见 [Elasticsearch](#elasticsearch-overrides)）。
 
-**优先级**：`50-local` 高于 `10-yerd`，`10-yerd` 又高于 Yerd 自己的默认值。
+**优先级**：`50-local` 高于 `10-yerd`，`10-yerd` 又高于 Yerd 自己的默认值。Elasticsearch 是例外：设置出现两次时它会拒绝启动，因此一个设置只应出现在这两个文件之一中（参见 [Elasticsearch](#elasticsearch-overrides)）。
 
 ::: info 哪些引擎支持此功能
-`mysql`、`mariadb`、`postgres`、`redis` 和 `clickhouse`（ClickHouse 只接受顶层服务器设置；参见 [ClickHouse](#clickhouse-overrides)）。Meilisearch、MongoDB 和 S3（versitygw）通过命令行参数和环境变量而不是配置文件获取设置，因此它们会以 `does not support configuration overrides` 拒绝（Reverb 等站点专用的应用服务器也一样）。在桌面应用中，它们根本不会显示**配置覆盖项**卡片。
+`mysql`、`mariadb`、`postgres`、`redis`、`clickhouse` 和 `elasticsearch`（ClickHouse 只接受顶层服务器设置；参见 [ClickHouse](#clickhouse-overrides)；Elasticsearch 请参见 [Elasticsearch](#elasticsearch-overrides)）。Meilisearch、MongoDB 和 S3（versitygw）通过命令行参数和环境变量而不是配置文件获取设置，因此它们会以 `does not support configuration overrides` 拒绝（Reverb 等站点专用的应用服务器也一样）。在桌面应用中，它们根本不会显示**配置覆盖项**卡片。
 :::
 
 ### 设置覆盖项 {#setting-an-override}
@@ -560,6 +561,73 @@ CLICKHOUSE_DATABASE=default
 ```
 
 请查阅你所用包的文档，确认它读取哪些变量名。
+
+## Elasticsearch {#elasticsearch}
+
+`elasticsearch` 服务在 `127.0.0.1:9200` 上以单节点集群的形式运行 **Elasticsearch**。可以用任何 Elasticsearch 客户端通过 `http://127.0.0.1:9200` 连接。Yerd 不会为你安装 Laravel Scout 驱动或 PHP 客户端，Elasticsearch 也没有可以放进你的 PATH 的命令行客户端。
+
+```sh
+yerd service available                        # the newest 9.x and the newest 8.19.x
+yerd service install elasticsearch 9.6.0      # download, verify, install and start
+curl -s http://127.0.0.1:9200/                # the node answers with its version
+```
+
+::: info 许可：Elastic License 2.0，从 Elastic 下载
+Elasticsearch 由 Elasticsearch B.V. 依据 [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license) 授权。Yerd 不为它托管或再分发任何内容：每次安装都会通过 Yerd 的[出站代理](./corporate-networks)设置，直接从 Elastic 的服务器（版本列表来自 `artifacts-api.elastic.co`，下载来自 `artifacts.elastic.co`）下载 Elastic 官方未经修改的 tarball，并在解压前根据 Elastic 在其旁边发布的 SHA-512 进行校验。未通过校验的 tarball 会中止安装。安装 Elasticsearch 时会显示一行说明：CLI 会在 `install`、`change-version`、`update` 和 `add` 时打印它，桌面应用会在**添加服务**对话框中显示它，`yerd init` 会把它加入应用输出中。
+:::
+
+### 版本 {#elasticsearch-versions}
+
+版本列表提供**最新发布的 9.x 和最新发布的 8.19.x**。Yerd 读取 Elastic 的版本列表，并在提供每个候选版本之前检查它的下载是否确实已为你的平台发布，因此 Elastic 已宣布但尚未上传的版本会被跳过，改为提供它之前的那个版本。Elastic 只为 **Apple 芯片的 macOS** 以及 **x86_64 和 arm64 的 Linux** 发布构建；它已不再为 Intel Mac 发布构建，因此无法在 Intel Mac 上安装 Elasticsearch。
+
+在 CLI 中，`install`、`change-version` 和 `add` 接受来自 `yerd service available` 的确切版本号。在 [`.yerd.toml`](./project-file) 中则应固定一个主版本或 8.19 版本系列：
+
+```toml
+[services]
+elasticsearch = "9"   # or "8.19"
+```
+
+下载大小约为 **500-850 MB**，取决于版本和平台；每个已安装的版本约占 **950 MB**；安装期间 tarball 和解压后的副本会同时存在，因此需要短暂占用约 **1.8 GB** 的可用空间。
+
+### 安全 {#elasticsearch-security}
+
+::: danger 安全功能已关闭
+Yerd 运行 Elasticsearch 时关闭了它的安全功能：纯 HTTP，没有密码也没有 TLS，只绑定到 `127.0.0.1`。本机上运行的任何程序都能读取和更改每一个索引。切勿把端口 `9200`（或传输端口）转发或暴露到网络上，也不要载入生产数据或机密。
+:::
+
+不支持重新开启安全功能：`yerd service set` 会拒绝所有 `xpack.security.` 设置，`50-local.yml` 设置了其中之一时 `yerd doctor` 会发出警告。
+
+### 内存 {#elasticsearch-memory}
+
+Elasticsearch 默认把 JVM 堆大小设为机器内存的一半，因此 Yerd 把它限制为 **1 GiB**（`-Xms1g` 和 `-Xmx1g`），实际占用的内存约为 **1.5 GB**。机器学习已关闭，因此不会启动额外的 ML 进程；GeoIP 数据库下载器也已关闭，因此 Elasticsearch 自身不会发起任何出站连接。
+
+要给它更多堆内存，请在 Yerd 配置目录的 `jvm.options.d/`（`<state>/services/elasticsearch/config/jvm.options.d/`，其中 `<state>` 与[服务配置覆盖项](#service-configuration-overrides)中的相同）里，在 Yerd 的文件旁边添加你自己的文件，例如 `50-local.options`：
+
+```text
+-Xms2g
+-Xmx2g
+```
+
+Elasticsearch 按名称顺序读取那里的文件，后读取的优先，因此 `50-local.options` 高于 Yerd 的 `10-yerd-heap.options`。重启即可生效：`yerd service restart elasticsearch`。Yerd 每次启动时只重写它自己的文件，从不改动你的文件。环境变量 `ES_JAVA_OPTS` 中的堆设置会被忽略。
+
+### 数据与版本更改 {#elasticsearch-data}
+
+数据按主版本各存放在一个目录中（`<data>/services/elasticsearch/` 下的 `data-8` 和 `data-9`）。更新的 9.x 补丁版本或次版本（例如从 9.5 到 9.6）会保留数据：`yerd service update elasticsearch` 会提供它。在 8.19 和 9.x 之间切换时，会使用另一个主版本自己的数据目录，除非你以前运行过那个主版本，否则它是空的；旧主版本的索引保留在磁盘上，切换回去时就会回来，桌面应用在你切换时会提示这一点。Elasticsearch 拒绝打开由更新版本写入的数据，因此 Yerd 会在停止或安装任何内容之前，拒绝改用同一主版本上更旧的版本（例如从 9.6.0 到 9.5.9）：请安装该主版本更新的补丁版本，或者改为切换到另一个主版本。
+
+节点自己的日志和临时文件与它的配置一起放在状态目录中，从不放在安装目录内，`yerd service logs elasticsearch` 会显示节点日志。`yerd service uninstall elasticsearch <version>` 会保留数据目录；`--purge` 会删除该主版本的数据目录，清除最后一个已安装的版本时还会移除配置目录（连同其中的密钥库）和日志。
+
+### 配置覆盖项 {#elasticsearch-overrides}
+
+Elasticsearch 以 `elasticsearch.yml` 设置的形式接受[配置覆盖项](#service-configuration-overrides)。例如，要阻止 Elasticsearch 在笔记本电脑磁盘快满时把索引设为只读：
+
+```sh
+yerd service set elasticsearch cluster.routing.allocation.disk.threshold_enabled false
+yerd service restart elasticsearch
+```
+
+`yerd service set` 会渲染到 `conf.d/10-yerd.yml`，每个设置一行 `name: "value"`，你自己的手动编辑则放在 `conf.d/50-local.yml` 中，那里也可以使用嵌套的 YAML 块。Elasticsearch 没有 include 指令，因此 Yerd 每次启动时都会把这两个文件复制到它生成的 `elasticsearch.yml` 中，放在它自己的设置之后。每个设置在 Yerd 的设置、`yerd service set` 和 `50-local.yml` 中只能出现一次：遇到重复的键时，Elasticsearch 会拒绝启动，服务日志会指出是哪一个。因此 `50-local.yml` 不会像对其他引擎那样覆盖 `yerd service set` 的值：要把某个设置移到 `50-local.yml` 中，请先用 `yerd service unset elasticsearch <name>` 删除它（或在桌面应用的**配置覆盖项**卡片中删除）。
+
+以下设置由 Yerd 管理，因此 `yerd service set` 会拒绝它们，`50-local.yml` 设置了其中之一时 `yerd doctor` 会发出警告：`cluster.name`、`node.name`、`path.data`、`path.logs`、`network.host`、`network.bind_host`、`network.publish_host`、`http.host`、`http.bind_host`、`http.publish_host`、`transport.host`、`transport.bind_host`、`transport.publish_host`、`http.port`、`transport.port`、`discovery.type`、`discovery.seed_hosts`、`cluster.initial_master_nodes`、`xpack.ml.enabled`、`ingest.geoip.downloader.enabled`，`xpack.security.` 和 `transport.profiles.` 下的所有设置，以及这些名称的列表项形式，例如 `http.bind_host.0`。`yerd doctor` 逐行读取 `50-local.yml`，不会检查以嵌套 YAML 块形式写入的设置。
 
 ## PostgreSQL：基础构建与 PostGIS（`full`）构建 {#postgresql-base-and-postgis-full-builds}
 

@@ -23,6 +23,7 @@ mod db_native;
 pub mod detect_cache;
 pub mod download;
 pub mod dump_server;
+pub mod elasticsearch_install;
 pub mod error;
 pub mod ext_install;
 pub mod ffi_cache;

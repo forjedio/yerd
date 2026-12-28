@@ -343,7 +343,7 @@ secure = false
 
 ### `[services.<id>]` {#services-id}
 
-已安装的服务，每个引擎一个表，以其 `id`（`mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch` 或 `versitygw`）为键。未知的服务 id 无法通过校验（`UnknownService`）。见[服务与数据库](../guide/services)。
+已安装的服务，每个引擎一个表，以其 `id`（`mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch`、`elasticsearch` 或 `versitygw`）为键。未知的服务 id 无法通过校验（`UnknownService`）。见[服务与数据库](../guide/services)。
 
 | 键          | TOML 类型      | 含义                                               | 默认值  |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
@@ -381,9 +381,9 @@ enabled = true
 
 `[services.<id>.overrides]`（架构 v22）是一个字符串到字符串的映射，保存**引擎自身配置文件的自由格式指令**。每次启动时，Yerd 会把它们渲染到该服务的 `conf.d/10-yerd.<ext>` 附加文件中，Yerd 管理的配置会在自身设置*之后*包含该文件，因此对同一指令，覆盖项优先于 Yerd 的默认值。默认为空，为空时完全不写入文件。设置覆盖项不会重启任何东西：它在下一次启动/重启时生效，与 `port` 完全一样。
 
-只有基于配置文件的引擎接受覆盖项：`mysql`、`mariadb`、`postgres`、`redis` 和 `clickhouse`。每个引擎都有自己的方言：MySQL/MariaDB 用 `my.cnf` 行（`.cnf`），PostgreSQL 用 `postgresql.conf` 行，Redis 用 `redis.conf` 行（`.conf`），ClickHouse 则用 `<clickhouse>` 的顶层 XML 元素（`.xml`）；ClickHouse 只接受顶层服务器设置，因此带点的名称会被拒绝（见 [ClickHouse](../guide/services#clickhouse-overrides)）。Meilisearch、MongoDB 和 Reverb 由命令行参数/环境变量驱动，没有可覆盖的配置文件，因此不保存覆盖项。
+只有基于配置文件的引擎接受覆盖项：`mysql`、`mariadb`、`postgres`、`redis`、`clickhouse` 和 `elasticsearch`。每个引擎都有自己的方言：MySQL/MariaDB 用 `my.cnf` 行（`.cnf`），PostgreSQL 用 `postgresql.conf` 行，Redis 用 `redis.conf` 行（`.conf`），ClickHouse 则用 `<clickhouse>` 的顶层 XML 元素（`.xml`）；ClickHouse 只接受顶层服务器设置，因此带点的名称会被拒绝（见 [ClickHouse](../guide/services#clickhouse-overrides)）；Elasticsearch 则用扁平的 `elasticsearch.yml` 设置（`.yml`），由于 Elasticsearch 没有 include 指令，Yerd 会把它们复制到它生成的 `elasticsearch.yml` 中（见 [Elasticsearch](../guide/services#elasticsearch-overrides)）。Meilisearch、MongoDB 和 Reverb 由命令行参数/环境变量驱动，没有可覆盖的配置文件，因此不保存覆盖项。
 
-名称必须以字母或 `_` 开头，只能使用字母、数字、`.`、`_`、`-`。值不超过 512 字节，不含控制字符、`;` 或 `#`（并且除 PostgreSQL 和 ClickHouse 外不含引号字符，因为未配对的引号会中止整个配置的加载）。校验**只检查格式**：引擎是否接受某个指令由引擎自己决定。Yerd 通过类型化路径管理的指令是保留的：端口、数据目录、套接字、pid 文件、日志、MySQL/MariaDB 引导用的 `init-file`、回环绑定，以及引擎自身的 `include` 指令（对 ClickHouse 还包括它的其他监听器、用户和备份设置）。所有方言中的匹配都不区分大小写，MySQL 系列还会把 `-` 和 `_` 视为等同，因此 `Bind_Address` 与 `bind-address` 一样会被拒绝。
+名称必须以字母或 `_` 开头，只能使用字母、数字、`.`、`_`、`-`。值不超过 512 字节，不含控制字符、`;` 或 `#`（并且除 PostgreSQL、ClickHouse 和 Elasticsearch 外不含引号字符，因为未配对的引号会中止整个配置的加载）。校验**只检查格式**：引擎是否接受某个指令由引擎自己决定。Yerd 通过类型化路径管理的指令是保留的：端口、数据目录、套接字、pid 文件、日志、MySQL/MariaDB 引导用的 `init-file`、回环绑定，以及引擎自身的 `include` 指令（对 ClickHouse 还包括它的其他监听器、用户和备份设置；对 Elasticsearch 还包括集群和节点名称、发现、机器学习、GeoIP 下载器、所有 `xpack.security.` 和 `transport.profiles.` 设置，以及 `http.bind_host.0` 这样的列表项形式）。所有方言中的匹配都不区分大小写，MySQL 系列还会把 `-` 和 `_` 视为等同，因此 `Bind_Address` 与 `bind-address` 一样会被拒绝。
 
 ```toml
 [services.mysql.overrides]
@@ -977,7 +977,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, elasticsearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

@@ -245,6 +245,13 @@ pub fn versions_sharing_datadir(
         .collect()
 }
 
+/// A service's state dir: `state/services/<id>`. [`config_path`],
+/// [`confd_dir`] and [`log_path`] live in it.
+#[must_use]
+pub fn state_dir(dirs: &PlatformDirs, service_id: &str) -> PathBuf {
+    dirs.state.join("services").join(service_id)
+}
+
 /// The rendered config-file path: `state/services/<id>/<id>.conf`.
 #[must_use]
 pub fn config_path(dirs: &PlatformDirs, service_id: &str) -> PathBuf {
@@ -442,6 +449,25 @@ mod tests {
             cache: tmp.join("ca"),
             runtime: tmp.join("r"),
         }
+    }
+
+    #[test]
+    fn state_dir_holds_the_config_and_the_instance_log() {
+        let dirs = dirs_in(std::path::Path::new("/t"));
+        let state = state_dir(&dirs, "elasticsearch");
+        assert_eq!(state, PathBuf::from("/t/s/services/elasticsearch"));
+        assert_eq!(
+            config_path(&dirs, "elasticsearch").parent(),
+            Some(state.as_path())
+        );
+        assert_eq!(
+            instance_log_path(&dirs, "elasticsearch").parent(),
+            Some(state.as_path())
+        );
+        assert_eq!(
+            confd_dir(&dirs, "elasticsearch").parent(),
+            Some(state.as_path())
+        );
     }
 
     #[test]

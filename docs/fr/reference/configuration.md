@@ -383,7 +383,7 @@ La clé `path` est la chaîne de la racine de documents du site parqué, stocké
 ### `[services.<id>]` {#services-id}
 
 Services installés, une table par moteur, indexée par son `id`
-(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` ou `versitygw`). Un id de service inconnu fait échouer
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch` ou `versitygw`). Un id de service inconnu fait échouer
 la validation (`UnknownService`). Voir [Services et bases de données](../guide/services).
 
 | Clé         | Type TOML      | Signification                                      | Défaut  |
@@ -429,24 +429,30 @@ du fichier quand elle est vide. En définir une ne redémarre jamais rien : elle
 moteur au prochain démarrage ou redémarrage, exactement comme `port`.
 
 Seuls les moteurs dotés d'un fichier de configuration acceptent des surcharges : `mysql`, `mariadb`,
-`postgres`, `redis` et `clickhouse`. Chacun a son propre dialecte : des lignes `my.cnf`
+`postgres`, `redis`, `clickhouse` et `elasticsearch`. Chacun a son propre dialecte : des lignes `my.cnf`
 pour MySQL/MariaDB (`.cnf`), des lignes `postgresql.conf` pour PostgreSQL et des lignes
-`redis.conf` pour Redis (`.conf`), et des éléments XML de premier niveau de
+`redis.conf` pour Redis (`.conf`), des éléments XML de premier niveau de
 `<clickhouse>` pour ClickHouse (`.xml`), qui n'accepte que des réglages serveur de premier
 niveau : un nom à points est donc refusé (voir
-[ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB et Reverb sont
+[ClickHouse](../guide/services#clickhouse-overrides)), et des réglages
+`elasticsearch.yml` à plat pour Elasticsearch (`.yml`), que Yerd copie dans
+l'`elasticsearch.yml` qu'il génère car Elasticsearch n'a aucune directive
+d'inclusion (voir [Elasticsearch](../guide/services#elasticsearch-overrides)). Meilisearch, MongoDB et Reverb sont
 pilotés par argv/env ; ils n'ont donc aucun fichier de configuration à surcharger et n'en
 conservent aucune.
 
 Les noms doivent commencer par une lettre ou `_` et n'utiliser que des lettres, chiffres, `.`, `_`,
 `-`. Les valeurs font ≤ 512 octets, sans caractère de contrôle, `;` ni `#` (et, hors
-PostgreSQL et ClickHouse, sans guillemets : un guillemet non apparié fait échouer tout le chargement de
+PostgreSQL, ClickHouse et Elasticsearch, sans guillemets : un guillemet non apparié fait échouer tout le chargement de
 la configuration). La validation porte **uniquement sur la forme** : que le moteur accepte
 une directive relève du moteur. Les directives que Yerd gère via des chemins typés sont
 réservées : le port, le répertoire de données, le socket, le fichier pid, la journalisation,
 l'`init-file` d'amorçage de MySQL/MariaDB, l'écoute sur le loopback, et les directives
 `include` propres aux moteurs (pour ClickHouse, également ses autres écouteurs, ses
-utilisateurs et ses réglages de sauvegarde). La correspondance est insensible à la casse dans tous les
+utilisateurs et ses réglages de sauvegarde ; pour Elasticsearch, également les noms du
+cluster et du nœud, la découverte, l'apprentissage automatique, le téléchargeur GeoIP, tout
+réglage `xpack.security.` et `transport.profiles.`, et les formes en éléments de liste
+comme `http.bind_host.0`). La correspondance est insensible à la casse dans tous les
 dialectes, et la famille MySQL confond aussi `-` et `_` : `Bind_Address` est donc refusé
 tout comme `bind-address`.
 
@@ -1170,7 +1176,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, elasticsearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

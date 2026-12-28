@@ -29,6 +29,7 @@ use yerd_supervise::{ChildHandle, Clock, ExitReason, Listen, ProcessSpawner, Spa
 
 use crate::config_render;
 use crate::credentials;
+use crate::elasticsearch;
 use crate::error::ServiceError;
 use crate::health::ReadinessProbe;
 use crate::service::{LaunchContext, ReadinessKind, ServiceDefinition};
@@ -176,7 +177,7 @@ where
         }
 
         let id = def.id();
-        let paths = LaunchPaths::new(&self.dirs, id, wire_id);
+        let paths = LaunchPaths::new(&self.dirs, id, wire_id, def.uses_es_path_conf());
         let (program, versioned) =
             self.resolve_program(def.as_ref(), wire_id, version.as_ref(), program_override)?;
 
@@ -317,7 +318,10 @@ where
     }
 
     /// Lay out the dirs, bootstrap SQL and rendered config of a versioned
-    /// engine, or just the log directory of an unversioned app server.
+    /// engine, or just the log directory of an unversioned app server. An
+    /// engine that [`uses_es_path_conf`](ServiceDefinition::uses_es_path_conf)
+    /// also gets its config directory laid out ([`lay_out_es_path_conf`])
+    /// before the config is rendered into it.
     fn write_launch_files(
         &self,
         def: &dyn ServiceDefinition,
@@ -345,6 +349,13 @@ where
             &paths.log_path,
             &paths.socket,
         )?;
+        if def.uses_es_path_conf() {
+            lay_out_es_path_conf(
+                &version::state_dir(&self.dirs, def.id()),
+                &version::install_dir(&self.dirs, def.id(), v),
+                wire_id,
+            )?;
+        }
         if let Some(sql) = def.bootstrap_sql() {
             std::fs::write(&paths.init_file, sql.as_bytes()).map_err(|source| {
                 ServiceError::ConfigWrite {
@@ -933,14 +944,61 @@ struct LaunchPaths {
 }
 
 impl LaunchPaths {
-    fn new(dirs: &PlatformDirs, id: &str, wire_id: &str) -> Self {
+    /// `es_path_conf` puts the config at `<state>/config/elasticsearch.yml`,
+    /// inside the directory `ES_PATH_CONF` names, instead of `<state>/<id>.conf`.
+    fn new(dirs: &PlatformDirs, id: &str, wire_id: &str, es_path_conf: bool) -> Self {
+        let config_path = if es_path_conf {
+            version::state_dir(dirs, id)
+                .join(elasticsearch::CONFIG_DIR)
+                .join(elasticsearch::MAIN_CONFIG)
+        } else {
+            version::config_path(dirs, id)
+        };
         Self {
             log_path: version::instance_log_path(dirs, wire_id),
-            config_path: version::config_path(dirs, id),
+            config_path,
             socket: version::socket_path(dirs, id),
             init_file: version::init_file_path(dirs, id),
         }
     }
+}
+
+/// Lay out an Elasticsearch-style config directory under `state_dir`: create
+/// the `logs/` and `tmp/` dirs, copy the install's JVM and logging files into
+/// `config/` (overwriting, so a version change brings its own), and write the
+/// managed heap options. Other files a user keeps in `config/jvm.options.d/`
+/// are left alone.
+fn lay_out_es_path_conf(
+    state_dir: &std::path::Path,
+    install_dir: &std::path::Path,
+    wire_id: &str,
+) -> Result<(), ServiceError> {
+    let write_err = |path: &std::path::Path| {
+        let path = path.to_path_buf();
+        move |source| ServiceError::ConfigWrite {
+            path,
+            service: wire_id.to_owned(),
+            source,
+        }
+    };
+    for dir in [elasticsearch::LOGS_DIR, elasticsearch::TMP_DIR] {
+        let path = state_dir.join(dir);
+        std::fs::create_dir_all(&path).map_err(write_err(&path))?;
+    }
+    let config_dir = state_dir.join(elasticsearch::CONFIG_DIR);
+    for rel in elasticsearch::INSTALL_CONFIG_FILES {
+        let from = install_dir.join(rel);
+        let Some(name) = from.file_name() else {
+            continue;
+        };
+        let to = config_dir.join(name);
+        std::fs::copy(&from, &to).map_err(write_err(&from))?;
+    }
+    let heap = config_dir.join(elasticsearch::HEAP_OPTIONS_FILE);
+    if let Some(parent) = heap.parent() {
+        std::fs::create_dir_all(parent).map_err(write_err(parent))?;
+    }
+    std::fs::write(&heap, elasticsearch::HEAP_OPTIONS.as_bytes()).map_err(write_err(&heap))
 }
 
 /// Write a service's Yerd-owned config plus, for an override-capable type, its
@@ -952,6 +1010,8 @@ impl LaunchPaths {
 /// survives every restart, and recreating it when deleted keeps Redis' explicit
 /// `include` from naming a file that isn't there. The include line(s) go last in
 /// the main config, so the sidecars are read after Yerd's own settings and win.
+/// A dialect that [`inlines_sidecars`](service_directives::inlines_sidecars)
+/// has no include directive, so both sidecars' text is copied there instead.
 fn write_service_config(
     def: &dyn ServiceDefinition,
     wire_id: &str,
@@ -992,7 +1052,20 @@ fn write_service_config(
             })?;
         }
 
-        body.push_str(&config_render::render_include_lines(dialect, &confd));
+        if service_directives::inlines_sidecars(dialect) {
+            let local_text =
+                std::fs::read_to_string(&local).map_err(|source| ServiceError::ConfigWrite {
+                    path: local.clone(),
+                    service: wire_id.to_owned(),
+                    source,
+                })?;
+            body.push_str(&config_render::render_inlined_sidecars(
+                &managed_body,
+                &local_text,
+            ));
+        } else {
+            body.push_str(&config_render::render_include_lines(dialect, &confd));
+        }
     }
     std::fs::write(config_path, body.as_bytes()).map_err(|source| ServiceError::ConfigWrite {
         path: config_path.to_path_buf(),
@@ -1728,6 +1801,150 @@ mod tests {
 
         assert_eq!(std::fs::read_to_string(&config_path).unwrap(), "body\n");
         assert!(!version::confd_dir(&dirs, "meilisearch").exists());
+    }
+
+    /// A stand-in with the `elasticsearch` id, which `dialect_for` maps to
+    /// `ElasticsearchYml`, so the inline path runs before the real type exists.
+    struct EsLike;
+
+    impl ServiceDefinition for EsLike {
+        fn id(&self) -> &'static str {
+            "elasticsearch"
+        }
+        fn display_name(&self) -> &'static str {
+            "Elasticsearch"
+        }
+        fn kind(&self) -> crate::service::ServiceKind {
+            crate::service::ServiceKind::Search
+        }
+        fn multiplicity(&self) -> crate::service::Multiplicity {
+            crate::service::Multiplicity::Single
+        }
+        fn default_autostart(&self) -> bool {
+            true
+        }
+        fn default_port(&self) -> u16 {
+            9200
+        }
+        fn requires_version(&self) -> bool {
+            true
+        }
+        fn server_binary(&self) -> Option<&'static str> {
+            Some("elasticsearch")
+        }
+        fn supervisor_policy(&self) -> SupervisorPolicy {
+            SupervisorPolicy::database()
+        }
+        fn readiness(&self) -> ReadinessKind {
+            ReadinessKind::TcpConnect
+        }
+        fn plan_launch(
+            &self,
+            ctx: &LaunchContext<'_>,
+        ) -> Result<crate::service::LaunchPlan, ServiceError> {
+            Ok(crate::service::LaunchPlan {
+                command: StdCommand::new(ctx.program),
+                capture_output_to_log: true,
+            })
+        }
+    }
+
+    #[test]
+    fn write_service_config_inlines_the_sidecars_for_elasticsearch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let config_path = version::state_dir(&dirs, "elasticsearch")
+            .join("config")
+            .join("elasticsearch.yml");
+        std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        let local = version::local_override_path(&dirs, "elasticsearch", "yml");
+        std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+        std::fs::write(&local, "# mine\nnode.attr.zone: a\n").unwrap();
+        let overrides = BTreeMap::from([(
+            "indices.memory.index_buffer_size".to_owned(),
+            "20%".to_owned(),
+        )]);
+
+        write_service_config(
+            &EsLike,
+            "elasticsearch",
+            &dirs,
+            &config_path,
+            "base: 1\n",
+            &overrides,
+        )
+        .unwrap();
+
+        let main = std::fs::read_to_string(&config_path).unwrap();
+        let base_at = main.find("base: 1\n").unwrap();
+        let managed_at = main
+            .find("indices.memory.index_buffer_size: \"20%\"\n")
+            .unwrap();
+        let local_at = main.find("node.attr.zone: a\n").unwrap();
+        assert!(base_at < managed_at && managed_at < local_at, "{main}");
+        assert!(!main.contains("include"), "{main}");
+        assert!(version::managed_override_path(&dirs, "elasticsearch", "yml").is_file());
+    }
+
+    /// A fake install tree with the two config files the layout copies.
+    fn es_install(root: &std::path::Path) -> std::path::PathBuf {
+        let install = root.join("install");
+        std::fs::create_dir_all(install.join("config")).unwrap();
+        std::fs::write(install.join("config/jvm.options"), b"-XX:+UseG1GC\n").unwrap();
+        std::fs::write(
+            install.join("config/log4j2.properties"),
+            b"status = error\n",
+        )
+        .unwrap();
+        install
+    }
+
+    #[test]
+    fn lay_out_es_path_conf_creates_dirs_copies_files_and_writes_the_heap() {
+        let tmp = tempfile::tempdir().unwrap();
+        let install = es_install(tmp.path());
+        let state = tmp.path().join("state");
+        let config = state.join("config");
+        std::fs::create_dir_all(config.join("jvm.options.d")).unwrap();
+        std::fs::write(config.join("jvm.options"), b"stale\n").unwrap();
+        std::fs::write(config.join("jvm.options.d/50-local.options"), b"-Xmx2g\n").unwrap();
+
+        lay_out_es_path_conf(&state, &install, "elasticsearch").unwrap();
+
+        assert!(state.join("logs").is_dir());
+        assert!(state.join("tmp").is_dir());
+        for name in ["jvm.options", "log4j2.properties"] {
+            assert_eq!(
+                std::fs::read(config.join(name)).unwrap(),
+                std::fs::read(install.join("config").join(name)).unwrap(),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(config.join("jvm.options.d/10-yerd-heap.options")).unwrap(),
+            "-Xms1g\n-Xmx1g\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(config.join("jvm.options.d/50-local.options")).unwrap(),
+            "-Xmx2g\n"
+        );
+    }
+
+    #[test]
+    fn lay_out_es_path_conf_fails_on_a_missing_install_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let install = es_install(tmp.path());
+        std::fs::remove_file(install.join("config/log4j2.properties")).unwrap();
+        let state = tmp.path().join("state");
+        std::fs::create_dir_all(state.join("config")).unwrap();
+
+        match lay_out_es_path_conf(&state, &install, "elasticsearch") {
+            Err(ServiceError::ConfigWrite { path, service, .. }) => {
+                assert!(path.ends_with("config/log4j2.properties"), "{path:?}");
+                assert_eq!(service, "elasticsearch");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
     }
 
     #[test]

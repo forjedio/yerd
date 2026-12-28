@@ -13,18 +13,18 @@ use std::time::Instant;
 use yerd_services::mongodb::MongoHost;
 use yerd_services::{
     available_versions, client, current_os_arch, listing_url, newer_patch, version as svc_version,
-    ReleaseSource, ServiceDefinition, ServiceError, ServiceVersion,
+    Arch, Os, ReleaseSource, ServiceDefinition, ServiceError, ServiceVersion,
 };
 use yerd_supervise::Downloader;
 
 use crate::state::DaemonState;
 
-/// Fetch Yerd's services listing and, when `MongoDB` or `ClickHouse` is
-/// installed, its own release source, and refresh the cache. Skipped when no
+/// Fetch Yerd's services listing and, when `MongoDB`, `ClickHouse` or
+/// Elasticsearch is installed, its own release source, and refresh the cache. Skipped when no
 /// versioned service is installed; a source that fails to fetch keeps its
 /// previous entries.
 pub(crate) async fn poll_and_refresh(state: &DaemonState, dl: &Arc<dyn Downloader>) {
-    refresh(state, dl, crate::mongodb_install::host()).await;
+    refresh(state, dl, crate::mongodb_install::host(), current_os_arch()).await;
 }
 
 /// The newer patch label `def` can move to, from the cache (no network). The
@@ -41,12 +41,13 @@ pub(crate) async fn pending(
     newer_patch(def.datadir_scope(), &current, cache.get(def.id())?)
 }
 
-/// [`poll_and_refresh`] with the `MongoDB` host given, so tests don't read the
-/// machine's `os-release`.
+/// [`poll_and_refresh`] with the `MongoDB` and Elasticsearch hosts given, so
+/// tests don't read the machine's `os-release` or architecture.
 async fn refresh(
     state: &DaemonState,
     dl: &Arc<dyn Downloader>,
     host: Result<MongoHost, ServiceError>,
+    elastic_host: Result<(Os, Arch), ServiceError>,
 ) {
     let reg = crate::services::registry();
     let installed = svc_version::discover_installed(&state.dirs, &reg).unwrap_or_default();
@@ -60,6 +61,7 @@ async fn refresh(
     };
     let wants_listing = installed_from(ReleaseSource::YerdListing);
     let wants_clickhouse = installed_from(ReleaseSource::ClickHouseReleases);
+    let wants_elasticsearch = installed_from(ReleaseSource::ElasticArtifacts);
     let mongo_host = if installed_from(ReleaseSource::MongoDbFeed) {
         host.map_err(|e| tracing::debug!(error = %e, "no MongoDB host, skipping its update check"))
             .ok()
@@ -67,7 +69,7 @@ async fn refresh(
         None
     };
 
-    let (listing, mongodb, clickhouse) = tokio::join!(
+    let (listing, mongodb, clickhouse, elasticsearch) = tokio::join!(
         async {
             if wants_listing {
                 Some(listing_releases(dl.as_ref()).await)
@@ -95,7 +97,8 @@ async fn refresh(
             } else {
                 None
             }
-        }
+        },
+        elasticsearch_labels(dl.as_ref(), wants_elasticsearch, elastic_host)
     );
 
     let mut fresh: BTreeMap<String, Vec<ServiceVersion>> = BTreeMap::new();
@@ -134,7 +137,49 @@ async fn refresh(
         }
         None => {}
     }
+    if let Some(versions) = elasticsearch {
+        for def in reg
+            .iter()
+            .filter(|d| d.release_source() == ReleaseSource::ElasticArtifacts)
+        {
+            fresh.insert(def.id().to_owned(), versions.clone());
+        }
+    }
     state.service_releases.write().await.extend(fresh);
+}
+
+/// Elasticsearch's offered labels for `host` when `wants` (an Elastic-sourced
+/// engine is installed), or `None` when not wanted or the poll failed
+/// (logged), so the cached entry is kept.
+async fn elasticsearch_labels(
+    dl: &dyn Downloader,
+    wants: bool,
+    host: Result<(Os, Arch), ServiceError>,
+) -> Option<Vec<ServiceVersion>> {
+    if !wants {
+        return None;
+    }
+    let host = host
+        .map_err(
+            |e| tracing::debug!(error = %e, "no Elasticsearch host, skipping its update check"),
+        )
+        .ok()?;
+    match tokio::time::timeout(
+        crate::services::ELASTICSEARCH_FEED_TIMEOUT,
+        crate::elasticsearch_install::available(dl, host),
+    )
+    .await
+    {
+        Ok(Ok(versions)) => Some(versions),
+        Ok(Err(e)) => {
+            tracing::debug!(error = %e, "Elasticsearch update poll failed, keeping cached versions");
+            None
+        }
+        Err(_) => {
+            tracing::debug!("Elasticsearch update poll timed out, keeping cached versions");
+            None
+        }
+    }
 }
 
 /// Every listing-sourced versioned engine's labels for this platform.
@@ -330,5 +375,66 @@ mod tests {
         let offline: Arc<dyn Downloader> = Arc::new(UrlDl::default());
         poll_and_refresh(&state, &offline).await;
         assert_eq!(clickhouse_pending(&state).await, Some(v("26.8.78.4")));
+    }
+
+    /// Elastic's version API plus a published `.sha512` for each offered
+    /// version on every CI host.
+    /// A host Elastic publishes builds for, so the test doesn't depend on the
+    /// machine running it.
+    const ES_HOST: (Os, Arch) = (Os::Linux, Arch::X86_64);
+
+    fn elastic_routes() -> UrlDl {
+        let mut dl = UrlDl::default().with(
+            yerd_services::elasticsearch::VERSIONS_URL,
+            r#"{"versions":["8.19.26","8.19.27","9.5.9","9.6.0"]}"#,
+        );
+        for platform in ["darwin-aarch64", "linux-x86_64", "linux-aarch64"] {
+            for version in ["8.19.27", "9.6.0"] {
+                dl = dl.with(
+                    &yerd_services::elasticsearch::sha512_url(&v(version), platform),
+                    "digest",
+                );
+            }
+        }
+        dl
+    }
+
+    #[tokio::test]
+    async fn poll_finds_newer_elasticsearch_patches_on_each_major() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        for version in ["9.5.9", "8.19.26"] {
+            let bin =
+                svc_version::install_dir(&state.dirs, "elasticsearch", &v(version)).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("elasticsearch"), b"#!fake").unwrap();
+        }
+        let dl: Arc<dyn Downloader> = Arc::new(elastic_routes());
+
+        refresh(&state, &dl, crate::mongodb_install::host(), Ok(ES_HOST)).await;
+
+        let def = crate::services::registry().get("elasticsearch").unwrap();
+        let installed = [v("8.19.26"), v("9.5.9")];
+        assert_eq!(
+            pending(&state, def.as_ref(), &installed, Some("9.5.9")).await,
+            Some(v("9.6.0"))
+        );
+        assert_eq!(
+            pending(&state, def.as_ref(), &installed, Some("8.19.26")).await,
+            Some(v("8.19.27"))
+        );
+
+        let offline: Arc<dyn Downloader> = Arc::new(UrlDl::default());
+        refresh(
+            &state,
+            &offline,
+            crate::mongodb_install::host(),
+            Ok(ES_HOST),
+        )
+        .await;
+        assert_eq!(
+            pending(&state, def.as_ref(), &installed, Some("9.5.9")).await,
+            Some(v("9.6.0"))
+        );
     }
 }

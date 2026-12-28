@@ -9,9 +9,10 @@
 //! written through a symlink, symlinks must point inside the tree, hard links
 //! must name a regular file already inside it, and setuid/setgid bits and
 //! group/other write bits are stripped. Integrity is TLS-only (no sha pinning), as for
-//! PHP. `MongoDB` and `ClickHouse` are the exceptions: they come from the
-//! vendor's own downloads via [`crate::mongodb_install`] and
-//! [`crate::clickhouse_install`], which verify each download's SHA-256 and
+//! PHP. `MongoDB`, `ClickHouse` and Elasticsearch are the exceptions: they come
+//! from the vendor's own downloads via [`crate::mongodb_install`],
+//! [`crate::clickhouse_install`] and [`crate::elasticsearch_install`], which
+//! verify each download's published SHA-256 (SHA-512 for Elasticsearch) and
 //! reuse [`place_install`] and [`extract_tar_gz`] here.
 
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use yerd_php::{is_safe_link_target, is_safe_member};
 use yerd_supervise::Downloader;
 
 use yerd_platform::PlatformDirs;
+use yerd_services::elasticsearch;
 use yerd_services::version::{self, VERSION_MARKER};
 use yerd_services::{
     client, current_os_arch, listing_url, resolve_from_listing, DatadirScope, ReleaseSource,
@@ -58,7 +60,9 @@ pub(crate) async fn install_lock() -> InstallGuard {
 /// A type whose [`ReleaseSource`] is `MongoDbFeed` is installed from
 /// `MongoDB`'s own feed by [`crate::mongodb_install::install`] instead, and
 /// one whose source is `ClickHouseReleases` from `ClickHouse`'s GitHub
-/// releases by [`crate::clickhouse_install::install`].
+/// releases by [`crate::clickhouse_install::install`], and one whose source is
+/// `ElasticArtifacts` from Elastic's downloads by
+/// [`crate::elasticsearch_install::install`].
 pub async fn install(
     service_id: &str,
     server_binary: Option<&str>,
@@ -96,6 +100,9 @@ pub(crate) async fn install_holding_lock(
             &crate::clickhouse_install::RunVersion,
         )
         .await;
+    }
+    if source == Some(ReleaseSource::ElasticArtifacts) {
+        return crate::elasticsearch_install::install(version, dirs, dl, current_os_arch()?).await;
     }
 
     let server_binary = server_binary.ok_or_else(|| ServiceError::Unsupported {
@@ -206,8 +213,10 @@ pub fn uninstall(
 }
 
 /// After a purge of an engine's last installed version, delete its per-service
-/// state files (log, rendered config, `conf.d`, init SQL), then remove the
-/// engine's state, data and runtime dirs if they are now empty.
+/// state files (log, rendered config, `conf.d`, init SQL), plus for an engine
+/// that [`uses_es_path_conf`](yerd_services::ServiceDefinition::uses_es_path_conf)
+/// its `config/` (which holds the keystore), `logs/` and `tmp/` dirs, then
+/// remove the engine's state, data and runtime dirs if they are now empty.
 ///
 /// It never removes a datadir or install dir: a datadir the user kept from an
 /// earlier plain uninstall keeps the service root alive. It must not
@@ -229,6 +238,20 @@ pub(crate) fn remove_service_leftovers(
     }
     let confd = version::confd_dir(dirs, service_id);
     remove_if_present(std::fs::remove_dir_all(&confd), &confd)?;
+    let es_path_conf = ServiceRegistry::builtin()
+        .get(service_id)
+        .is_some_and(|d| d.uses_es_path_conf());
+    if es_path_conf {
+        let state = version::state_dir(dirs, service_id);
+        for dir in [
+            elasticsearch::CONFIG_DIR,
+            elasticsearch::LOGS_DIR,
+            elasticsearch::TMP_DIR,
+        ] {
+            let path = state.join(dir);
+            remove_if_present(std::fs::remove_dir_all(&path), &path)?;
+        }
+    }
     let socket = version::socket_path(dirs, service_id);
     for dir in [
         log.parent(),
@@ -972,6 +995,35 @@ mod tests {
             }
             assert!(!runtime.exists(), "{case}");
         }
+    }
+
+    #[test]
+    fn remove_service_leftovers_clears_the_elasticsearch_config_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut dirs = dirs_in(tmp.path());
+        dirs.state = dirs.data.clone();
+        let id = "elasticsearch";
+        let state = version::state_dir(&dirs, id);
+        let files = [
+            state.join("config/elasticsearch.yml"),
+            state.join("config/elasticsearch.keystore"),
+            state.join("config/jvm.options.d/10-yerd-heap.options"),
+            state.join("logs/yerd.json"),
+            state.join("tmp/geoip-databases/x"),
+            version::log_path(&dirs, id),
+            version::confd_dir(&dirs, id).join("50-local.yml"),
+        ];
+        for file in &files {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"x").unwrap();
+        }
+
+        remove_service_leftovers(id, &dirs).unwrap();
+
+        for dir in ["config", "logs", "tmp"] {
+            assert!(!state.join(dir).exists(), "{dir}");
+        }
+        assert!(!version::service_root(&dirs, id).exists());
     }
 
     #[test]

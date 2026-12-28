@@ -1042,6 +1042,15 @@ mod tests {
     }
 
     #[test]
+    fn services_accept_elasticsearch() {
+        let file = ProjectFile::from_toml("[services]\nelasticsearch = \"9\"").unwrap();
+        assert_eq!(
+            file.services.get("elasticsearch").map(String::as_str),
+            Some("9")
+        );
+    }
+
+    #[test]
     fn unknown_key_error_names_the_key() {
         let err = ProjectFile::from_toml("colour = \"blue\"").unwrap_err();
         assert!(err.to_string().contains("colour"), "{err}");

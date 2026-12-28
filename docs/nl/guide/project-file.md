@@ -175,14 +175,16 @@ overeen met elke `8.x`, en `"*"` met elke versie.
 - Er zijn alleen andere versies geïnstalleerd, of de service is ingesteld op een
   versie die niet past: een waarschuwing, en er wordt niets omgezet.
 
-De engines zijn `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis` en
-`meilisearch`. Zet voor `mongodb` een major- of minorversie vast (`mongodb = "8"`):
+De engines zijn `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`,
+`meilisearch` en `elasticsearch`. Zet voor `mongodb` een major- of minorversie vast (`mongodb = "8"`):
 MongoDB biedt alleen de huidige patch van elke releaselijn aan, dus een volledige
 patchversie kan niet meer nieuw worden geïnstalleerd zodra de volgende uitkomt.
 Een passende versie die al is geïnstalleerd, voldoet nog steeds, omdat
 geïnstalleerde versies eerst worden gecontroleerd. Zet voor `clickhouse` een
 releaselijn vast (`clickhouse = "26.8"`): ClickHouse biedt alleen de nieuwste patch
-aan van elke lijn die het vermeldt. Toepassen maakt geen databases
+aan van elke lijn die het vermeldt. Zet voor `elasticsearch` een major of de
+8.19-lijn vast (`elasticsearch = "9"` of `"8.19"`): Elasticsearch biedt alleen de
+nieuwste gepubliceerde 9.x en 8.19.x aan. Toepassen maakt geen databases
 aan; gebruik daarvoor [`yerd db create`](../reference/cli/db).
 
 ## Het bestand synchroon houden {#keeping-the-file-in-sync}

@@ -61,7 +61,8 @@ KDE proxy settings are not read; set the proxy manually instead.
   builds and extensions), Node, pnpm, Bun, Composer, service engines
   (including MongoDB and `mongosh` from MongoDB's own servers and feeds, and
   ClickHouse from its GitHub releases: `api.github.com`, `github.com` and
-  `release-assets.githubusercontent.com`),
+  `release-assets.githubusercontent.com`, and Elasticsearch from Elastic:
+  `artifacts-api.elastic.co` and `artifacts.elastic.co`),
   cloudflared, ngrok, zrok, the WordPress version list, Yerd's own self-update, and the
   Cloudflare API calls behind named tunnels.
 - The tools the daemon runs while creating sites or installing tools: Composer,

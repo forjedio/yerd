@@ -3749,10 +3749,20 @@ mod tests {
     use yerd_ipc::ErrorCode;
 
     #[test]
-    fn license_notice_is_only_shown_for_mongodb_installs() {
+    fn license_notice_is_shown_for_mongodb_and_elasticsearch_installs() {
         use clap::Parser as _;
         let notice = Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE_ID);
+        let elastic = Some(yerd_services::elasticsearch::LICENSE_NOTICE_ID);
         for (args, want) in [
+            (
+                vec!["yerd", "service", "install", "elasticsearch", "9.6.0"],
+                elastic,
+            ),
+            (
+                vec!["yerd", "service", "add", "--type", "elasticsearch"],
+                elastic,
+            ),
+            (vec!["yerd", "service", "update", "elasticsearch"], elastic),
             (
                 vec!["yerd", "service", "install", "mongodb", "8.0.38"],
                 notice,

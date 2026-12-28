@@ -381,7 +381,7 @@ The `path` key is the parked site's document-root string, stored **byte-exact an
 ### `[services.<id>]`
 
 Installed services, one table per engine, keyed by its `id`
-(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`, or `versitygw`). An unknown service id fails
 validation (`UnknownService`). See [Services & Databases](../guide/services).
 
 | Key         | TOML type      | Meaning                                            | Default |
@@ -427,24 +427,28 @@ empty. Setting one never restarts anything: it reaches the engine on the next
 start/restart, exactly like `port`.
 
 Only the config-backed engines accept overrides - `mysql`, `mariadb`,
-`postgres`, `redis` and `clickhouse`. Each has its own dialect: `my.cnf` lines
+`postgres`, `redis`, `clickhouse` and `elasticsearch`. Each has its own dialect: `my.cnf` lines
 for MySQL/MariaDB (`.cnf`), `postgresql.conf` lines for PostgreSQL and
-`redis.conf` lines for Redis (`.conf`), and top-level XML elements of
+`redis.conf` lines for Redis (`.conf`), top-level XML elements of
 `<clickhouse>` for ClickHouse (`.xml`), which takes top-level server settings
 only, so a dotted name is refused (see
-[ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB and
+[ClickHouse](../guide/services#clickhouse-overrides)), and flat
+`elasticsearch.yml` settings for Elasticsearch (`.yml`), which Yerd copies into
+the `elasticsearch.yml` it generates because Elasticsearch has no include
+directive (see [Elasticsearch](../guide/services#elasticsearch-overrides)). Meilisearch, MongoDB and
 Reverb are argv/env driven, so they have no config file to override and keep
 none.
 
 Names must start with a letter or `_` and use only letters, digits, `.`, `_`,
 `-`. Values are ≤ 512 bytes with no control characters, `;`, or `#` (and, outside
-PostgreSQL and ClickHouse, no quote characters - an unbalanced quote aborts the whole config
+PostgreSQL, ClickHouse and Elasticsearch, no quote characters - an unbalanced quote aborts the whole config
 load). Validation is **shape only**: whether the engine accepts a directive is
 the engine's business. Directives Yerd manages through typed paths are reserved -
 the port, the data directory, the socket, the pid file, logging, the
 MySQL/MariaDB bootstrap `init-file`, the loopback binding, and the engines' own
 `include` directives (for ClickHouse also its other listeners, users and
-backups settings). Matching is case-insensitive in every dialect, and the
+backups settings; for Elasticsearch also the cluster and node names, discovery,
+machine learning, the GeoIP downloader, every `xpack.security.` and `transport.profiles.` setting, and list-item forms such as `http.bind_host.0`). Matching is case-insensitive in every dialect, and the
 MySQL family also folds `-` and `_`, so `Bind_Address` is refused just as
 `bind-address` is.
 
@@ -1155,7 +1159,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, elasticsearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

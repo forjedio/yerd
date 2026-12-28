@@ -3129,6 +3129,7 @@
       "downgradeBlocked": "{name} 无法降级，v{target} 无法读取 v{current} 写入的数据。请选择更新的版本。",
       "meilisearch": "Meilisearch 版本间的索引需手动重建。上一版本的数据会保留，请使用 Laravel Scout 重建索引。",
       "postgresMajor": "将安装 v{target}，用它重启 {name}，并移除 v{current}。PostgreSQL {targetMajor} 会以空数据库集群启动。PostgreSQL {currentMajor} 的数据库会保留在磁盘上，切回 {currentMajor}.x 版本后即可继续使用。",
+      "elasticsearchMajor": "将安装 v{target}，用它重启 {name}，并移除 v{current}。Elasticsearch {targetMajor} 使用独立的数据目录，首次运行 {targetMajor}.x 时该目录为空。Elasticsearch {currentMajor} 的索引会保留在磁盘上，切回 {currentMajor}.x 版本后即可继续使用。",
       "mongodbLine": "将安装 v{target}，用它重启 {name}，并移除 v{current}。MongoDB {targetLine} 使用独立的数据目录，首次运行 {targetLine} 时该目录为空。MongoDB {from} 的数据会保留在磁盘上，切回 {from} 后即可继续使用。",
       "clickhouseLine": "将安装 v{target}，用它重启 {name}，并移除 v{current}。ClickHouse {targetLine} 使用独立的数据目录，首次运行 {targetLine} 时该目录为空。ClickHouse {from} 的数据会保留在磁盘上，切回 {from} 后即可继续使用。",
       "default": "将安装所选版本，用它重启服务，并移除当前版本。已存储的数据会保留。",

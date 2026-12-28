@@ -471,10 +471,12 @@ every engine - so what this module guarantees is narrower and more important:
 **an override can never corrupt a generated config file**.
 
 ```rust
-pub enum OverrideDialect { MyCnf, PostgresConf, RedisConf, ClickHouseXml }
+pub enum OverrideDialect { MyCnf, PostgresConf, RedisConf, ClickHouseXml, ElasticsearchYml }
 
 pub fn dialect_for(type_id: &str) -> Option<OverrideDialect>;   // None = accepts no overrides
 pub const fn file_ext(dialect: OverrideDialect) -> &'static str;
+pub const fn inlines_sidecars(dialect: OverrideDialect) -> bool;
+pub fn yaml_quote(value: &str) -> String;
 pub fn reserved(dialect: OverrideDialect, name: &str) -> Option<&'static str>;  // hint if denied
 pub fn validate_name(name: &str) -> Result<(), OverrideError>;
 pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), OverrideError>;
@@ -502,6 +504,15 @@ pointing nested settings, and query settings under `<profiles><default>`, at
 root, since ClickHouse refuses to start on an empty or rootless file in
 `conf.d`.
 
+`ElasticsearchYml` (`elasticsearch`, extension `yml`) renders each override as
+one flat `name: "value"` line, with `yaml_quote` escaping `\` and `"`, so quote
+characters are accepted. Elasticsearch has no include directive, so
+`inlines_sidecars` is true for it alone: [`yerd-services`](./yerd-services)
+copies both sidecars into the generated `elasticsearch.yml` rather than
+including them. `reserved` covers every key Yerd writes there, because
+Elasticsearch refuses a duplicate key, plus every setting under the
+`xpack.security.` prefix. Its local stub is all comments.
+
 Validation is the **injection boundary**, and it runs four times: when an
 override is set (CLI and daemon), when the config is loaded from disk
 (`yerd-config`, leniently - a bad entry is dropped rather than failing the
@@ -525,7 +536,9 @@ reserved directive or parses as no directive at all. For `ClickHouseXml` it
 runs a minimal tag scan instead (comments and `<?...?>` / `<!...>` markup
 skipped, no CDATA handling): a reserved element opened as a direct child of the
 root is flagged at its line, and nesting that doesn't balance is reported once
-as malformed. [`yerd-doctor`](./yerd-doctor)
+as malformed. For `ElasticsearchYml` it reads flat `key: value` lines only:
+indented lines, list items, document markers and valueless `key:` block
+openers are skipped, so nested YAML is not checked. [`yerd-doctor`](./yerd-doctor)
 turns each into a `ServiceOverrideInvalid` warning; the remedy is the user's own
 editor, since rewriting the file would undo their work.
 

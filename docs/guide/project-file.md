@@ -169,13 +169,15 @@ any version.
 - Only other versions are installed, or the service is set to run one that
   doesn't match: a warning, and nothing is switched.
 
-The engines are `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`
-and `meilisearch`. For `mongodb`, pin a major or minor (`mongodb = "8"`): MongoDB
+The engines are `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`,
+`meilisearch` and `elasticsearch`. For `mongodb`, pin a major or minor (`mongodb = "8"`): MongoDB
 only offers the current patch of each release line, so a full patch can't be
 newly installed once the next one ships. A matching version that is already
 installed still satisfies the pin, since installed versions are checked first.
 For `clickhouse`, pin a release line (`clickhouse = "26.8"`): ClickHouse offers
-only the newest patch of each line it lists.
+only the newest patch of each line it lists. For `elasticsearch`, pin a major
+or the 8.19 line (`elasticsearch = "9"` or `"8.19"`): Elasticsearch offers only
+the newest published 9.x and 8.19.x.
 Apply doesn't create databases; use [`yerd db create`](../reference/cli/db).
 
 ## Keeping the file in sync

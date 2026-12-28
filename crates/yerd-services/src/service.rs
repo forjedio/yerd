@@ -23,6 +23,7 @@ use yerd_supervise::supervisor::{StopProtocol, SupervisorPolicy};
 use crate::client::{ClientDefaults, ClientTools};
 use crate::config_render;
 use crate::credentials::RootCredentials;
+use crate::elasticsearch;
 use crate::error::ServiceError;
 use crate::mongodb;
 use crate::snapshot::ArchiveKind;
@@ -69,6 +70,9 @@ pub enum ReleaseSource {
     /// `ClickHouse`'s official GitHub Releases, read by [`crate::clickhouse`];
     /// nothing is re-hosted by Yerd.
     ClickHouseReleases,
+    /// Elastic's artifacts API and downloads, read by [`crate::elasticsearch`];
+    /// nothing is re-hosted by Yerd.
+    ElasticArtifacts,
 }
 
 /// How a service's mutable data is isolated from installed binary versions.
@@ -112,6 +116,8 @@ pub enum ReadinessKind {
     TcpConnect,
     /// versitygw `GET` [`VERSITYGW_HEALTH_PATH`] returning HTTP 200.
     VersityGwHealth,
+    /// Elasticsearch `GET /` returning HTTP 200.
+    ElasticsearchRoot,
 }
 
 /// The SQL dialect of a database-capable service, returned by
@@ -323,6 +329,25 @@ pub trait ServiceDefinition: Send + Sync + 'static {
         false
     }
 
+    /// Whether the engine reads an Elasticsearch-style config directory
+    /// (`ES_PATH_CONF`), which the manager lays out from the
+    /// [`crate::elasticsearch`] constants before every start. True only for
+    /// Elasticsearch.
+    fn uses_es_path_conf(&self) -> bool {
+        false
+    }
+
+    /// Whether the engine refuses to open a datadir that a newer version has
+    /// written, even within one datadir scope. A failed update then can't fall
+    /// back to the previous version: once the new one has touched the shared
+    /// datadir the old one won't start on it, so the update keeps the new
+    /// version installed and selected instead of rolling back. True only for
+    /// Elasticsearch, whose node metadata is stamped with the last version
+    /// that ran ("cannot downgrade a node from version").
+    fn datadir_refuses_older_versions(&self) -> bool {
+        false
+    }
+
     /// One-time init-tool arguments populating the fresh `staging` datadir.
     /// Empty for a type with no init step.
     fn init_args(&self, staging: &std::path::Path) -> Vec<OsString> {
@@ -431,8 +456,8 @@ pub struct ServiceRegistry {
 
 impl ServiceRegistry {
     /// The built-in registry: the database/cache/search engines, `MongoDB`,
-    /// `ClickHouse`, the versitygw S3 gateway, and the Reverb per-site app
-    /// server.
+    /// `ClickHouse`, Elasticsearch, the versitygw S3 gateway, and the Reverb
+    /// per-site app server.
     #[must_use]
     pub fn builtin() -> Self {
         Self {
@@ -444,6 +469,7 @@ impl ServiceRegistry {
                 Arc::new(MongoDb),
                 Arc::new(ClickHouse),
                 Arc::new(Meilisearch),
+                Arc::new(Elasticsearch),
                 Arc::new(VersityGw),
                 Arc::new(Reverb),
             ],
@@ -883,6 +909,109 @@ impl ServiceDefinition for Meilisearch {
     }
 }
 
+/// Elasticsearch, installed from Elastic's official, unmodified builds under
+/// the Elastic License 2.0 (never re-hosted by Yerd).
+///
+/// The datadir is [`DatadirScope::Major`]: 9.x minor updates keep one datadir,
+/// while 8.19 and 9.x never share data. The server reads a Yerd-owned config
+/// directory through `ES_PATH_CONF` ([`ServiceDefinition::uses_es_path_conf`]),
+/// holding the rendered `elasticsearch.yml`, the install's JVM and logging
+/// files and a 1 GiB heap cap. It runs single-node on loopback with security,
+/// machine learning and the `GeoIP` downloader off.
+pub struct Elasticsearch;
+
+/// Inherited env the Elasticsearch launcher reads that would swap the bundled
+/// JDK (`ES_JAVA_HOME`) or override Yerd's heap cap (`ES_JAVA_OPTS`,
+/// `CLI_JAVA_OPTS`). The launcher itself already drops `JAVA_TOOL_OPTIONS`,
+/// `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS`.
+const ELASTICSEARCH_STRIPPED_ENV: &[&str] = &["ES_JAVA_HOME", "ES_JAVA_OPTS", "CLI_JAVA_OPTS"];
+
+impl ServiceDefinition for Elasticsearch {
+    fn id(&self) -> &'static str {
+        "elasticsearch"
+    }
+    fn display_name(&self) -> &'static str {
+        "Elasticsearch"
+    }
+    fn kind(&self) -> ServiceKind {
+        ServiceKind::Search
+    }
+    fn multiplicity(&self) -> Multiplicity {
+        Multiplicity::Single
+    }
+    fn default_autostart(&self) -> bool {
+        true
+    }
+    fn default_port(&self) -> u16 {
+        9200
+    }
+    fn requires_version(&self) -> bool {
+        true
+    }
+    fn server_binary(&self) -> Option<&'static str> {
+        Some("elasticsearch")
+    }
+    fn datadir_scope(&self) -> DatadirScope {
+        DatadirScope::Major
+    }
+    fn supervisor_policy(&self) -> SupervisorPolicy {
+        SupervisorPolicy::database()
+    }
+    fn readiness(&self) -> ReadinessKind {
+        ReadinessKind::ElasticsearchRoot
+    }
+    fn datadir_refuses_older_versions(&self) -> bool {
+        true
+    }
+    fn uses_es_path_conf(&self) -> bool {
+        true
+    }
+    fn render_config(
+        &self,
+        port: u16,
+        datadir: &std::path::Path,
+        _socket: &std::path::Path,
+        log_path: &std::path::Path,
+        _init_file: &std::path::Path,
+        _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
+    ) -> Option<String> {
+        Some(config_render::render_elasticsearch_yml(
+            port,
+            datadir,
+            &elasticsearch::logs_dir(log_path),
+        ))
+    }
+    fn release_source(&self) -> ReleaseSource {
+        ReleaseSource::ElasticArtifacts
+    }
+    fn license_notice_id(&self) -> Option<&'static str> {
+        Some(elasticsearch::LICENSE_NOTICE_ID)
+    }
+    /// Runs `bin/elasticsearch` in the foreground with `ES_PATH_CONF` at the
+    /// rendered config's directory and `ES_TMPDIR` beside the instance log.
+    /// Output is captured: the console appender is the instance log.
+    fn plan_launch(&self, ctx: &LaunchContext<'_>) -> Result<LaunchPlan, ServiceError> {
+        let Some(conf_dir) = ctx.config_path.parent() else {
+            return Err(ServiceError::Unsupported {
+                service: "elasticsearch".to_owned(),
+                detail: "Elasticsearch needs a config directory".to_owned(),
+            });
+        };
+        let mut command = base_command(ctx);
+        for key in ELASTICSEARCH_STRIPPED_ENV {
+            command.env_remove(key);
+        }
+        command
+            .env("ES_PATH_CONF", conf_dir)
+            .env("ES_TMPDIR", elasticsearch::tmp_dir(ctx.log_path));
+        Ok(LaunchPlan {
+            command,
+            capture_output_to_log: true,
+        })
+    }
+}
+
 /// `MongoDB` Community Server, installed from `MongoDB`'s own official,
 /// unmodified builds (SSPL licensed, never re-hosted by Yerd).
 ///
@@ -1264,6 +1393,7 @@ mod tests {
             "mongodb",
             "clickhouse",
             "meilisearch",
+            "elasticsearch",
             "versitygw",
             "reverb",
         ] {
@@ -1273,10 +1403,10 @@ mod tests {
     }
 
     #[test]
-    fn registry_has_eight_single_and_one_per_site() {
+    fn registry_has_nine_single_and_one_per_site() {
         let r = reg();
-        assert_eq!(r.iter().count(), 9);
-        assert_eq!(r.single_instance().count(), 8);
+        assert_eq!(r.iter().count(), 10);
+        assert_eq!(r.single_instance().count(), 9);
         for id in [
             "redis",
             "mysql",
@@ -1285,6 +1415,7 @@ mod tests {
             "mongodb",
             "clickhouse",
             "meilisearch",
+            "elasticsearch",
             "versitygw",
         ] {
             assert!(matches!(
@@ -1449,7 +1580,7 @@ mod tests {
 
     #[test]
     fn meilisearch_versitygw_and_reverb_expose_no_clients() {
-        for id in ["meilisearch", "versitygw", "reverb"] {
+        for id in ["meilisearch", "elasticsearch", "versitygw", "reverb"] {
             assert!(reg().get(id).unwrap().client_tools().is_none(), "{id}");
         }
     }
@@ -1781,6 +1912,10 @@ mod tests {
             reg().get("clickhouse").unwrap().datadir_scope(),
             DatadirScope::ReleaseLine
         );
+        assert_eq!(
+            reg().get("elasticsearch").unwrap().datadir_scope(),
+            DatadirScope::Major
+        );
         for id in ["redis", "mysql", "mariadb", "versitygw"] {
             assert_eq!(reg().get(id).unwrap().datadir_scope(), DatadirScope::Shared);
         }
@@ -1871,15 +2006,134 @@ mod tests {
     }
 
     #[test]
-    fn only_mongodb_has_a_license_notice() {
+    fn license_notices_per_engine() {
+        for d in reg().iter() {
+            let want = match d.id() {
+                "mongodb" => Some(mongodb::MONGODB_LICENSE_NOTICE_ID),
+                "elasticsearch" => Some(elasticsearch::LICENSE_NOTICE_ID),
+                _ => None,
+            };
+            assert_eq!(d.license_notice_id(), want, "{}", d.id());
+        }
+    }
+
+    #[test]
+    fn only_elasticsearch_uses_es_path_conf() {
         for d in reg().iter() {
             assert_eq!(
-                d.license_notice_id().is_some(),
-                d.id() == "mongodb",
+                d.uses_es_path_conf(),
+                d.id() == "elasticsearch",
                 "{}",
                 d.id()
             );
         }
+    }
+
+    #[test]
+    fn only_elasticsearch_refuses_older_versions_on_its_datadir() {
+        for d in reg().iter() {
+            assert_eq!(
+                d.datadir_refuses_older_versions(),
+                d.id() == "elasticsearch",
+                "{}",
+                d.id()
+            );
+        }
+    }
+
+    #[test]
+    fn elasticsearch_metadata() {
+        let d = reg().get("elasticsearch").unwrap();
+        assert_eq!(d.id(), "elasticsearch");
+        assert_eq!(d.display_name(), "Elasticsearch");
+        assert_eq!(d.kind(), ServiceKind::Search);
+        assert!(matches!(d.multiplicity(), Multiplicity::Single));
+        assert!(!d.requires_site());
+        assert!(d.default_autostart());
+        assert_eq!(d.default_port(), 9200);
+        assert!(d.default_secondary_port().is_none());
+        assert!(d.requires_version());
+        assert_eq!(d.server_binary(), Some("elasticsearch"));
+        assert_eq!(d.datadir_scope(), DatadirScope::Major);
+        assert_eq!(d.readiness(), ReadinessKind::ElasticsearchRoot);
+        assert_eq!(d.stop_protocol(), StopProtocol::GroupTerm);
+        assert_eq!(d.release_source(), ReleaseSource::ElasticArtifacts);
+        assert_eq!(
+            d.license_notice_id(),
+            Some("common-elasticsearch-license-notice")
+        );
+        assert!(d.uses_es_path_conf());
+        assert_eq!(
+            d.override_capability(),
+            Some(OverrideDialect::ElasticsearchYml)
+        );
+        assert!(d.client_tools().is_none());
+        assert!(d.init_binary().is_none());
+        assert!(d.as_database().is_none());
+        assert!(!d.uses_root_credentials());
+        assert!(!d.uses_unix_socket());
+        assert!(d.proxy_path().is_none());
+        let yml = d
+            .render_config(
+                9201,
+                std::path::Path::new("/d/data-9"),
+                std::path::Path::new("/s"),
+                std::path::Path::new("/st/elasticsearch.log"),
+                std::path::Path::new("/i"),
+                &[],
+                std::path::Path::new("/snapshots"),
+            )
+            .unwrap();
+        assert!(yml.contains("http.port: 9201\n"), "{yml}");
+        assert!(yml.contains("path.data: \"/d/data-9\"\n"), "{yml}");
+        assert!(yml.contains("path.logs: \"/st/logs\"\n"), "{yml}");
+    }
+
+    #[test]
+    fn elasticsearch_launch_sets_conf_and_tmp_and_strips_java_env() {
+        let ctx = LaunchContext {
+            port: 9200,
+            program: std::path::Path::new("/b/elasticsearch"),
+            config_path: std::path::Path::new("/st/config/elasticsearch.yml"),
+            datadir: std::path::Path::new("/d/data-9"),
+            log_path: std::path::Path::new("/st/elasticsearch.log"),
+            geo_env: &[],
+            cwd: None,
+            credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
+        };
+        let plan = Elasticsearch.plan_launch(&ctx).unwrap();
+        assert_eq!(plan.command.get_program(), "/b/elasticsearch");
+        assert_eq!(plan.command.get_args().count(), 0);
+        let env: std::collections::BTreeMap<String, Option<String>> = plan
+            .command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            env.get("ES_PATH_CONF"),
+            Some(&Some("/st/config".to_owned()))
+        );
+        assert_eq!(env.get("ES_TMPDIR"), Some(&Some("/st/tmp".to_owned())));
+        for key in ["ES_JAVA_HOME", "ES_JAVA_OPTS", "CLI_JAVA_OPTS"] {
+            assert_eq!(env.get(key), Some(&None), "{key}");
+        }
+        assert!(plan.capture_output_to_log);
+
+        let rootless = LaunchContext {
+            config_path: std::path::Path::new(""),
+            ..ctx
+        };
+        assert!(matches!(
+            Elasticsearch.plan_launch(&rootless),
+            Err(ServiceError::Unsupported { .. })
+        ));
     }
 
     #[test]
@@ -1888,6 +2142,7 @@ mod tests {
             let want = match d.id() {
                 "mongodb" => ReleaseSource::MongoDbFeed,
                 "clickhouse" => ReleaseSource::ClickHouseReleases,
+                "elasticsearch" => ReleaseSource::ElasticArtifacts,
                 _ => ReleaseSource::YerdListing,
             };
             assert_eq!(d.release_source(), want, "{}", d.id());
@@ -2109,7 +2364,14 @@ mod tests {
     /// overrides.
     #[test]
     fn override_capability_is_some_exactly_for_the_config_backed_types() {
-        let capable = ["redis", "mysql", "mariadb", "postgres", "clickhouse"];
+        let capable = [
+            "redis",
+            "mysql",
+            "mariadb",
+            "postgres",
+            "clickhouse",
+            "elasticsearch",
+        ];
         let datadir = std::path::Path::new("/d");
         let socket = std::path::Path::new("/s/x.sock");
         let log = std::path::Path::new("/l/x.log");
@@ -2136,6 +2398,7 @@ mod tests {
             ("postgres", OverrideDialect::PostgresConf),
             ("redis", OverrideDialect::RedisConf),
             ("clickhouse", OverrideDialect::ClickHouseXml),
+            ("elasticsearch", OverrideDialect::ElasticsearchYml),
         ];
         for (id, dialect) in cases {
             assert_eq!(

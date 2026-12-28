@@ -151,7 +151,7 @@ pub enum Command {
         action: NodeAction,
     },
     /// Manage a local service (redis, mysql, mariadb, postgres, mongodb, clickhouse, meilisearch,
-    /// versitygw).
+    /// elasticsearch, versitygw).
     Service {
         /// What to do.
         #[command(subcommand)]
@@ -1144,7 +1144,7 @@ pub enum ServiceAction {
     /// Install a service version (downloads a prebuilt build).
     Install {
         /// Service id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
-        /// `meilisearch`, or `versitygw`.
+        /// `meilisearch`, `elasticsearch`, or `versitygw`.
         service: String,
         /// Version to install, e.g. `8` (see `yerd service available`).
         version: String,
@@ -1238,7 +1238,7 @@ pub enum ServiceAction {
     /// server like `reverb`).
     Add {
         /// Service type id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
-        /// `meilisearch`, `versitygw`, or `reverb`.
+        /// `meilisearch`, `elasticsearch`, `versitygw`, or `reverb`.
         #[arg(long = "type")]
         type_id: String,
         /// Linked site name (required for a per-site type like `reverb`).

@@ -6,7 +6,7 @@ the same [`yerdd` daemon](./daemon) that already runs your sites, PHP, HTTPS, an
 DNS. No Docker, no containers, no VM. A single `yerd status` shows the whole
 stack.
 
-The eight engines:
+The nine engines:
 
 | Service | `id` | Kind | Default port |
 |---|---|---|---|
@@ -17,6 +17,7 @@ The eight engines:
 | MongoDB | `mongodb` | Document database | 27017 |
 | ClickHouse | `clickhouse` | Analytical (column-oriented) database | 8123 (HTTP), 9000 (native) |
 | Meilisearch | `meilisearch` | Search index | 7700 |
+| Elasticsearch | `elasticsearch` | Search engine | 9200 |
 | S3 (versitygw) | `versitygw` | S3-compatible object storage | 7070 |
 
 ::: info Redis is served by Valkey
@@ -26,11 +27,12 @@ your Redis clients work unchanged. Yerd shows it as `Redis (Valkey)`.
 :::
 
 ::: tip Engine availability
-All eight engines are implemented end-to-end. Whether a specific engine/version
+All nine engines are implemented end-to-end. Whether a specific engine/version
 installs depends on whether a prebuilt build is published for your platform in
 Yerd's hosted distribution (or, for MongoDB, in
-[MongoDB's own downloads](#mongodb), and for ClickHouse, in
-[ClickHouse's GitHub releases](#clickhouse)) - run `yerd service available` to
+[MongoDB's own downloads](#mongodb), for ClickHouse, in
+[ClickHouse's GitHub releases](#clickhouse), and for Elasticsearch, in
+[Elastic's own downloads](#elasticsearch)) - run `yerd service available` to
 see what you can install right now. MySQL/MariaDB share port 3306, so only one can be
 enabled on it at a time.
 :::
@@ -41,9 +43,10 @@ Service support follows the same model as [PHP versions](./php-versions):
 
 - **Native processes, not Docker.** Prebuilt binaries are downloaded on demand
   from Yerd's own hosted distribution, then run as your user on loopback.
-  MongoDB and ClickHouse are the exceptions: Yerd downloads their official
-  builds straight from MongoDB (see [MongoDB](#mongodb)) and from ClickHouse's
-  GitHub releases (see [ClickHouse](#clickhouse)).
+  MongoDB, ClickHouse and Elasticsearch are the exceptions: Yerd downloads
+  their official builds straight from MongoDB (see [MongoDB](#mongodb)), from
+  ClickHouse's GitHub releases (see [ClickHouse](#clickhouse)) and from Elastic
+  (see [Elasticsearch](#elasticsearch)).
 - **Supervised.** `yerdd` runs one process per enabled service, restarts it on
   crash with backoff, and reports health - the same supervision substrate the PHP
   pools use ([`yerd-supervise`](../developer/crates/yerd-supervise)).
@@ -200,7 +203,8 @@ build stays a `full` build.
 
 Yerd checks for new patches every 12 hours, alongside its PHP, Node and tool
 checks, and never installs them on its own. MongoDB patches come from MongoDB's
-own downloads feed, and ClickHouse patches from ClickHouse's GitHub releases. Meilisearch is never offered an update, because each
+own downloads feed, ClickHouse patches from ClickHouse's GitHub releases, and
+Elasticsearch patches from Elastic's downloads. Meilisearch is never offered an update, because each
 Meilisearch version keeps its own data directory: use `change-version` and
 rebuild the indexes.
 
@@ -479,21 +483,29 @@ settings:
 
 `<state>` is `~/Library/Application Support/io.yerd.Yerd` on macOS and
 `~/.local/state/yerd` on Linux. The extension is `.cnf` for MySQL/MariaDB,
-`.xml` for ClickHouse, and `.conf` for PostgreSQL and Redis, because MySQL's
-include directive reads only `*.cnf`.
+`.xml` for ClickHouse, `.yml` for Elasticsearch, and `.conf` for PostgreSQL and
+Redis, because MySQL's include directive reads only `*.cnf`.
 
 The generated config ends with the engine's own native include: `!includedir` for
 MySQL/MariaDB, `include_dir` for PostgreSQL, and - since Redis/Valkey has no
 directory form - two explicit `include` lines naming both files in order. Every
 one of those reads its files last and in name order, which is where the
 precedence comes from. ClickHouse needs no include line: it merges every
-`conf.d/*.xml` beside its config by itself, in name order.
+`conf.d/*.xml` beside its config by itself, in name order. Elasticsearch has no
+include directive at all, so Yerd copies both files into the `elasticsearch.yml`
+it generates, after its own settings (see
+[Elasticsearch](#elasticsearch-overrides)).
 
 **Precedence:** `50-local` beats `10-yerd`, which beats Yerd's own defaults.
+Elasticsearch is the exception: it refuses to start when a setting appears
+twice, so a setting belongs in only one of the two files (see
+[Elasticsearch](#elasticsearch-overrides)).
 
 ::: info Which engines support this
-`mysql`, `mariadb`, `postgres`, `redis` and `clickhouse` (ClickHouse takes
-top-level server settings only; see [ClickHouse](#clickhouse-overrides)).
+`mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` and `elasticsearch`
+(ClickHouse takes top-level server settings only; see
+[ClickHouse](#clickhouse-overrides); for Elasticsearch, see
+[Elasticsearch](#elasticsearch-overrides)).
 Meilisearch, MongoDB and S3 (versitygw) take their settings from command-line flags and environment
 variables rather than a config file, so they refuse with `does not support configuration overrides` (the same goes for
 per-site app servers such as Reverb). In the desktop app the **Config
@@ -957,6 +969,148 @@ CLICKHOUSE_DATABASE=default
 ```
 
 Check your package's documentation for the variable names it reads.
+
+## Elasticsearch
+
+The `elasticsearch` service runs **Elasticsearch** as a single-node cluster on
+`127.0.0.1:9200`. Connect with any Elasticsearch client at
+`http://127.0.0.1:9200`. Yerd installs no Laravel Scout driver or PHP client
+for you, and Elasticsearch has no command-line client to put on your PATH.
+
+```sh
+yerd service available                        # the newest 9.x and the newest 8.19.x
+yerd service install elasticsearch 9.6.0      # download, verify, install and start
+curl -s http://127.0.0.1:9200/                # the node answers with its version
+```
+
+::: info Licensing: Elastic License 2.0, downloaded from Elastic
+Elasticsearch is licensed by Elasticsearch B.V. under the
+[Elastic License 2.0](https://www.elastic.co/licensing/elastic-license).
+Yerd hosts and redistributes nothing for it: every install downloads Elastic's
+official, unmodified tarball directly from Elastic's servers
+(`artifacts-api.elastic.co` for the version list, `artifacts.elastic.co` for
+the download), through Yerd's [outbound proxy](./corporate-networks) settings,
+and checks it against the SHA-512 Elastic publishes beside it before unpacking
+it. A tarball that fails the check stops the install. A one-line notice says so
+when you install Elasticsearch: the CLI prints it for `install`,
+`change-version`, `update` and `add`, the desktop app shows it in the **Add
+service** dialog, and `yerd init` adds it to the apply output.
+:::
+
+### Versions {#elasticsearch-versions}
+
+The version list offers **the newest published 9.x and the newest published
+8.19.x**. Yerd reads Elastic's version list and checks that each candidate's
+download is actually published for your platform before offering it, so a
+version Elastic has announced but not yet uploaded is skipped in favour of the
+one before it. Elastic publishes builds for **macOS on Apple silicon** and
+**Linux on x86_64 and arm64** only; it stopped publishing builds for Intel
+Macs, so Elasticsearch can't be installed on one.
+
+On the CLI, `install`, `change-version` and `add` take an exact version from
+`yerd service available`. In [`.yerd.toml`](./project-file), pin a major or the
+8.19 line instead:
+
+```toml
+[services]
+elasticsearch = "9"   # or "8.19"
+```
+
+The download is about **500-850 MB** depending on the version and platform,
+each installed version takes about **950 MB**, and the install briefly needs
+around **1.8 GB** free while the tarball and the unpacked copy both exist.
+
+### Security {#elasticsearch-security}
+
+::: danger Security is off
+Yerd runs Elasticsearch with its security features turned off: plain HTTP, no
+password and no TLS, bound to `127.0.0.1` only. Any program running on this
+machine can read and change every index. Never forward or expose port `9200` (or the transport port) to a network, and
+don't load production data or secrets into it.
+:::
+
+Turning security back on isn't supported: `yerd service set` refuses every
+`xpack.security.` setting, and `yerd doctor` warns when `50-local.yml` sets one.
+
+### Memory {#elasticsearch-memory}
+
+Elasticsearch sizes its JVM heap at half of the machine's memory by default, so
+Yerd caps it at **1 GiB** (`-Xms1g` and `-Xmx1g`), which comes to about
+**1.5 GB** of memory in use. Machine learning is turned off, so no extra ML
+processes start, and so is the GeoIP database downloader, so Elasticsearch
+makes no outbound connections of its own.
+
+To give it more heap, add your own file beside Yerd's in the Yerd config
+directory's `jvm.options.d/` (`<state>/services/elasticsearch/config/jvm.options.d/`,
+with `<state>` as in [Service configuration overrides](#service-configuration-overrides)),
+for example `50-local.options`:
+
+```text
+-Xms2g
+-Xmx2g
+```
+
+Elasticsearch reads the files there in name order and the later one wins, so
+`50-local.options` beats Yerd's `10-yerd-heap.options`. Restart to apply:
+`yerd service restart elasticsearch`. Yerd rewrites only its own file on each
+start and never touches yours. Heap settings from `ES_JAVA_OPTS` in the
+environment are ignored.
+
+### Data and version changes {#elasticsearch-data}
+
+Data lives in one directory per major version (`data-8` and `data-9` under
+`<data>/services/elasticsearch/`). A newer 9.x patch or minor, such as 9.5 to
+9.6, keeps the data: `yerd service update elasticsearch` offers it. Switching
+between 8.19 and 9.x uses the other major's own data directory, which is empty
+unless you have run that major before; the old major's indices stay on disk and
+come back if you switch back, and the desktop app says so when you switch.
+Elasticsearch refuses to open data written by a newer version, so Yerd refuses
+to change to an older version on the same major (for example 9.6.0 to 9.5.9)
+before stopping or installing anything: install a newer patch of that major, or
+switch to the other major instead.
+
+The node's own logs and temporary files sit beside its config in the state
+directory, never inside the install, and `yerd service logs elasticsearch`
+shows the node log. `yerd service uninstall elasticsearch <version>` keeps the
+data directory; `--purge` deletes that major's data directory, and a purge of
+the last installed version also removes the config directory (with its
+keystore) and the logs.
+
+### Configuration overrides {#elasticsearch-overrides}
+
+Elasticsearch takes [configuration overrides](#service-configuration-overrides)
+as `elasticsearch.yml` settings. For example, to stop Elasticsearch from making
+indices read-only when your laptop's disk is nearly full:
+
+```sh
+yerd service set elasticsearch cluster.routing.allocation.disk.threshold_enabled false
+yerd service restart elasticsearch
+```
+
+`yerd service set` renders into `conf.d/10-yerd.yml`, one `name: "value"`
+line each, and your own hand edits go in `conf.d/50-local.yml`, where nested
+YAML blocks work too. Elasticsearch has no include directive, so on every start
+Yerd copies both files into the `elasticsearch.yml` it generates, after its own
+settings. Each setting may appear only once across Yerd's settings,
+`yerd service set` and `50-local.yml`: Elasticsearch refuses to start on a
+duplicate key, and the service log says which one. So `50-local.yml` doesn't
+override a `yerd service set` value the way it does for the other engines: to
+move a setting into `50-local.yml`, first remove it with
+`yerd service unset elasticsearch <name>` (or in the desktop app's **Config
+overrides** card).
+
+Yerd manages these settings, so `yerd service set` refuses them and
+`yerd doctor` warns when `50-local.yml` sets one: `cluster.name`, `node.name`,
+`path.data`, `path.logs`, `network.host`, `network.bind_host`,
+`network.publish_host`, `http.host`, `http.bind_host`, `http.publish_host`,
+`transport.host`, `transport.bind_host`, `transport.publish_host`,
+`http.port`, `transport.port`, `discovery.type`, `discovery.seed_hosts`,
+`cluster.initial_master_nodes`, `xpack.ml.enabled`,
+`ingest.geoip.downloader.enabled`, every setting under `xpack.security.` and
+`transport.profiles.`, and the list-item forms of these names, such as
+`http.bind_host.0`.
+`yerd doctor` reads `50-local.yml` line by line and doesn't check settings
+written as nested YAML blocks.
 
 ## PostgreSQL: base and PostGIS (`full`) builds
 

@@ -1147,6 +1147,25 @@ mod tests {
     }
 
     #[test]
+    fn a_reserved_elasticsearch_key_warns() {
+        let ds = override_findings(&[local_file(
+            "elasticsearch",
+            "50-local.yml",
+            "# mine\nhttp.host: 0.0.0.0\n",
+        )]);
+        assert_eq!(ds.len(), 1);
+        let finding = &ds[0];
+        assert!(finding.detail.contains("line 2"), "{}", finding.detail);
+        assert!(finding.detail.contains("http.host"), "{}", finding.detail);
+        let remedy = finding.remedy.as_deref().unwrap();
+        assert!(remedy.contains("50-local.yml"), "{remedy}");
+        assert!(
+            remedy.contains("yerd service restart elasticsearch"),
+            "{remedy}"
+        );
+    }
+
+    #[test]
     fn a_garbage_line_warns_and_names_the_line() {
         let ds = override_findings(&[local_file(
             "mysql",

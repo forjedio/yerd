@@ -343,7 +343,7 @@ De sleutel `path` is de document-root-string van de geparkeerde site, **byte-exa
 
 ### `[services.<id>]` {#services-id}
 
-Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` of `versitygw`). Een onbekende service-id laat de validatie mislukken (`UnknownService`). Zie [Services en databases](../guide/services).
+Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch` of `versitygw`). Een onbekende service-id laat de validatie mislukken (`UnknownService`). Zie [Services en databases](../guide/services).
 
 | Sleutel     | TOML-type      | Betekenis                                          | Standaard |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
@@ -381,9 +381,9 @@ Normaal beheer je deze met de opdrachten [`yerd service`](../reference/cli/servi
 
 `[services.<id>.overrides]` (schema v22) is een string-naar-string-map van **vrije directives voor het eigen configuratiebestand van de engine**. Bij elke start schrijft Yerd ze in het sidecarbestand `conf.d/10-yerd.<ext>` van die service, dat de configuratie van Yerd *na* zijn eigen instellingen insluit - dus een override wint van Yerds standaard voor dezelfde directive. Standaard leeg, en ontbreekt helemaal in het bestand als hij leeg is. Er een zetten herstart nooit iets: hij bereikt de engine bij de volgende start/herstart, precies zoals `port`.
 
-Alleen de engines met een configuratiebestand accepteren overrides - `mysql`, `mariadb`, `postgres`, `redis` en `clickhouse`. Elk heeft een eigen dialect: `my.cnf`-regels voor MySQL/MariaDB (`.cnf`), `postgresql.conf`-regels voor PostgreSQL en `redis.conf`-regels voor Redis (`.conf`), en XML-elementen op het hoogste niveau van `<clickhouse>` voor ClickHouse (`.xml`), dat alleen serverinstellingen op het hoogste niveau accepteert, dus een naam met een punt wordt geweigerd (zie [ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB en Reverb worden via argv/env aangestuurd, dus ze hebben geen configuratiebestand om te overschrijven en bewaren geen overrides.
+Alleen de engines met een configuratiebestand accepteren overrides - `mysql`, `mariadb`, `postgres`, `redis`, `clickhouse` en `elasticsearch`. Elk heeft een eigen dialect: `my.cnf`-regels voor MySQL/MariaDB (`.cnf`), `postgresql.conf`-regels voor PostgreSQL en `redis.conf`-regels voor Redis (`.conf`), XML-elementen op het hoogste niveau van `<clickhouse>` voor ClickHouse (`.xml`), dat alleen serverinstellingen op het hoogste niveau accepteert, dus een naam met een punt wordt geweigerd (zie [ClickHouse](../guide/services#clickhouse-overrides)), en platte `elasticsearch.yml`-instellingen voor Elasticsearch (`.yml`), die Yerd kopieert naar de `elasticsearch.yml` die het genereert, omdat Elasticsearch geen include-directive heeft (zie [Elasticsearch](../guide/services#elasticsearch-overrides)). Meilisearch, MongoDB en Reverb worden via argv/env aangestuurd, dus ze hebben geen configuratiebestand om te overschrijven en bewaren geen overrides.
 
-Namen moeten beginnen met een letter of `_` en mogen alleen letters, cijfers, `.`, `_`, `-` bevatten. Waarden zijn ≤ 512 bytes zonder controletekens, `;` of `#` (en, buiten PostgreSQL en ClickHouse, zonder aanhalingstekens - een ongepaard aanhalingsteken breekt het laden van de hele configuratie af). Validatie gaat **alleen over de vorm**: of de engine een directive accepteert, is de zaak van de engine. Directives die Yerd via getypeerde paden beheert, zijn gereserveerd - de poort, de datamap, de socket, het pid-bestand, logging, de bootstrap-`init-file` van MySQL/MariaDB, de loopback-binding en de eigen `include`-directives van de engines (voor ClickHouse ook de andere listeners, gebruikers en backup-instellingen). Vergelijken is in elk dialect hoofdletterongevoelig, en de MySQL-familie behandelt ook `-` en `_` als gelijk, dus `Bind_Address` wordt net zo goed geweigerd als `bind-address`.
+Namen moeten beginnen met een letter of `_` en mogen alleen letters, cijfers, `.`, `_`, `-` bevatten. Waarden zijn ≤ 512 bytes zonder controletekens, `;` of `#` (en, buiten PostgreSQL, ClickHouse en Elasticsearch, zonder aanhalingstekens - een ongepaard aanhalingsteken breekt het laden van de hele configuratie af). Validatie gaat **alleen over de vorm**: of de engine een directive accepteert, is de zaak van de engine. Directives die Yerd via getypeerde paden beheert, zijn gereserveerd - de poort, de datamap, de socket, het pid-bestand, logging, de bootstrap-`init-file` van MySQL/MariaDB, de loopback-binding en de eigen `include`-directives van de engines (voor ClickHouse ook de andere listeners, gebruikers en backup-instellingen; voor Elasticsearch ook de cluster- en nodenamen, discovery, machine learning, de GeoIP-downloader, elke `xpack.security.`- en `transport.profiles.`-instelling en lijstitemvormen zoals `http.bind_host.0`). Vergelijken is in elk dialect hoofdletterongevoelig, en de MySQL-familie behandelt ook `-` en `_` als gelijk, dus `Bind_Address` wordt net zo goed geweigerd als `bind-address`.
 
 ```toml
 [services.mysql.overrides]
@@ -983,7 +983,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, elasticsearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

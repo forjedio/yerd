@@ -2,7 +2,8 @@
 //! `ProcessSpawner`, `Clock`, `ReadinessProbe`, and `ChildHandle`. Verifies that
 //! `ServiceManager::ensure` drives the shared supervisor through the happy path,
 //! crash + recovery, permanent failure, clean stop / shutdown, snapshots, and
-//! the port pre-flight and versitygw root-credential injection.
+//! the port pre-flight, versitygw root-credential injection and the
+//! Elasticsearch config-dir layout.
 //!
 //! Mirrors `yerd_php::tests::supervisor_states`. Stays fakes-only (no real
 //! database binaries, no real sockets) so it passes on every CI target. Happy-path
@@ -803,4 +804,88 @@ async fn redis_ensure_creates_no_credentials() {
     let envs = envs.lock().await;
     assert_eq!(envs.len(), 1);
     assert!(!envs[0].contains_key("ROOT_SECRET_KEY"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn elasticsearch_ensure_lays_out_its_config_dir() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs_in(tmp.path());
+    let def = ServiceRegistry::builtin().get("elasticsearch").unwrap();
+    let v = ServiceVersion::from_str("9.6.0").unwrap();
+    let install = version::install_dir(&dirs, "elasticsearch", &v);
+    std::fs::create_dir_all(install.join("bin")).unwrap();
+    std::fs::create_dir_all(install.join("config")).unwrap();
+    std::fs::write(install.join("bin/elasticsearch"), b"#!/bin/sh\n").unwrap();
+    std::fs::write(install.join("config/jvm.options"), b"-XX:+UseG1GC\n").unwrap();
+    std::fs::write(
+        install.join("config/log4j2.properties"),
+        b"status = error\n",
+    )
+    .unwrap();
+    let port = free_port();
+
+    let spawner = FakeSpawner::new(vec![SpawnPlan {
+        pid: 501,
+        behavior: ChildBehavior::Lives,
+    }]);
+    let envs = spawner.envs_handle();
+    let mut mgr = make_manager(dirs.clone(), spawner, FakeProbe::always_ok());
+    let overrides = BTreeMap::from([(
+        "indices.memory.index_buffer_size".to_owned(),
+        "20%".to_owned(),
+    )]);
+
+    mgr.ensure(
+        def,
+        "elasticsearch",
+        Some(v),
+        port,
+        None,
+        None,
+        None,
+        overrides,
+    )
+    .await
+    .unwrap();
+
+    let state = version::state_dir(&dirs, "elasticsearch");
+    let config = state.join("config");
+    for file in [
+        "elasticsearch.yml",
+        "jvm.options",
+        "log4j2.properties",
+        "jvm.options.d/10-yerd-heap.options",
+    ] {
+        assert!(config.join(file).is_file(), "{file}");
+    }
+    assert!(state.join("logs").is_dir());
+    assert!(state.join("tmp").is_dir());
+    assert!(version::service_root(&dirs, "elasticsearch")
+        .join("data-9")
+        .is_dir());
+
+    let yml = std::fs::read_to_string(config.join("elasticsearch.yml")).unwrap();
+    assert!(yml.contains(&format!("http.port: {port}\n")), "{yml}");
+    assert!(
+        yml.contains(&format!(
+            "path.logs: \"{}\"\n",
+            state.join("logs").display()
+        )),
+        "{yml}"
+    );
+    assert!(
+        yml.contains("indices.memory.index_buffer_size: \"20%\"\n"),
+        "{yml}"
+    );
+
+    let envs = envs.lock().await;
+    let env = envs.first().unwrap();
+    assert_eq!(
+        env_value(env, "ES_PATH_CONF"),
+        Some(config.display().to_string())
+    );
+    assert_eq!(
+        env_value(env, "ES_TMPDIR"),
+        Some(state.join("tmp").display().to_string())
+    );
 }

@@ -216,6 +216,18 @@ export function changeVersionNote(
       blocked: false,
     };
   }
+  if (typeId === "elasticsearch" && current !== null && major(current) !== major(target)) {
+    return {
+      text: t("services.change.elasticsearchMajor", {
+        name,
+        current,
+        target,
+        targetMajor: major(target),
+        currentMajor: major(current),
+      }),
+      blocked: false,
+    };
+  }
   if (typeId === "mongodb" && current !== null && releaseLine(current) !== releaseLine(target)) {
     const from = releaseLine(current);
     return {
