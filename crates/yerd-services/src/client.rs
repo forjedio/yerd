@@ -88,6 +88,14 @@ const MONGOSH_OPTIONAL_VALUE_FLAGS: [&str; 2] = ["-p", "--password"];
 /// File name endings `mongosh` runs as scripts rather than reading as an address.
 const MONGOSH_SCRIPT_SUFFIXES: [&str; 2] = [".js", ".mongodb"];
 
+/// Flags that tell `clickhouse-client` where to connect, so the shim adds
+/// neither `--host` nor `--port`.
+const CLICKHOUSE_TARGET_FLAGS: [&str; 3] = ["--host", "--port", "--connection"];
+
+/// `clickhouse-client` flags whose next argument is query text, which is never
+/// read as a target flag.
+const CLICKHOUSE_QUERY_FLAGS: [&str; 2] = ["--query", "-q"];
+
 /// URI schemes libpq accepts as a connection string.
 const POSTGRES_URI_SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
 
@@ -108,6 +116,10 @@ pub enum ClientDefaults {
     /// `mongosh`: prepend `--port <port>` on a non-default port when no argument
     /// names a target.
     Mongosh,
+    /// `clickhouse-client`: prepend `--host 127.0.0.1 --port <port>` when no
+    /// argument names a target. `127.0.0.1` because the server does not listen
+    /// on `::1`, and `port` is the native port ([`target_port`]).
+    ClickHouse,
 }
 
 /// The client binaries an engine exposes and how they default their connection.
@@ -196,8 +208,56 @@ pub fn connection_plan(
                 plan.leading_args = vec!["--port".to_owned(), port.to_string()];
             }
         }
+        ClientDefaults::ClickHouse => {
+            if !clickhouse_names_target(args) {
+                plan.leading_args = vec![
+                    "--host".to_owned(),
+                    "127.0.0.1".to_owned(),
+                    "--port".to_owned(),
+                    port.to_string(),
+                ];
+            }
+        }
     }
     plan
+}
+
+/// The port a type's client shim connects to: the instance's effective second
+/// port for a type with one (`ClickHouse`'s native port), else the primary
+/// `port`.
+#[must_use]
+pub fn target_port(def: &dyn ServiceDefinition, port: u16, secondary_port: Option<u16>) -> u16 {
+    def.default_secondary_port()
+        .map_or(port, |default| secondary_port.unwrap_or(default))
+}
+
+/// Whether `clickhouse-client` arguments name the server: `--host`, `--port` or
+/// `--connection` (bare or `=` form), or `-h` (also attached, `-hdb`). The
+/// value after `--query`/`-q` is query text and is skipped.
+fn clickhouse_names_target(args: &[OsString]) -> bool {
+    let mut skip_next = false;
+    for arg in args {
+        if std::mem::take(&mut skip_next) {
+            continue;
+        }
+        let Some(arg) = arg.to_str() else {
+            continue;
+        };
+        if CLICKHOUSE_QUERY_FLAGS.contains(&arg) {
+            skip_next = true;
+            continue;
+        }
+        let long_target = CLICKHOUSE_TARGET_FLAGS.iter().any(|flag| {
+            arg == *flag
+                || arg
+                    .strip_prefix(flag)
+                    .is_some_and(|rest| rest.starts_with('='))
+        });
+        if long_target || (arg.starts_with("-h") && !arg.starts_with("--")) {
+            return true;
+        }
+    }
+    false
 }
 
 fn add_postgres_defaults(
@@ -543,6 +603,66 @@ mod tests {
     }
 
     #[test]
+    fn clickhouse_prepends_host_and_port_only_when_untargeted() {
+        let both = |port: &str| {
+            ["--host", "127.0.0.1", "--port", port]
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect::<Vec<String>>()
+        };
+        let cases: &[(u16, &[&str], Vec<String>)] = &[
+            (9000, &[], both("9000")),
+            (9100, &[], both("9100")),
+            (9000, &["--query", "SELECT 1"], both("9000")),
+            (9000, &["--query", "--host"], both("9000")),
+            (9000, &["-q", "--port=1"], both("9000")),
+            (9000, &["--multiline"], both("9000")),
+            (9000, &["--host", "x"], vec![]),
+            (9000, &["--host=x"], vec![]),
+            (9000, &["--port=9000"], vec![]),
+            (9000, &["--port", "9"], vec![]),
+            (9000, &["-hfoo"], vec![]),
+            (9000, &["-h", "foo"], vec![]),
+            (9000, &["--connection", "c"], vec![]),
+            (9000, &["--connection=c"], vec![]),
+        ];
+        for (port, args, want) in cases {
+            let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+            let plan = connection_plan(
+                ClientDefaults::ClickHouse,
+                *port,
+                Path::new("/s.sock"),
+                &args,
+                &|_| false,
+            );
+            assert_eq!(&plan.leading_args, want, "{args:?}");
+            assert!(plan.env.is_empty(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn target_port_uses_the_secondary_port_only_for_types_with_one() {
+        type Case<'a> = (&'a Arc<dyn ServiceDefinition>, u16, Option<u16>, u16);
+        let registry = ServiceRegistry::builtin();
+        let clickhouse = registry.get("clickhouse").unwrap();
+        let redis = registry.get("redis").unwrap();
+        let cases: &[Case] = &[
+            (&clickhouse, 8123, None, 9000),
+            (&clickhouse, 8123, Some(9100), 9100),
+            (&redis, 6380, None, 6380),
+            (&redis, 6380, Some(9100), 6380),
+        ];
+        for (def, port, secondary, want) in cases {
+            assert_eq!(
+                target_port(def.as_ref(), *port, *secondary),
+                *want,
+                "{} {port} {secondary:?}",
+                def.id()
+            );
+        }
+    }
+
+    #[test]
     fn mongosh_prepends_port_only_off_default_and_untargeted() {
         let p = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
         let cases: &[(u16, &[&str], Vec<String>)] = &[
@@ -733,7 +853,13 @@ mod tests {
         prune.sort_unstable();
         assert_eq!(
             prune,
-            vec!["mariadb", "mariadb-dump", "mongosh", "valkey-cli"]
+            vec![
+                "clickhouse-client",
+                "mariadb",
+                "mariadb-dump",
+                "mongosh",
+                "valkey-cli"
+            ]
         );
     }
 

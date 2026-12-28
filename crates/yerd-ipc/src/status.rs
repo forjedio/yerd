@@ -501,7 +501,7 @@ pub enum ServiceRunState {
 #[allow(clippy::struct_excessive_bools)]
 pub struct ServiceStatus {
     /// Stable service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
-    /// `"meilisearch"`, `"versitygw"`).
+    /// `"clickhouse"`, `"meilisearch"`, `"versitygw"`).
     pub service: String,
     /// Human-facing label (`"Redis (Valkey)"`, `"PostgreSQL"`, …).
     pub display_name: String,
@@ -552,6 +552,11 @@ pub struct ServiceStatus {
     /// Additive: omitted when `false`, and absent from older daemons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale_entry: bool,
+    /// The effective second port of a type that has one (`ClickHouse`'s native
+    /// protocol port); `None` for every other type. Additive: omitted when
+    /// `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_port: Option<u16>,
 }
 
 /// One installable service *type* for the "Add Service" dialog, returned in

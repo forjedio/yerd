@@ -116,6 +116,9 @@ pub struct DaemonState {
     /// Contributors cache: when it was filled and the human contributors.
     /// Served while fresh, and as a stale fallback when a refresh fails.
     pub contributors_cache: RwLock<Option<(Instant, Vec<yerd_ipc::Contributor>)>>,
+    /// `ClickHouse` releases cache and its in-flight refill, shared by every
+    /// listing path (see [`crate::clickhouse_install`]).
+    pub clickhouse_feed: Arc<crate::clickhouse_install::ClickHouseFeedCache>,
     /// Yerd self-update cache: the releases seen at the last GitHub poll. Empty
     /// until the first successful fetch. Populated by the periodic checker /
     /// `CheckUpdate` and served (no network) when a live fetch fails.

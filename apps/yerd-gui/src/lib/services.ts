@@ -223,6 +223,13 @@ export function changeVersionNote(
       blocked: false,
     };
   }
+  if (typeId === "clickhouse" && current !== null && releaseLine(current) !== releaseLine(target)) {
+    const from = releaseLine(current);
+    return {
+      text: t("services.change.clickhouseLine", { name, current, target, targetLine: releaseLine(target), from }),
+      blocked: false,
+    };
+  }
   return {
     text: t("services.change.default"),
     blocked: false,
@@ -504,6 +511,39 @@ export function mongodbEnv(port: number): EnvLine[] {
   );
 }
 
+/** The generic ClickHouse block for its HTTP interface (user `default`, no
+ *  password, as the daemon runs it). A blank database becomes `default`. */
+export function clickhouseEnv(port: number, database: string): EnvLine[] {
+  return lines(
+    [
+      "CLICKHOUSE_HOST=127.0.0.1",
+      `CLICKHOUSE_PORT=${port}`,
+      "CLICKHOUSE_USERNAME=default",
+      "CLICKHOUSE_PASSWORD=",
+      `CLICKHOUSE_DATABASE=${database.trim() || "default"}`,
+    ],
+    ["CLICKHOUSE_DATABASE"],
+  );
+}
+
+/** Whether the engine takes a `.sql` import and opens in Adminer; ClickHouse
+ *  does neither. */
+export function supportsSqlImport(s: ServiceStatus): boolean {
+  return (s.type_id ?? s.service) !== "clickhouse";
+}
+
+/** The file extension a database backup is saved with: ClickHouse writes its
+ *  native `.zip` archive, every other engine a `.sql` dump. */
+export function backupExtension(s: ServiceStatus): string {
+  return (s.type_id ?? s.service) === "clickhouse" ? ".zip" : ".sql";
+}
+
+/** Whether the daemon refuses to drop or restore into this database:
+ *  ClickHouse's `default`. */
+export function isProtectedDatabase(s: ServiceStatus, name: string): boolean {
+  return (s.type_id ?? s.service) === "clickhouse" && name === "default";
+}
+
 /** Where a browser reaches a site: host, scheme and port. */
 export interface SitePublic {
   host: string;
@@ -579,7 +619,7 @@ export function envText(env: EnvLine[] | ReverbEnv): string {
 
 /** Which `.env` block the Connect card shows, or `none` for a kind it has no
  *  snippet for. */
-export type ConnectKind = "sql" | "redis" | "meilisearch" | "mongodb" | "s3" | "site" | "none";
+export type ConnectKind = "sql" | "redis" | "meilisearch" | "mongodb" | "clickhouse" | "s3" | "site" | "none";
 
 /** The Connect card's block for a service. */
 export function connectKind(s: ServiceStatus): ConnectKind {
@@ -589,6 +629,7 @@ export function connectKind(s: ServiceStatus): ConnectKind {
   if (type === "redis") return "redis";
   if (type === "meilisearch") return "meilisearch";
   if (type === "mongodb") return "mongodb";
+  if (type === "clickhouse") return "clickhouse";
   if (type === "versitygw") return "s3";
   return "none";
 }

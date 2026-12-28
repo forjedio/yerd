@@ -3130,6 +3130,7 @@
       "meilisearch": "Meilisearch-indexen worden niet automatisch tussen versies overgezet. De data van de vorige versie blijft bewaard; bouw indexen opnieuw op met Laravel Scout.",
       "postgresMajor": "Installeert v{target}, herstart {name} daarop en verwijdert v{current}. PostgreSQL {targetMajor} start met een leeg cluster: je PostgreSQL {currentMajor}-databases blijven op schijf staan en komen terug als je teruggaat naar een {currentMajor}.x-versie.",
       "mongodbLine": "Installeert v{target}, herstart {name} daarop en verwijdert v{current}. MongoDB {targetLine} gebruikt een eigen datamap, die leeg is tenzij je {targetLine} eerder hebt gedraaid: je MongoDB {from}-data blijft op schijf staan en komt terug als je teruggaat naar {from}.",
+      "clickhouseLine": "Installeert v{target}, herstart {name} daarop en verwijdert v{current}. ClickHouse {targetLine} gebruikt een eigen datamap, die leeg is tenzij je {targetLine} eerder hebt gedraaid: je ClickHouse {from}-data blijft op schijf staan en komt terug als je teruggaat naar {from}.",
       "default": "Installeert de gekozen versie, herstart de service daarop en verwijdert de huidige versie. Je opgeslagen data blijft bewaard.",
       "versionAria": "versie"
     },
@@ -3144,6 +3145,8 @@
     "port": {
       "title": "Poort van {name} bewerken",
       "label": "Poort",
+      "nativeLabel": "Poort voor native protocol",
+      "nativeHint": "clickhouse-client en de databasetools van Yerd verbinden via deze poort. Die moet verschillen van de HTTP-poort hierboven. Herstart de service om dit toe te passen.",
       "hint": "De service luistert op 127.0.0.1 op deze poort. Herstart de service om dit toe te passen.",
       "invalid": "Ongeldige poort",
       "invalidDetail": "Voer een getal tussen 1 en 65535 in.",
@@ -3209,6 +3212,7 @@
       "useInConnectFor": "{name} gebruiken in Verbinden",
       "openInAdminer": "Openen in Adminer",
       "adminerFailed": "Kan Adminer niet openen",
+      "defaultProtected": "De database default van ClickHouse kan niet worden verwijderd of als hersteldoel worden gebruikt. Herstel in plaats daarvan naar een nieuwe database.",
       "delete": "Database verwijderen",
       "jobFailed": "De taak is mislukt.",
       "cancelFailed": "Kon de taak niet annuleren",
@@ -3369,6 +3373,7 @@
       "server": "Server",
       "browser": "Browser (Echo) — via de /app-proxy",
       "meilisearchHelp": "Installeer {scout} en {client} en voer daarna {sync} en {import} uit. Yerd wijzigt geen projectbestanden en voert Composer of Artisan niet voor je uit.",
+      "clickhouseHelp": "PHP-clients gebruiken de HTTP-interface van ClickHouse op poort {http}: kies een ClickHouse-clientpakket naar keuze en lees deze variabelen uit in je configuratie. {client} in je PATH gebruikt het native protocol op poort {native}. Yerd wijzigt geen projectbestanden en installeert geen pakketten voor je.",
       "mongodbHelp": "Installeer {package}, voeg een {connection}-verbinding toe aan {config} met de {dsn} uit {uri} en de {database} uit {dbVar}, en laad een {extension}-PHP-extensie met {command}. Yerd wijzigt geen projectbestanden en voert Composer niet voor je uit."
     }
   }

@@ -210,6 +210,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         tool_generation: std::sync::atomic::AtomicU64::new(0),
         release_notes_cache: RwLock::new(None),
         contributors_cache: RwLock::new(None),
+        clickhouse_feed: std::sync::Arc::new(crate::clickhouse_install::ClickHouseFeedCache::new()),
         yerd_update: RwLock::new(Vec::new()),
         update_snapshot: RwLock::new(None),
         php_manager,

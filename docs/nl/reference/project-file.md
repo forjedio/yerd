@@ -56,7 +56,7 @@ de eigen mapnaam.
 | `extensions` | array van strings | PHP-modulenamen in kleine letters, cijfers en `_`. Dubbele worden weggelaten. | Alleen gecontroleerd, tegen de PHP-versie van de site. Een ontbrekende extensie geeft een waarschuwing. | Niet teruggeschreven. |
 | `[headers]` | tabel, naam = waarde | Elke header moet een geldige [response-header](./cli/headers#validation) zijn; twee namen die alleen in hoofdletters verschillen, worden geweigerd. | Elke header wordt op de site ingesteld en vervangt een header met dezelfde naam. | `yerd header set` / `remove` |
 | `[proxy_rules]` | tabel, padprefix = URL | Een padprefix dat met `/` begint en een `http://`- of `https://`-upstream, zoals bij [`yerd proxy add`](./cli/proxies). Twee regels kunnen geen prefix delen. | Elke regel wordt toegevoegd; een prefix dat de site al heeft met een andere upstream, wordt omgezet. | `yerd proxy add` / `edit` / `remove` op een padregel |
-| `[services]` | tabel, engine = versie | De engine is een van `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. De versie is `"*"` of een prefix met punten zoals `"8.4"`. | Zie [Serviceversies](#service-versions). | Niet teruggeschreven. |
+| `[services]` | tabel, engine = versie | De engine is een van `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`. De versie is `"*"` of een prefix met punten zoals `"8.4"`. | Zie [Serviceversies](#service-versions). | Niet teruggeschreven. |
 | `idle_timeout` | integer | Minuten, minimaal 1. | Stelt de inactiviteitstimeout van de [processen](../guide/site-processes) van de site in. Zonder deze sleutel blijft die ongemoeid. | Niet teruggeschreven. Exporteren neemt hem mee. |
 | `[[processes]]` | array van tabellen | Zie [Processen](#processes). | Voegt elk proces toe of werkt het bij nadat je de commando's hebt bevestigd, en zet ze daarna in de volgorde van het bestand, omdat `run`-processen in die volgorde draaien. Processen die de site heeft maar het bestand niet, blijven ongemoeid en komen erna. | Niet teruggeschreven. Exporteren neemt ze mee. |
 
@@ -93,6 +93,10 @@ patch, die niet meer nieuw te installeren is zodra MongoDB de volgende uitbrengt
 Een passende versie die al geïnstalleerd is, voldoet nog steeds, want
 geïnstalleerde versies worden vóór de feed gecontroleerd. Bij het installeren
 van MongoDB komt de SSPL-licentiemelding in de uitvoer van het toepassen.
+
+Ook ClickHouse biedt alleen de nieuwste patch aan van elke releaselijn die het vermeldt
+(zie [ClickHouse](../guide/services#clickhouse-versions)), dus leg een releaselijn
+vast, zoals `clickhouse = "26.8"`.
 
 ### Processen {#processes}
 

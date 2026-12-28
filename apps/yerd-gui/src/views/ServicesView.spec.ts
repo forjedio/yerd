@@ -502,6 +502,59 @@ describe("ServicesView actions", () => {
     expect(invokeMock).toHaveBeenCalledWith("set_service_port", { service: "mysql", port: 3310 });
   });
 
+  it("shows the native port input only for a service with a secondary port", async () => {
+    const clickhouse = svc({
+      service: "clickhouse",
+      type_id: "clickhouse",
+      display_name: "ClickHouse",
+      installed_versions: ["26.8.78.4"],
+      selected_version: "26.8.78.4",
+      port: 8123,
+      secondary_port: 9000,
+    });
+    stubIpc({ services: [MYSQL, clickhouse] });
+    const w = await mountView();
+    await button(w, "Edit port").trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="native-port"]').exists()).toBe(false);
+    await button(w, "Cancel").trigger("click");
+    await flushPromises();
+
+    await select(w, "clickhouse");
+    await button(w, "Edit port").trigger("click");
+    await flushPromises();
+    expect(w.get<HTMLInputElement>('input[aria-label="Native protocol port"]').element.value).toBe("9000");
+  });
+
+  it("saves a changed native port with secondary and leaves the HTTP port alone", async () => {
+    const clickhouse = svc({
+      service: "clickhouse",
+      type_id: "clickhouse",
+      display_name: "ClickHouse",
+      installed_versions: ["26.8.78.4"],
+      selected_version: "26.8.78.4",
+      port: 8123,
+      secondary_port: 9000,
+    });
+    stubIpc({ services: [clickhouse] });
+    const w = await mountView();
+    await select(w, "clickhouse");
+    await button(w, "Edit port").trigger("click");
+    await flushPromises();
+    await w.get('input[aria-label="Native protocol port"]').setValue("8123");
+    await button(w, "Save").trigger("click");
+    await flushPromises();
+    expect(calls("set_service_port")).toHaveLength(0);
+    expect(toastTitles()).toContain("Invalid port");
+
+    await w.get('input[aria-label="Native protocol port"]').setValue("9100");
+    await button(w, "Save").trigger("click");
+    await flushPromises();
+    expect(calls("set_service_port")).toEqual([
+      ["set_service_port", { service: "clickhouse", port: 9100, secondary: true }],
+    ]);
+  });
+
   it("changes the version to the latest one not installed", async () => {
     stubIpc();
     const w = await mountView();

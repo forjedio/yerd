@@ -1,6 +1,6 @@
 # 数据库 {#databases}
 
-`yerd db` 命令管理正在运行的 SQL 服务*内部*的数据库。它们只适用于 SQL 引擎：`mysql`、`mariadb` 和 `postgres`。（Redis 是缓存，没有 SQL 数据库。）要安装、启动或停止引擎本身，参见[服务](./services)。
+`yerd db` 命令管理正在运行的 SQL 服务*内部*的数据库。它们适用于 SQL 引擎（`mysql`、`mariadb` 和 `postgres`），以及支持除 `import` 以外所有命令的 `clickhouse`（参见 [ClickHouse](#clickhouse)）。（Redis 是缓存，没有 SQL 数据库。）要安装、启动或停止引擎本身，参见[服务](./services)。
 
 ::: tip 引擎必须处于运行状态
 每个 `yerd db` 命令都会连接到正在运行的服务器，因此必须先安装并启动目标服务（`yerd service start <svc>`）。数据库操作不需要提权：它们以无密码的本地开发超级用户身份，通过本地套接字或回环地址连接。
@@ -44,7 +44,7 @@ yerd db drop mysql my_app
 对于 `drop`、`backup`、`restore`、`import` 和 `snapshot`，名称指向的通常是已经存在的数据库。这些操作会原样接受引擎认可的名称，包括空白字符、标点、Unicode、引号、反引号、句点和开头的连字符。只有空名称和包含 NUL 的名称会被拒绝。SQL 标识符会按各引擎的规则加引号并转义，备份和恢复的名称会作为单个进程参数直接传递，不经过 shell。当 `restore`、`import` 或 `snapshot restore` 需要创建尚不存在的数据库时，新名称必须符合上面的创建规则。
 
 ::: warning 系统数据库受保护
-引擎内部的数据库（`mysql`、`information_schema`、`performance_schema`、`sys`、`postgres`、`template0`、`template1`）会从 `db list` 中过滤掉，并且不能被删除、被恢复覆盖或被导入。
+引擎内部的数据库（`mysql`、`information_schema`、`performance_schema`、`sys`、`postgres`、`template0`、`template1`，以及 ClickHouse 的 `system` 和 `information_schema` / `INFORMATION_SCHEMA`）会从 `db list` 中过滤掉，并且不能被删除、被恢复覆盖或被导入。ClickHouse 的 `default` 数据库会被列出，但同样不能被删除或被恢复覆盖。
 :::
 
 ## 备份与恢复 {#backup-restore}
@@ -101,6 +101,25 @@ yerd db snapshot keep 20
 - **作业**。`snapshot create` 和 `snapshot restore` 以作业形式运行，带有进度，可用 Ctrl-C 取消。被取消的创建不会留下文件。在保存安全快照期间被取消的恢复不会留下文件，数据库也不受影响；在之后阶段被取消或失败的恢复可能会让数据库处于部分恢复的状态，而快照本身不受影响，因此可以再次运行恢复。
 
 在桌面应用中，打开“数据库”卡片上某个数据库的 `···` 菜单，选择 **快照…**，即可拍摄、恢复和删除快照，并更改保留数量。
+
+## ClickHouse {#clickhouse}
+
+ClickHouse 没有转储工具，因此它的快照、备份和恢复使用 ClickHouse 自己的 `BACKUP` 和 `RESTORE`，每个归档都是 `.zip` 文件，而不是 SQL：
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **归档**。快照存储为 `<data>/snapshots/clickhouse/<database>/<id>.zip`。`backup` 写入一个 `.zip` 文件，`restore` 读取一个 `.zip` 文件。Yerd 写入的任何归档都可以恢复到任意数据库名称下，因此你可以把备份恢复为一个使用新名称的副本。不支持在 Yerd 之外创建的归档（例如用你自己的 `BACKUP` 语句创建的）。
+- **恢复**会先为数据库的当前状态保存快照，然后替换数据库，确认、`--yes` 和 `--no-snapshot` 规则与 SQL 引擎相同。
+- **`default`** 会被列出，你可以为它拍摄快照或备份它，但它不能被删除，也不能被恢复覆盖。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。
+- **不支持导入**。`import` 会被拒绝：ClickHouse 没有 `.sql` 转储。
+
+参见服务指南中的 [ClickHouse](../../guide/services#clickhouse-databases)。
 
 ## 另请参阅 {#see-also}
 

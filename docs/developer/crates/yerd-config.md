@@ -174,13 +174,15 @@ Notable design decisions, all grounded in the source:
 - **`ServicesSection::instances`** is a `BTreeMap<String, ServiceInstance>` keyed
   by the service id (since the v2→v3 migration; v0–v2 stored a flat
   `enabled = [...]` array of ids). Each `ServiceInstance` carries
-  `version: Option<String>`, `port: Option<u16>`, and `enabled: bool`. The keys
+  `version: Option<String>`, `port: Option<u16>`, `secondary_port: Option<u16>`
+  (schema v44: a second loopback port, ClickHouse's native port; `None` means
+  the type's default), and `enabled: bool`. The keys
   are stringly-typed here on purpose: the canonical typed `Service` enum lives
   downstream in [`yerd-services`](./yerd-services), and a string key allows
   forward-compatibility with experimental services without a `yerd-config`
   release. Keys are validated against the private `KNOWN_SINGLE_SERVICES` const
-  in `parse.rs`: `["mysql", "mariadb", "meilisearch", "mongodb", "postgres",
-  "redis", "versitygw"]`, plus the per-site `reverb:<site>` form. The same list
+  in `parse.rs`: `["clickhouse", "mysql", "mariadb", "meilisearch", "mongodb",
+  "postgres", "redis", "versitygw"]`, plus the per-site `reverb:<site>` form. The same list
   gates the `[services]` table of a project's `.yerd.toml`.
 - **`MailSection`** (the `[mail]` table, added in schema v4) configures the
   built-in mail-capture SMTP sink. It carries `enabled: bool` (**default

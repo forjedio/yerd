@@ -438,7 +438,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         },
         Request::ListServices => crate::services::list_services(state).await,
         Request::AvailableServices => {
-            let dl = crate::network::downloader(state).await;
+            let dl: Arc<dyn yerd_php::Downloader> =
+                Arc::new(crate::network::downloader(state).await);
             crate::services::available_services(state, &dl).await
         }
         Request::AvailableWordpressVersions => {
@@ -472,9 +473,11 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::RestartService { service } => {
             crate::services::restart_service(&service, state).await
         }
-        Request::SetServicePort { service, port } => {
-            crate::services::set_service_port(&service, port, state).await
-        }
+        Request::SetServicePort {
+            service,
+            port,
+            secondary,
+        } => crate::services::set_service_port(&service, port, secondary, state).await,
         Request::SetServiceOverrides { service, overrides } => {
             crate::services::set_service_overrides(&service, overrides, state).await
         }
@@ -515,7 +518,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::services::set_service_site(&service, &site, state).await
         }
         Request::AddableServiceTypes => {
-            let dl = crate::network::downloader(state).await;
+            let dl: Arc<dyn yerd_php::Downloader> =
+                Arc::new(crate::network::downloader(state).await);
             crate::services::addable_service_types(state, &dl).await
         }
         Request::CreateDatabase { service, name } => {
@@ -559,7 +563,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             response
         }
         Request::UpdateService { service } => {
-            let dl = crate::network::downloader(state).await;
+            let dl: Arc<dyn yerd_php::Downloader> =
+                Arc::new(crate::network::downloader(state).await);
             let response = crate::services::update_service(&service, state, &dl).await;
             reconcile_client_shims_now(state).await;
             response

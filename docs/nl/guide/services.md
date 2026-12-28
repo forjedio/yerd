@@ -6,7 +6,7 @@ dezelfde [`yerdd`-daemon](./daemon) die al je sites, PHP, HTTPS en
 DNS draait. Geen Docker, geen containers, geen VM. Eén `yerd status` toont de hele
 stack.
 
-De zeven engines:
+De acht engines:
 
 | Service | `id` | Soort | Standaardpoort |
 |---|---|---|---|
@@ -15,6 +15,7 @@ De zeven engines:
 | MariaDB | `mariadb` | SQL-database | 3306 |
 | PostgreSQL | `postgres` | SQL-database | 5432 |
 | MongoDB | `mongodb` | Documentdatabase | 27017 |
+| ClickHouse | `clickhouse` | Analytische (kolomgeoriënteerde) database | 8123 (HTTP), 9000 (native) |
 | Meilisearch | `meilisearch` | Zoekindex | 7700 |
 | S3 (versitygw) | `versitygw` | S3-compatibele objectopslag | 7070 |
 
@@ -25,10 +26,11 @@ je Redis-clients werken ongewijzigd. Yerd toont het als `Redis (Valkey)`.
 :::
 
 ::: tip Beschikbaarheid van engines
-Alle zeven engines zijn volledig geïmplementeerd. Of een specifieke engine/versie
+Alle acht engines zijn volledig geïmplementeerd. Of een specifieke engine/versie
 te installeren is, hangt af van of er voor jouw platform een kant-en-klare build is gepubliceerd in
 de gehoste distributie van Yerd (of, voor MongoDB, in
-[MongoDB's eigen downloads](#mongodb)). Voer `yerd service available` uit om te zien wat
+[MongoDB's eigen downloads](#mongodb), en voor ClickHouse, in
+[de GitHub-releases van ClickHouse](#clickhouse)). Voer `yerd service available` uit om te zien wat
 je nu kunt installeren. MySQL/MariaDB delen poort 3306, dus er kan er maar één
 tegelijk op ingeschakeld zijn.
 :::
@@ -39,8 +41,9 @@ Services werken volgens hetzelfde model als [PHP-versies](./php-versions):
 
 - **Native processen, geen Docker.** Kant-en-klare binaries worden op aanvraag gedownload
   uit de eigen gehoste distributie van Yerd en draaien daarna als jouw gebruiker op loopback.
-  MongoDB is de uitzondering: Yerd downloadt de officiële builds van MongoDB rechtstreeks
-  bij MongoDB (zie [MongoDB](#mongodb)).
+  MongoDB en ClickHouse zijn de uitzonderingen: Yerd downloadt hun officiële builds rechtstreeks
+  bij MongoDB (zie [MongoDB](#mongodb)) en uit de GitHub-releases van ClickHouse
+  (zie [ClickHouse](#clickhouse)).
 - **Bewaakt.** `yerdd` draait één proces per ingeschakelde service, herstart het na een
   crash met backoff en rapporteert de status. Dit is dezelfde supervisielaag die de PHP-pools
   gebruiken ([`yerd-supervise`](/developer/crates/yerd-supervise)).
@@ -82,7 +85,7 @@ buckets. Selecteer er een om de inspector te openen:
   opgeslagen data verwijderen* (zonder die optie blijft je data op schijf staan voor een herinstallatie), of
   **Deze instantie verwijderen** voor een Reverb per site.
 - De feitenstrook toont het **Adres** met **Wijzigen** (wordt toegepast bij de volgende
-  start), de **Versie** met **Wijzigen** of, voor Reverb, de **Site** met
+  start; voor ClickHouse bevat de dialoog ook de native poort), de **Versie** met **Wijzigen** of, voor Reverb, de **Site** met
   **Openen**, en de schakelaar **Starten met Yerd**. **Wijzigen** installeert de gekozen
   versie, herstart de engine op die versie en verwijdert de oude binaries. Achterhaalde
   patches staan niet in de lijst. Het selecteert vooraf de nieuwste versie die nieuwer is dan
@@ -94,7 +97,8 @@ buckets. Selecteer er een om de inspector te openen:
   MongoDB werkt op dezelfde manier per releaselijn (`8.0`, `8.2`, ...): elke lijn
   heeft een eigen datamap (leeg de eerste keer dat je die lijn gebruikt), en de
   data van de oude lijn komt terug als je ernaar terugschakelt, dus **Wijzigen** kan MongoDB ook naar een
-  oudere releaselijn zetten. Meilisearch-indexen gaan niet mee; bouw ze opnieuw op met
+  oudere releaselijn zetten. ClickHouse doet hetzelfde per releaselijn (`26.3`,
+  `26.8`, ...). Meilisearch-indexen gaan niet mee; bouw ze opnieuw op met
   Laravel Scout.
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="De dialoog om de MySQL-versie te wijzigen, met een nieuwere versie vooraf geselecteerd" />
@@ -121,6 +125,9 @@ buckets. Selecteer er een om de inspector te openen:
   een snapshot maakt (eventueel met een naam), er een terugzet of verwijdert en instelt hoeveel
   naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
   **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
+  ClickHouse heeft geen knop **Importeren** en geen item **Openen in Adminer**, de back-ups
+  zijn `.zip`-archieven, en de database `default` kan niet worden verwijderd of
+  overschreven met een restore (zie [ClickHouse](#clickhouse-databases)).
 
   <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden, Openen in Adminer en Database verwijderen" />
 
@@ -128,7 +135,8 @@ buckets. Selecteer er een om de inspector te openen:
 
 - **Laravel-app verbinden**: het kant-en-klare `.env`-blok voor de engine, met een
   databasekiezer die `DB_DATABASE` invult voor SQL-engines, en **Kopiëren voor
-  .env**. MongoDB toont een vast blok (zie [MongoDB](#mongodb)). Een Reverb-instantie toont de server- en browserhelft (Echo)
+  .env**. MongoDB toont een vast blok (zie [MongoDB](#mongodb)), en ClickHouse een
+  generiek `CLICKHOUSE_*`-blok (zie [ClickHouse](#clickhouse-laravel)). Een Reverb-instantie toont de server- en browserhelft (Echo)
   naast elkaar.
 
   <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="Een Reverb-instantie per site in de inspector van Services, met de .env-blokken voor server en browser naast elkaar" />
@@ -193,7 +201,8 @@ gepubliceerde patch van zijn eigen releaselijn, bijvoorbeeld Redis `9.1.0` naar
 
 Yerd zoekt elke 12 uur naar nieuwe patches, samen met de controles voor PHP,
 Node en tools, en installeert ze nooit uit zichzelf. MongoDB-patches komen uit
-de downloadfeed van MongoDB. Voor Meilisearch wordt nooit een update
+de downloadfeed van MongoDB, en ClickHouse-patches uit de GitHub-releases van
+ClickHouse. Voor Meilisearch wordt nooit een update
 aangeboden, omdat elke Meilisearch-versie een eigen datamap heeft: gebruik
 `change-version` en bouw de indexen opnieuw op.
 
@@ -202,7 +211,9 @@ aangeboden, omdat elke Meilisearch-versie een eigen datamap heeft: gebruik
 Voor de SQL-engines (`mysql`, `mariadb`, `postgres`) kan Yerd databases aanmaken, verwijderen, tonen,
 back-uppen, herstellen, importeren en er snapshots van maken zonder dat je een aparte client
 nodig hebt. De
-engine moet draaien.
+engine moet draaien. ClickHouse (`clickhouse`) ondersteunt dezelfde opdrachten
+behalve `import`, met `.zip`-archieven in plaats van SQL-dumps
+(zie [ClickHouse](#clickhouse-databases)).
 
 ```sh
 yerd db create mysql my_app
@@ -351,6 +362,7 @@ in `{data}/bin`, dezelfde map als de beheerde `php`- en `composer`-opdrachten:
 | PostgreSQL | `psql`, `pg_dump`, `pg_dumpall`, `pg_restore`, `createdb` |
 | Redis (Valkey) | `valkey-cli` |
 | MongoDB | `mongosh` |
+| ClickHouse | `clickhouse-client` |
 
 Elke opdracht draait de client van de versie die Yerd draait: de geconfigureerde versie
 als die geïnstalleerd is, anders de nieuwste geïnstalleerde versie. Bij het wijzigen of
@@ -377,6 +389,10 @@ De clients verbinden standaard met de instantie van Yerd:
   `--nodb` zet de poort ook uit. Daarnaast
   krijgt mongosh de instellingen voor de [uitgaande proxy](./corporate-networks) van Yerd, omdat het
   externe servers kan bereiken.
+- **clickhouse-client** krijgt `--host 127.0.0.1 --port <native port>` (standaard 9000),
+  tenzij je zelf een server opgeeft met `--host`, `-h`, `--port` of
+  `--connection`. De tekst na `--query` of `-q` wordt nooit als flag gelezen, dus
+  `clickhouse-client --query 'SELECT 1'` bereikt nog steeds de instantie van Yerd.
 
 Je eigen instellingen winnen altijd: een expliciete flag `-h`, `-S` of `--protocol`, een
 `host` of `socket` onder `[client]` in `~/.my.cnf`, een Postgres-`-U`/`--username` of
@@ -395,6 +411,7 @@ mysqldump -u root my_app > my_app.sql
 psql my_app
 valkey-cli ping
 mongosh --eval 'db.runCommand({ ping: 1 })'
+clickhouse-client --query 'SELECT version()'
 ```
 
 Als je een Postgres-rol hebt aangemaakt met dezelfde naam als je OS-gebruikersnaam en erop rekende
@@ -465,21 +482,23 @@ instellingen van Yerd gelezen:
 ```
 
 `<state>` is `~/Library/Application Support/io.yerd.Yerd` op macOS en
-`~/.local/state/yerd` op Linux. De extensie is `.cnf` voor MySQL/MariaDB en
-`.conf` voor PostgreSQL en Redis, omdat het include-directief van MySQL alleen
+`~/.local/state/yerd` op Linux. De extensie is `.cnf` voor MySQL/MariaDB,
+`.xml` voor ClickHouse en `.conf` voor PostgreSQL en Redis, omdat het include-directief van MySQL alleen
 `*.cnf` leest.
 
 De gegenereerde config eindigt met de eigen native include van de engine: `!includedir` voor
 MySQL/MariaDB, `include_dir` voor PostgreSQL, en, omdat Redis/Valkey geen
 mapvariant heeft, twee expliciete `include`-regels die beide bestanden op volgorde noemen. Elk
 daarvan leest zijn bestanden als laatste en in naamvolgorde, en daar komt de
-voorrang vandaan.
+voorrang vandaan. ClickHouse heeft geen include-regel nodig: het voegt zelf elke
+`conf.d/*.xml` naast zijn config samen, in naamvolgorde.
 
 **Voorrang:** `50-local` gaat voor `10-yerd`, en dat gaat weer voor de eigen standaardwaarden van Yerd.
 
 ::: info Welke engines dit ondersteunen
-`mysql`, `mariadb`, `postgres` en `redis`. Meilisearch, MongoDB en S3
-(versitygw) halen hun instellingen uit opdrachtregelflags en omgevingsvariabelen
+`mysql`, `mariadb`, `postgres`, `redis` en `clickhouse` (ClickHouse accepteert
+alleen serverinstellingen op het hoogste niveau; zie [ClickHouse](#clickhouse-overrides)).
+Meilisearch, MongoDB en S3 (versitygw) halen hun instellingen uit opdrachtregelflags en omgevingsvariabelen
 in plaats van uit een configbestand, dus die weigeren met `does not support configuration overrides` (hetzelfde geldt voor
 app-servers per site zoals Reverb). In de desktop-app verschijnt de kaart **Config-overrides**
 voor hen simpelweg niet.
@@ -734,6 +753,192 @@ MONGODB_DATABASE=your_database
 ```
 
 <ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="MongoDB 8.0.38 geselecteerd op de pagina Services, de inspector met het adres 127.0.0.1:27017 en de kaart Verbinden met het .env-blok voor laravel-mongodb" />
+
+## ClickHouse {#clickhouse}
+
+De service `clickhouse` draait de **ClickHouse**-server, een kolomgeoriënteerde
+database voor analytics, op `127.0.0.1`: de HTTP-interface op poort `8123` en
+het native protocol op poort `9000`. De installatie zet `clickhouse-client` in je
+PATH.
+
+```sh
+yerd service available                     # every LTS line plus the newest stable line
+yerd service install clickhouse 26.8.78.4  # download, verify, install and start
+clickhouse-client --query 'SELECT version()'
+```
+
+::: info Gedownload uit de GitHub-releases van ClickHouse
+Yerd host niets voor ClickHouse. Elke installatie downloadt de officiële,
+ongewijzigde build van ClickHouse rechtstreeks uit de GitHub-releases (`api.github.com`
+voor de releaselijst, `github.com` en `release-assets.githubusercontent.com`
+voor de download), via de instellingen voor de [uitgaande proxy](./corporate-networks)
+van Yerd, en controleert hem tegen de SHA-256-digest die GitHub ervoor publiceert
+voordat hij wordt geïnstalleerd. Een build die de controle niet doorstaat, stopt de installatie.
+:::
+
+### Versies {#clickhouse-versions}
+
+De versielijst biedt **elke LTS-releaselijn plus de nieuwste stabiele lijn** aan,
+elk op de nieuwste patch (bijvoorbeeld `26.3` en `26.8` LTS en `26.12`
+stabiel). Yerd leest hem uit de eerste pagina van de GitHub-releases van ClickHouse en
+cachet hem 15 minuten. GitHub staat 60 niet-geauthenticeerde requests per uur toe vanaf
+één netwerk; zijn die op, dan meldt Yerd dat en toont het de gecachete lijst als het
+die heeft. De eerste pagina beslaat ongeveer de releases van de laatste paar weken, dus een lijn
+zonder nieuwe patch in die tijd valt uit de lijst tot de volgende patch. Een
+versie die je al hebt blijft draaien, en de data ervan blijft onaangeroerd.
+
+In de CLI nemen `install`, `change-version` en `add` een exacte versie uit
+`yerd service available`. Zet in [`.yerd.toml`](./project-file) in plaats daarvan
+een releaselijn vast:
+
+```toml
+[services]
+clickhouse = "26.8"
+```
+
+Elke geïnstalleerde versie neemt ongeveer **770 MB** in beslag op macOS en **550 MB** op Linux.
+Op macOS pakt de gedownloade binary zichzelf uit de eerste keer dat hij draait, dus Yerd
+draait hem één keer tijdens de installatie, en de installatie heeft dan kort ongeveer
+**1,7 GB** nodig.
+
+### Poorten {#clickhouse-ports}
+
+ClickHouse luistert op twee loopback-poorten, en elk is een eigen instelling:
+
+- **HTTP** (`8123`): de poort van de service, te wijzigen met
+  `yerd service set-port clickhouse <port>`. Laravel-apps en de meeste HTTP-clientbibliotheken
+  gebruiken deze.
+- **Native** (`9000`): de poort die `clickhouse-client` en de `yerd db`-opdrachten
+  gebruiken, te wijzigen met `yerd service set-port clickhouse <port> --native`. Hij wordt
+  opgeslagen als `secondary_port` in het
+  [configbestand](../reference/configuration#services-id).
+
+Als je ClickHouse toevoegt en `9000` al bezet is, kiest Yerd in plaats daarvan de eerstvolgende vrije
+poort, net als voor de HTTP-poort. In de desktop-app toont **Wijzigen** bij het adres
+beide. Zoals bij elke poortwijziging wordt een nieuwe poort toegepast bij de volgende start.
+`yerd services` toont beide poorten als `8123/9000`. De MySQL- en
+PostgreSQL-wire-protocolpoorten van ClickHouse worden nooit geopend.
+
+### Data en versiewijzigingen {#clickhouse-data}
+
+Data staat in één map per releaselijn (`data-26.3`, `data-26.8`, ...
+onder `<data>/services/clickhouse/`). Overschakelen naar een andere releaselijn, nieuwer
+of ouder, gebruikt de eigen datamap van die lijn, die leeg is tenzij je die lijn
+eerder hebt gedraaid; de data van de oude lijn blijft op schijf staan en komt terug als je
+naar die lijn terugschakelt. Yerd migreert geen data tussen releaselijnen. Een nieuwere
+patch van dezelfde lijn behoudt de data.
+
+`yerd service uninstall clickhouse <version>` behoudt de datamap;
+`--purge` verwijdert de datamap van die releaselijn.
+
+### Geheugen {#clickhouse-memory}
+
+ClickHouse stemt zichzelf standaard af op een server, dus Yerd begrenst het voor een laptop:
+
+| Instelling | Standaard van Yerd |
+|---|---|
+| `max_server_memory_usage` | 2 GiB (`2147483648`) |
+| `mark_cache_size` | 256 MiB (`268435456`) |
+| `index_mark_cache_size` | 64 MiB (`67108864`) |
+| `uncompressed_cache_size` | 16 MiB (`16777216`) |
+
+Wil je het meer ruimte geven, stel dan een waarde in bytes in en herstart:
+
+```sh
+yerd service set clickhouse max_server_memory_usage 4294967296
+yerd service restart clickhouse
+```
+
+### Configuratie-overrides {#clickhouse-overrides}
+
+ClickHouse accepteert [configuratie-overrides](#service-configuration-overrides)
+als XML: `yerd service set` schrijft naar `conf.d/10-yerd.xml`, en je eigen
+handmatige aanpassingen horen in `conf.d/50-local.xml`. ClickHouse voegt beide zelf samen, in die
+volgorde, na de config van Yerd.
+
+`yerd service set` accepteert **alleen serverinstellingen op het hoogste niveau**, elk geschreven als
+één element `<name>value</name>`. Een naam met een punt wordt geweigerd: `logger.level` (en
+alles anders onder `logger`) omdat Yerd de log beheert, en elke andere, zoals
+`merge_tree.parts_to_throw_insert`, met een hint om hem in plaats daarvan als geneste XML in
+`50-local.xml` te zetten:
+
+```xml
+<clickhouse>
+    <merge_tree>
+        <parts_to_throw_insert>500</parts_to_throw_insert>
+    </merge_tree>
+    <profiles>
+        <default>
+            <max_threads>2</max_threads>
+        </default>
+    </profiles>
+</clickhouse>
+```
+
+Query- en gebruikersinstellingen (`max_memory_usage`, `max_threads`, ...) horen
+onder `<profiles><default>` in `50-local.xml`, zoals hierboven: op het hoogste niveau ingesteld,
+weigert ClickHouse ermee te starten.
+
+Yerd beheert deze namen op het hoogste niveau, dus `yerd service set` weigert ze en
+`yerd doctor` waarschuwt als `50-local.xml` er een instelt: `http_port`, `tcp_port`,
+`https_port`, `tcp_port_secure`, `mysql_port`, `postgresql_port`,
+`interserver_http_port`, `interserver_https_port`, `grpc_port`, `prometheus`,
+`keeper_server`, `listen_host`, `interserver_listen_host`, `path`, `tmp_path`,
+`user_files_path`, `format_schema_path`, `logger`, `users`, `users_config`,
+`user_directories`, `include_from` en `backups`. `yerd doctor` waarschuwt ook als
+de nesting in `50-local.xml` niet klopt.
+
+### Databases en back-ups {#clickhouse-databases}
+
+ClickHouse heeft geen gebruiker of wachtwoord om in te stellen: de instantie van Yerd heeft de gebruiker
+`default` met een leeg wachtwoord, alleen bereikbaar vanaf `127.0.0.1`.
+
+::: warning Alles op deze machine kan er query's op uitvoeren
+De HTTP-poort (`8123`) is gebonden aan `127.0.0.1` en de gebruiker `default`
+heeft geen wachtwoord, dus elk lokaal proces kan er query's op uitvoeren. Een
+webpagina die in je browser openstaat kan er ook verzoeken naartoe sturen, omdat
+ClickHouse SQL accepteert in de body van een gewone POST. Laad geen
+productiedata of geheimen die je niet kwijt wilt raken, en houd ClickHouse
+gestopt als je het niet gebruikt.
+:::
+
+De [`yerd db`](../reference/cli/db)-opdrachten en de kaart **Databases** van de desktop-app
+tonen, maken en verwijderen ClickHouse-databases. `system`,
+`information_schema` en `INFORMATION_SCHEMA` zijn verborgen. `default` wordt getoond,
+maar kan niet worden verwijderd of overschreven met een restore (je kunt er wel een snapshot of back-up van maken).
+
+Snapshots, back-ups naar een bestand en herstellen uit een bestand gebruiken de eigen
+`BACKUP` en `RESTORE` van ClickHouse, dus het zijn `.zip`-archieven in plaats van SQL-dumps:
+
+```sh
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under any name
+```
+
+Een restore vervangt de database nadat er een snapshot van de huidige staat is
+bewaard, net als bij de SQL-engines. Een restore accepteert alleen
+`.zip`-archieven die door Yerds eigen ClickHouse-back-up of -snapshot zijn
+gemaakt: elke andere zip, zoals een ClickHouse-`BACKUP` die buiten Yerd is
+gemaakt, wordt geweigerd voordat de database wordt aangeraakt. Er is geen
+`.sql`-import (`yerd db import` weigert ClickHouse), en
+[Adminer](./tooling#adminer) opent geen ClickHouse-databases.
+
+### Laravel-app verbinden {#clickhouse-laravel}
+
+Laravel heeft geen ingebouwde ClickHouse-driver, dus je praat ermee via een
+ClickHouse-clientpakket naar keuze. De kaart **Verbinden** van de desktop-app
+toont een generiek blok voor de HTTP-interface, met de database die je kiest:
+
+```ini
+CLICKHOUSE_HOST=127.0.0.1
+CLICKHOUSE_PORT=8123
+CLICKHOUSE_USERNAME=default
+CLICKHOUSE_PASSWORD=
+CLICKHOUSE_DATABASE=default
+```
+
+Kijk in de documentatie van je pakket welke variabelen het leest.
 
 ## PostgreSQL: basis- en PostGIS-builds (`full`) {#postgresql-base-and-postgis-full-builds}
 

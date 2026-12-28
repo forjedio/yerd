@@ -1033,6 +1033,15 @@ mod tests {
     }
 
     #[test]
+    fn services_accept_clickhouse() {
+        let file = ProjectFile::from_toml("[services]\nclickhouse = \"26.8\"").unwrap();
+        assert_eq!(
+            file.services.get("clickhouse").map(String::as_str),
+            Some("26.8")
+        );
+    }
+
+    #[test]
     fn unknown_key_error_names_the_key() {
         let err = ProjectFile::from_toml("colour = \"blue\"").unwrap_err();
         assert!(err.to_string().contains("colour"), "{err}");

@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = 无法连接到服务分发源：{ $error }
 daemon-services-mongodb-feed-unreachable = 无法连接到 MongoDB 下载列表：{ $error }
 daemon-services-mongodb-feed-timeout = 无法连接到 MongoDB 下载列表：{ $seconds } 秒内未收到响应
+daemon-services-clickhouse-feed-rate-limited = 无法列出 ClickHouse 版本：此网络已用完 GitHub 每小时 60 次的未认证请求额度，请求被拒绝；请稍后再试
+daemon-services-clickhouse-feed-unreachable = 无法连接到 GitHub 上的 ClickHouse 版本列表：{ $error }
+daemon-services-clickhouse-feed-timeout = 无法连接到 GitHub 上的 ClickHouse 版本列表：{ $seconds } 秒内未收到响应
 daemon-services-not-versioned = 服务 { $id } 不支持按版本安装
 daemon-services-no-versions = 服务 { $id } 没有可切换的版本
 daemon-services-not-per-site = 服务 { $id } 不是站点专用服务
@@ -19,6 +22,7 @@ daemon-services-no-free-port = 没有可用端口
 daemon-services-relink-persist-failed = 重新关联后保存配置
 daemon-services-no-linked-site = 该站点专用实例尚未关联站点
 daemon-services-port-in-use = 端口 { $port } 已被占用
+daemon-services-no-secondary-port = 服务 { $id } 没有可设置的原生端口
 daemon-services-managed-directive = { $key } 由 Yerd 管理：{ $hint }
 daemon-services-read-log-failed = 读取 { $id } 的日志失败：{ $error }
 daemon-services-exited-unexpectedly = 服务意外退出，请查看日志了解详情
@@ -86,6 +90,11 @@ daemon-db-snapshot-dir-failed = 创建 { $path } 失败：{ $error }
 daemon-db-snapshot-list-failed = 列出 { $path } 中的内容失败：{ $error }
 daemon-db-snapshot-delete-failed = 删除 { $path } 失败：{ $error }
 daemon-db-snapshot-keep-invalid = 至少要保留 1 个快照
+daemon-db-no-import = { $service } 的备份是原生 .zip 归档：无法为其导入或写出 SQL 转储
+daemon-db-native-restore-replaces = { $service } 归档会替换整个数据库；请使用替换方式恢复
+daemon-db-refuse-default = 已拒绝删除或覆盖 { $service } 的默认数据库 { $name }
+daemon-db-source-not-archive = { $path } 不是 { $service } 备份归档（.zip）
+daemon-db-path-not-utf8 = { $path } 不是有效的 UTF-8 路径
 
 ## S3 buckets (s3_admin.rs)
 

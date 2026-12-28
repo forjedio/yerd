@@ -163,6 +163,43 @@ fn service_overrides_round_trip() {
 }
 
 #[test]
+fn service_secondary_port_round_trips_and_is_omitted_when_unset() {
+    for secondary_port in [Some(9001), None] {
+        let mut c = Config::default();
+        c.services.instances.insert(
+            "clickhouse".to_string(),
+            ServiceInstance {
+                port: Some(8123),
+                secondary_port,
+                ..ServiceInstance::default()
+            },
+        );
+        c.validate().unwrap();
+        let s = c.to_toml().unwrap();
+        assert_eq!(
+            s.contains("secondary_port = 9001"),
+            secondary_port.is_some(),
+            "{s}"
+        );
+        assert_eq!(
+            s.contains("secondary_port"),
+            secondary_port.is_some(),
+            "{s}"
+        );
+        assert_eq!(Config::from_toml(&s).unwrap(), c);
+    }
+}
+
+#[test]
+fn a_v43_service_without_secondary_port_loads_as_none() {
+    let old = "version = 43\n\n[services.clickhouse]\nversion = \"26.8.78.4\"\nport = 8123\nenabled = true\n";
+    let c = Config::from_toml(old).unwrap();
+    let inst = c.services.instances.get("clickhouse").unwrap();
+    assert_eq!(inst.port, Some(8123));
+    assert_eq!(inst.secondary_port, None);
+}
+
+#[test]
 fn default_to_toml_then_from_toml_pins_php_version_default() {
     let s = Config::default().to_toml().unwrap();
     let back = Config::from_toml(&s).unwrap();
@@ -320,7 +357,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
 }
 
 #[test]
@@ -330,7 +367,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
 }
 
 #[test]
@@ -341,7 +378,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
 }
 
 #[test]
@@ -352,7 +389,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 43\n"));
+    assert!(s.starts_with("version = 44\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -364,7 +401,7 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 43\n"));
+    assert!(s.starts_with("version = 44\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
 }
 
@@ -376,7 +413,7 @@ fn v40_config_migrates_to_v41_with_no_web_tools() {
     assert_eq!(migrated, Config::from_toml(&v41).unwrap());
     assert!(migrated.web_tools.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 43\n"));
+    assert!(s.starts_with("version = 44\n"));
     assert!(!s.contains("web_tools"), "got: {s}");
 }
 
@@ -434,7 +471,7 @@ fn v41_config_migrates_to_v42_with_no_lan_ports() {
     assert_eq!(migrated, Config::from_toml(&v42).unwrap());
     assert!(migrated.lan_ports.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 43\n"));
+    assert!(s.starts_with("version = 44\n"));
     assert!(!s.contains("lan_ports"), "got: {s}");
 }
 
@@ -442,7 +479,7 @@ fn v41_config_migrates_to_v42_with_no_lan_ports() {
 fn linked_php_is_written_only_when_pinned() {
     let entry = "\n[[linked]]\nname = \"demo\"\ndocument_root = \"/srv/demo\"\nsecure = false\nkind = \"linked\"\n";
     let follows = Config::from_toml(&format!(
-        "version = 43\n\n[php]\ndefault = \"8.5\"\n{entry}"
+        "version = 44\n\n[php]\ndefault = \"8.5\"\n{entry}"
     ))
     .unwrap();
     assert!(!follows.linked[0].php_pinned());

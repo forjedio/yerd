@@ -1,8 +1,9 @@
 # Datenbanken {#databases}
 
 Die Befehle `yerd db` verwalten die Datenbanken *innerhalb* eines laufenden
-SQL-Dienstes. Sie gelten nur für die SQL-Engines `mysql`, `mariadb` und
-`postgres`. (Redis ist ein Cache und hat keine SQL-Datenbanken.) Wie du die
+SQL-Dienstes. Sie gelten für die SQL-Engines `mysql`, `mariadb` und
+`postgres` sowie für `clickhouse`, das jeden Befehl außer `import` unterstützt
+(siehe [ClickHouse](#clickhouse)). (Redis ist ein Cache und hat keine SQL-Datenbanken.) Wie du die
 Engines selbst installierst, startest oder stoppst, steht unter
 [Dienste](./services).
 
@@ -64,9 +65,11 @@ Regeln für neue Namen erfüllen.
 
 ::: warning Systemdatenbanken sind geschützt
 Engine-interne Datenbanken (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) werden aus `db list` ausgefiltert
+`sys`, `postgres`, `template0`, `template1` sowie ClickHouses `system` und
+`information_schema` / `INFORMATION_SCHEMA`) werden aus `db list` ausgefiltert
 und können weder gelöscht, per Wiederherstellung überschrieben noch als
-Importziel genutzt werden.
+Importziel genutzt werden. ClickHouses Datenbank `default` wird aufgelistet,
+lässt sich aber ebenso weder löschen noch per Wiederherstellung überschreiben.
 :::
 
 ## Sichern und Wiederherstellen {#backup-restore}
@@ -204,6 +207,40 @@ yerd db snapshot keep 20
 In der Desktop-App öffnest du auf der Karte Datenbanken das `···`-Menü einer
 Datenbank und wählst **Snapshots…**, um Snapshots zu erstellen,
 wiederherzustellen und zu löschen und die Behalten-Anzahl zu ändern.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse hat kein Dump-Werkzeug, daher nutzen seine Snapshots, Sicherungen
+und Wiederherstellungen ClickHouses eigenes `BACKUP` und `RESTORE`, und jedes
+Archiv ist eine `.zip`-Datei statt SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archive.** Snapshots werden als
+  `<data>/snapshots/clickhouse/<database>/<id>.zip` gespeichert. `backup`
+  schreibt eine `.zip`-Datei, und `restore` liest eine. Jedes Archiv, das Yerd
+  geschrieben hat, lässt sich unter jedem Datenbanknamen wiederherstellen, sodass
+  du eine Sicherung als Kopie unter neuem Namen wiederherstellen kannst. Archive,
+  die außerhalb von Yerd erstellt wurden (zum Beispiel mit deiner eigenen
+  `BACKUP`-Anweisung), werden nicht unterstützt.
+- **Wiederherstellen** ersetzt die Datenbank, nachdem ein Snapshot ihres
+  aktuellen Stands gespeichert wurde, mit denselben Regeln für Bestätigung,
+  `--yes` und `--no-snapshot` wie bei den SQL-Engines.
+- **`default`** wird aufgelistet, und du kannst einen Snapshot davon erstellen
+  oder sie sichern, aber sie lässt sich weder löschen noch per Wiederherstellung
+  überschreiben. `system`, `information_schema` und `INFORMATION_SCHEMA` sind
+  ausgeblendet.
+- **Kein Import.** `import` wird abgelehnt: Für ClickHouse gibt es keine
+  `.sql`-Dumps.
+
+Siehe [ClickHouse](../../guide/services#clickhouse-databases) in der Anleitung zu
+Diensten.
 
 ## Siehe auch {#see-also}
 

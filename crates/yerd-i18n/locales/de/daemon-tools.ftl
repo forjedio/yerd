@@ -47,6 +47,7 @@ daemon-tools-laravel-cli-too-old = Laravel CLI { $version } installiert, für La
 daemon-tools-laravel-cli-version-unknown = Yerd konnte die Version der Laravel CLI nicht lesen. Laravel Go braucht { $min } oder neuer: { $fix }
 
 daemon-adminer-not-installed = Adminer ist nicht installiert. Führe `yerd install tool adminer` aus oder klicke in Yerds Werkzeugen auf der Adminer-Karte auf „Installieren“.
+daemon-adminer-unsupported = Adminer kann diese Datenbank-Engine nicht öffnen. Nutze stattdessen ihren eigenen Client, zum Beispiel `clickhouse-client`.
 daemon-adminer-not-routed = Adminer ist installiert, aber Yerd konnte die Dateien, die es zum Ausliefern braucht, nicht schreiben (siehe Daemon-Log). Installiere es mit `yerd install tool adminer` neu.
 daemon-adminer-files-failed = Adminer wurde heruntergeladen, aber Yerd konnte die Dateien, die es zum Ausliefern braucht, nicht schreiben (siehe Daemon-Log), deshalb wird es noch nicht ausgeliefert. Führe `yerd install tool adminer` aus, um es erneut zu versuchen.
 daemon-adminer-domain-in-use = { $domain } wird von { $owner } verwendet, deshalb wird Adminer dort nicht ausgeliefert. Gib Adminer mit `yerd adminer domain <domain>` oder in der Adminer-Zeile in Yerds Werkzeugen eine andere Domain.

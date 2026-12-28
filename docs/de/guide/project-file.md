@@ -181,12 +181,14 @@ zu jedem `8.x` und `"*"` zu jeder Version.
   nicht passende Version eingestellt: eine Warnung, und es wird nichts
   umgestellt.
 
-Die Engines sind `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` und
-`meilisearch`. Lege `mongodb` auf eine Haupt- oder Nebenversion fest
+Die Engines sind `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
+`redis` und `meilisearch`. Lege `mongodb` auf eine Haupt- oder Nebenversion fest
 (`mongodb = "8"`): MongoDB bietet nur den aktuellen Patch jeder Release-Linie
 an, daher lässt sich ein vollständiger Patch nicht mehr neu installieren, sobald
 der nächste erscheint. Eine bereits installierte passende Version erfüllt die
-Vorgabe weiterhin, da installierte Versionen zuerst geprüft werden. Das Anwenden
+Vorgabe weiterhin, da installierte Versionen zuerst geprüft werden. Lege
+`clickhouse` auf eine Release-Linie fest (`clickhouse = "26.8"`): ClickHouse
+bietet nur den neuesten Patch jeder Linie an, die es listet. Das Anwenden
 legt keine Datenbanken an; nutze dafür [`yerd db create`](../reference/cli/db).
 
 ## Die Datei synchron halten {#keeping-the-file-in-sync}

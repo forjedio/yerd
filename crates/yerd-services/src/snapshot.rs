@@ -1,8 +1,10 @@
 //! Pure naming, path and retention logic for database snapshots.
 //!
-//! A snapshot is one gzip dump stored at
-//! `<data>/snapshots/<service id>/<db segment>/<id>.sql.gz` (see
-//! [`db_dir_segment`]), where the id is a fixed-width UTC stamp with
+//! A snapshot is one archive stored at
+//! `<data>/snapshots/<service id>/<db segment>/<id><ext>` (see
+//! [`db_dir_segment`]): a gzip SQL dump (`.sql.gz`) for the SQL engines with a
+//! dump tool, or a `ClickHouse` native backup (`.zip`), as [`ArchiveKind`]
+//! says. The id is a fixed-width UTC stamp with
 //! milliseconds, `YYYYMMDDTHHMMSSmmmZ`, optionally followed by `-<name>`. The file name is
 //! the only metadata: there is no index or sidecar. Because the stamp has a fixed
 //! width and sorts lexically in time order, a `-` inside a name is unambiguous.
@@ -14,8 +16,25 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-/// File extension of a finished snapshot.
-pub const SNAPSHOT_EXT: &str = ".sql.gz";
+/// The archive format an engine's snapshots and backups use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveKind {
+    /// A gzip-compressed SQL dump from the engine's dump tool.
+    SqlDump,
+    /// A `ClickHouse` native `BACKUP ... TO File(...)` zip archive.
+    NativeZip,
+}
+
+impl ArchiveKind {
+    /// File extension of a finished snapshot of this kind.
+    #[must_use]
+    pub const fn ext(self) -> &'static str {
+        match self {
+            Self::SqlDump => ".sql.gz",
+            Self::NativeZip => ".zip",
+        }
+    }
+}
 
 const STAMP_LEN: usize = 19;
 const MAX_NAME_LEN: usize = 64;
@@ -62,7 +81,7 @@ impl std::error::Error for SnapshotError {}
 /// One snapshot, as described by its file name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotEntry {
-    /// The id: the file name without [`SNAPSHOT_EXT`].
+    /// The id: the file name without its [`ArchiveKind::ext`].
     pub id: String,
     /// The user-given name, when there is one.
     pub name: Option<String>,
@@ -120,12 +139,19 @@ pub fn db_dir_segment(db: &str) -> Result<String, SnapshotError> {
     Ok(format!("h-{}", hex::encode(Sha256::digest(db.as_bytes()))))
 }
 
+/// The directory holding all of an engine's snapshots:
+/// `<data>/snapshots/<service_id>`.
+#[must_use]
+pub fn engine_snapshot_dir(data: &Path, service_id: &str) -> PathBuf {
+    data.join("snapshots").join(service_id)
+}
+
 /// The directory holding `db`'s snapshots:
 /// `<data>/snapshots/<service_id>/<segment>`, where the segment comes from
 /// [`db_dir_segment`].
 pub fn snapshot_dir(data: &Path, service_id: &str, db: &str) -> Result<PathBuf, SnapshotError> {
     let segment = db_dir_segment(db)?;
-    Ok(data.join("snapshots").join(service_id).join(segment))
+    Ok(engine_snapshot_dir(data, service_id).join(segment))
 }
 
 /// `unix_secs` as `YYYY-MM-DD HH:MM:SS` in UTC.
@@ -155,18 +181,37 @@ pub fn snapshot_id(unix_ms: u64, name: Option<&str>) -> String {
     }
 }
 
-/// The file name for a snapshot id.
+/// The file name for a snapshot id of the given kind.
 #[must_use]
-pub fn snapshot_file_name(id: &str) -> String {
-    format!("{id}{SNAPSHOT_EXT}")
+pub fn snapshot_file_name(id: &str, kind: ArchiveKind) -> String {
+    format!("{id}{}", kind.ext())
 }
 
-/// Parse a directory entry's file name. `None` for anything that is not a
-/// finished snapshot, including `*.yerd-part` files and stray files.
+/// Parse a directory entry's file name as a finished snapshot of `kind`.
+/// `None` for anything else, including part files, the other kind's archives
+/// and stray files.
 #[must_use]
-pub fn parse_snapshot_file(file_name: &str) -> Option<SnapshotEntry> {
-    let id = file_name.strip_suffix(SNAPSHOT_EXT)?;
+pub fn parse_snapshot_file(file_name: &str, kind: ArchiveKind) -> Option<SnapshotEntry> {
+    let id = file_name.strip_suffix(kind.ext())?;
     parse_snapshot_id(id).ok()
+}
+
+/// Whether a file in a snapshot directory is something an interrupted job left
+/// behind: a SQL part file (`*.sql.gz.yerd-part`), a native part archive
+/// (`*.yerd-part.zip`), a user file staged for a native restore or backup
+/// (`.yerd-transfer-*.zip`), or the `.lock` file `ClickHouse` keeps beside an
+/// archive it is writing.
+#[must_use]
+pub fn is_leftover(file_name: &str) -> bool {
+    if file_name.ends_with(".sql.gz.yerd-part") {
+        return true;
+    }
+    let name = file_name.strip_suffix(".lock").unwrap_or(file_name);
+    name.ends_with(".yerd-part.zip")
+        || name
+            .strip_prefix(".yerd-transfer-")
+            .and_then(|rest| rest.strip_suffix(".zip"))
+            .is_some()
 }
 
 /// Validate a user-supplied snapshot id with the same rules as a file name.
@@ -454,8 +499,77 @@ mod tests {
             "20261209T143005042Z-before-upgrade"
         );
         assert_eq!(
-            snapshot_file_name("20261209T143005000Z"),
+            snapshot_file_name("20261209T143005000Z", ArchiveKind::SqlDump),
             "20261209T143005000Z.sql.gz"
+        );
+        assert_eq!(
+            snapshot_file_name("20261209T143005000Z-x", ArchiveKind::NativeZip),
+            "20261209T143005000Z-x.zip"
+        );
+    }
+
+    #[test]
+    fn parse_snapshot_file_matches_only_its_own_kind() {
+        let cases: &[(&str, ArchiveKind, Option<&str>)] = &[
+            (
+                "20261209T143005000Z.zip",
+                ArchiveKind::NativeZip,
+                Some("20261209T143005000Z"),
+            ),
+            ("20261209T143005000Z.zip", ArchiveKind::SqlDump, None),
+            ("20261209T143005000Z.sql.gz", ArchiveKind::NativeZip, None),
+            (
+                "20261209T143005000Z.sql.gz",
+                ArchiveKind::SqlDump,
+                Some("20261209T143005000Z"),
+            ),
+            (
+                "20261209T143005000Z.yerd-part.zip",
+                ArchiveKind::NativeZip,
+                None,
+            ),
+            ("20261209T143005000Z.zip.gz", ArchiveKind::NativeZip, None),
+            ("20261209T143005000Z.zip.lock", ArchiveKind::NativeZip, None),
+            (
+                "20261209T143005000Z-mine.zip",
+                ArchiveKind::NativeZip,
+                Some("20261209T143005000Z-mine"),
+            ),
+        ];
+        for (file, kind, want) in cases {
+            assert_eq!(
+                parse_snapshot_file(file, *kind).map(|e| e.id),
+                want.map(str::to_owned),
+                "{file} {kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn leftovers_are_part_and_transfer_files_only() {
+        let cases: &[(&str, bool)] = &[
+            ("20261209T143005000Z.sql.gz.yerd-part", true),
+            ("20261209T143005000Z.yerd-part.zip", true),
+            ("20261209T143005000Z.yerd-part.zip.lock", true),
+            (".yerd-transfer-42-0.zip", true),
+            (".yerd-transfer-42-0.zip.lock", true),
+            ("20261209T143005000Z.sql.gz", false),
+            ("20261209T143005000Z.zip", false),
+            ("20261209T143005000Z.zip.lock", false),
+            ("20261209T143005000Z-a.zip", false),
+            (".yerd-transfer-42-0.sql", false),
+            ("notes.txt", false),
+        ];
+        for (name, want) in cases {
+            assert_eq!(is_leftover(name), *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn engine_snapshot_dir_joins_under_data() {
+        assert_eq!(
+            engine_snapshot_dir(Path::new("/d"), "clickhouse"),
+            Path::new("/d/snapshots/clickhouse")
         );
     }
 
@@ -484,7 +598,7 @@ mod tests {
             ("notes.txt", None),
         ];
         for (file, want) in cases {
-            let got = parse_snapshot_file(file);
+            let got = parse_snapshot_file(file, ArchiveKind::SqlDump);
             match want {
                 Some((id, name)) => {
                     let got = got.unwrap();

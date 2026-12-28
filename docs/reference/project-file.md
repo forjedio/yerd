@@ -56,7 +56,7 @@ folder name.
 | `extensions` | array of strings | PHP module names in lowercase letters, digits and `_`. Duplicates are dropped. | Checked only, against the site's PHP version. A missing one is a warning. | Not written back. |
 | `[headers]` | table, name = value | Each must be a valid [response header](./cli/headers#validation); two names that differ only in case are rejected. | Each is set on the site, replacing a header of the same name. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
-| `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
+| `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
 | `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not written back. Export includes it. |
 | `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not written back. Export includes them. |
 
@@ -91,6 +91,10 @@ MongoDB's available versions are only the current patch of each release line
 patch, which can't be newly installed once MongoDB ships the next one. A
 matching version that is already installed still satisfies the pin, because
 installed versions are checked before the feed. Installing MongoDB adds its SSPL licence notice to the apply output.
+
+ClickHouse likewise offers only the newest patch of each release line it lists
+(see [ClickHouse](../guide/services#clickhouse-versions)), so pin a release
+line such as `clickhouse = "26.8"`.
 
 ### Processes
 

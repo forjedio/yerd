@@ -33,7 +33,7 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 
 | 键          | TOML 类型            | 含义                                                               | 默认值         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `43`。 | `n/a (required)` |
+| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `44`。 | `n/a (required)` |
 | `tld`       | 字符串               | Yerd 的解析器所服务的 TLD。                                       | `"test"`       |
 | `dns_port`  | 整数（u16）          | 内置 `.test` DNS 应答器使用的回环端口。                           | `1053`         |
 | `update_channel` | 字符串          | 自我更新渠道：`"stable"` 或 `"edge"`。                            | `"stable"`     |
@@ -75,7 +75,7 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 
 ### `version` {#version}
 
-架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `43`，Yerd 总是写入 `version = 43`。较旧的 `version = 1` 到 `version = 42` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
+架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `44`，Yerd 总是写入 `version = 44`。较旧的 `version = 1` 到 `version = 43` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
 
 ### `tld` {#tld}
 
@@ -343,16 +343,17 @@ secure = false
 
 ### `[services.<id>]` {#services-id}
 
-已安装的服务，每个引擎一个表，以其 `id`（`mysql`、`mariadb`、`postgres`、`mongodb`、`redis`、`meilisearch` 或 `versitygw`）为键。未知的服务 id 无法通过校验（`UnknownService`）。见[服务与数据库](../guide/services)。
+已安装的服务，每个引擎一个表，以其 `id`（`mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch` 或 `versitygw`）为键。未知的服务 id 无法通过校验（`UnknownService`）。见[服务与数据库](../guide/services)。
 
 | 键          | TOML 类型      | 含义                                               | 默认值  |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | 字符串         | 该引擎固定使用的已安装版本。                       | 未设置  |
 | `port`      | 整数（u16）    | 引擎监听的回环端口。                               | 未设置  |
+| `secondary_port` | 整数（u16） | 第二个回环端口，供绑定两个端口的引擎使用。目前只有 ClickHouse 使用它：作为其原生协议端口（`yerd service set-port clickhouse <port> --native`）。架构 v44。 | 该类型的默认值（ClickHouse 为 `9000`），未设置时省略 |
 | `enabled`   | 布尔值         | 守护进程是否在启动时运行该服务（`yerd service set-autostart`）。 | `true`（按站点的 `[services."reverb:<site>"]` 为 `false`） |
 | `overrides` | 表             | 自由格式的引擎配置指令（见下文）。                 | 空      |
 
-`version` 和 `port` 未设置时不会出现在传输数据中；`enabled` 总是有值。
+`version`、`port` 和 `secondary_port` 未设置时不会出现在传输数据中；`enabled` 总是有值。
 
 ::: tip 提示
 `enabled` 决定守护进程是否在启动时自动运行该服务。`stop` 不会改变它；`yerd service set-autostart <id> off` 会让引擎在启动时保持关闭，但如果它正在运行，并不会停止它。见[服务与数据库](../guide/services#auto-start-on-boot)。
@@ -368,15 +369,21 @@ enabled = true
 version = "8"
 port = 6379
 enabled = true
+
+[services.clickhouse]
+version = "26.8.78.4"
+port = 8123
+secondary_port = 9000
+enabled = true
 ```
 
 通常你会通过 [`yerd service`](../reference/cli/services) 命令管理它们，而不是手动编辑。
 
 `[services.<id>.overrides]`（架构 v22）是一个字符串到字符串的映射，保存**引擎自身配置文件的自由格式指令**。每次启动时，Yerd 会把它们渲染到该服务的 `conf.d/10-yerd.<ext>` 附加文件中，Yerd 管理的配置会在自身设置*之后*包含该文件，因此对同一指令，覆盖项优先于 Yerd 的默认值。默认为空，为空时完全不写入文件。设置覆盖项不会重启任何东西：它在下一次启动/重启时生效，与 `port` 完全一样。
 
-只有基于配置文件的引擎接受覆盖项：`mysql`、`mariadb`、`postgres` 和 `redis`。Meilisearch、MongoDB 和 Reverb 由命令行参数/环境变量驱动，没有可覆盖的配置文件，因此不保存覆盖项。
+只有基于配置文件的引擎接受覆盖项：`mysql`、`mariadb`、`postgres`、`redis` 和 `clickhouse`。每个引擎都有自己的方言：MySQL/MariaDB 用 `my.cnf` 行（`.cnf`），PostgreSQL 用 `postgresql.conf` 行，Redis 用 `redis.conf` 行（`.conf`），ClickHouse 则用 `<clickhouse>` 的顶层 XML 元素（`.xml`）；ClickHouse 只接受顶层服务器设置，因此带点的名称会被拒绝（见 [ClickHouse](../guide/services#clickhouse-overrides)）。Meilisearch、MongoDB 和 Reverb 由命令行参数/环境变量驱动，没有可覆盖的配置文件，因此不保存覆盖项。
 
-名称必须以字母或 `_` 开头，只能使用字母、数字、`.`、`_`、`-`。值不超过 512 字节，不含控制字符、`;` 或 `#`（并且除 PostgreSQL 外不含引号字符，因为未配对的引号会中止整个配置的加载）。校验**只检查格式**：引擎是否接受某个指令由引擎自己决定。Yerd 通过类型化路径管理的指令是保留的：端口、数据目录、套接字、pid 文件、日志、MySQL/MariaDB 引导用的 `init-file`、回环绑定，以及引擎自身的 `include` 指令。所有方言中的匹配都不区分大小写，MySQL 系列还会把 `-` 和 `_` 视为等同，因此 `Bind_Address` 与 `bind-address` 一样会被拒绝。
+名称必须以字母或 `_` 开头，只能使用字母、数字、`.`、`_`、`-`。值不超过 512 字节，不含控制字符、`;` 或 `#`（并且除 PostgreSQL 和 ClickHouse 外不含引号字符，因为未配对的引号会中止整个配置的加载）。校验**只检查格式**：引擎是否接受某个指令由引擎自己决定。Yerd 通过类型化路径管理的指令是保留的：端口、数据目录、套接字、pid 文件、日志、MySQL/MariaDB 引导用的 `init-file`、回环绑定，以及引擎自身的 `include` 指令（对 ClickHouse 还包括它的其他监听器、用户和备份设置）。所有方言中的匹配都不区分大小写，MySQL 系列还会把 `-` 和 `_` 视为等同，因此 `Bind_Address` 与 `bind-address` 一样会被拒绝。
 
 ```toml
 [services.mysql.overrides]
@@ -822,14 +829,14 @@ URL 必须是不带路径的 `http://` 或 `https://`；错误的 URL 是严重�
 
 ## 架构版本与迁移 {#schema-versioning-and-migration}
 
-每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `43`。
+每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `44`。
 
 守护进程加载文件时，会根据读到的版本决定处理方式：
 
 ```text
-found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (43)   →  parse directly
-found  < CURRENT (43)   →  walk forward migration steps, then parse
+found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (44)   →  parse directly
+found  < CURRENT (44)   →  walk forward migration steps, then parse
 ```
 
 由比你正在运行的版本*更新*的 Yerd 写入的文件会被拒绝，而不会被误读。较旧的文件会在常规的反序列化和校验运行之前，逐个版本地原地向前迁移：
@@ -876,6 +883,7 @@ found  < CURRENT (43)   →  walk forward migration steps, then parse
 - **`v40 → v41`** 只是版本号递增：v41 **添加**了可选的 `[web_tools]` 表（提供 Adminer 的域名），它不存在时默认为空。
 - **`v41 → v42`** 只是版本号递增：v42 **添加**了可选的 `[lan_ports]` 表（每个在局域网上打开的站点各自的局域网端口），它不存在时默认为空。
 - **`v42 → v43`** 只是版本号递增：v43 让 `[[linked]]` 条目中的 `php` 变为**可选**，没有它的站点跟随 `[php] default`。现有条目保留其 `php`，仍然保持固定。
+- **`v43 → v44`** 只是版本号递增：v44 在 `[services.<id>]` 条目上**添加**了可选的 `secondary_port` 键（ClickHouse 的原生端口），缺省时表示该类型的默认值。
 
 磁盘上的架构版本有意与 IPC 协议版本解耦，两者各自独立演进。
 
@@ -969,7 +977,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

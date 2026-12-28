@@ -1,8 +1,9 @@
 # Bases de datos {#databases}
 
 Los comandos `yerd db` gestionan las bases de datos *dentro* de un servicio SQL en
-ejecución. Solo se aplican a los motores SQL: `mysql`, `mariadb` y `postgres`.
-(Redis es una caché y no tiene bases de datos SQL). Para instalar, iniciar o
+ejecución. Se aplican a los motores SQL (`mysql`, `mariadb` y `postgres`) y a
+`clickhouse`, que admite todos los comandos salvo `import` (consulta
+[ClickHouse](#clickhouse)). (Redis es una caché y no tiene bases de datos SQL). Para instalar, iniciar o
 detener los propios motores, consulta [Servicios](./services).
 
 ::: tip El motor debe estar en ejecución
@@ -60,9 +61,11 @@ nuevo debe cumplir las reglas de creación anteriores.
 
 ::: warning Las bases de datos del sistema están protegidas
 Las bases de datos internas del motor (`mysql`, `information_schema`,
-`performance_schema`, `sys`, `postgres`, `template0`, `template1`) se filtran de
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`, y `system` e
+`information_schema` / `INFORMATION_SCHEMA` de ClickHouse) se filtran de
 `db list` y no se pueden eliminar, sobrescribir con una restauración ni usar como
-destino de una importación.
+destino de una importación. La base de datos `default` de ClickHouse aparece en la lista,
+pero tampoco se puede eliminar ni sobrescribir con una restauración.
 :::
 
 ## Copia de seguridad y restauración {#backup-restore}
@@ -193,6 +196,37 @@ yerd db snapshot keep 20
 En la aplicación de escritorio, abre el menú `···` de una base de datos en la tarjeta
 Bases de datos y elige **Instantáneas…** para crear, restaurar y eliminar instantáneas
 y cambiar el número a conservar.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse no tiene herramienta de volcado, así que sus instantáneas, copias de seguridad y
+restauraciones usan los propios `BACKUP` y `RESTORE` de ClickHouse, y cada archivo es un
+`.zip` en lugar de SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archivos.** Las instantáneas se guardan como
+  `<data>/snapshots/clickhouse/<database>/<id>.zip`. `backup` escribe un archivo
+  `.zip`, y `restore` lee uno. Cualquier archivo que haya escrito Yerd se restaura en cualquier
+  nombre de base de datos, así que puedes restaurar una copia de seguridad como copia con un nombre nuevo.
+  Los archivos creados fuera de Yerd (con tu propia sentencia `BACKUP`, por ejemplo)
+  no se admiten.
+- **Restaurar** sustituye la base de datos después de guardar una instantánea de su estado
+  actual, con las mismas reglas de confirmación, `--yes` y `--no-snapshot` que los
+  motores SQL.
+- **`default`** aparece en la lista, y puedes crear una instantánea o una copia de seguridad de ella,
+  pero no se puede eliminar ni sobrescribir con una restauración. `system`, `information_schema` e
+  `INFORMATION_SCHEMA` se ocultan.
+- **Sin importación.** `import` se rechaza: no hay volcados `.sql` para ClickHouse.
+
+Consulta [ClickHouse](../../guide/services#clickhouse-databases) en la guía de
+servicios.
 
 ## Consulta también {#see-also}
 

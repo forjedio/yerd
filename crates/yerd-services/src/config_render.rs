@@ -2,13 +2,22 @@
 //!
 //! No I/O - each function takes the resolved values and returns the file body as
 //! a string. The manager writes it. Covers Redis/Valkey (`redis.conf`), `MySQL` and
-//! `MariaDB` (`my.cnf`), and `PostgreSQL` (`postgresql.conf`), plus the include
+//! `MariaDB` (`my.cnf`), `PostgreSQL` (`postgresql.conf`) and `ClickHouse`
+//! (`clickhouse.conf`, XML), plus the include
 //! line(s) that pull in the user's override sidecar files
 //! ([`render_include_lines`]).
 
 use std::path::Path;
 
-use yerd_core::service_directives::{file_ext, OverrideDialect};
+use yerd_core::service_directives::{file_ext, xml_escape, OverrideDialect};
+
+/// The environment variable `ClickHouse` reads its native TCP port from
+/// (`<tcp_port from_env="..."/>` in [`render_clickhouse_config`]).
+pub const CLICKHOUSE_TCP_PORT_ENV: &str = "YERD_CLICKHOUSE_TCP_PORT";
+
+/// The environment variable `ClickHouse` reads its backups `allowed_path` from
+/// (see [`render_clickhouse_config`]).
+pub const CLICKHOUSE_BACKUPS_DIR_ENV: &str = "YERD_CLICKHOUSE_BACKUPS_DIR";
 
 /// Render a Redis/Valkey config: loopback-only, no password, foreground.
 ///
@@ -181,6 +190,89 @@ fn quote_pg_string(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
+/// Render a `ClickHouse` server config: loopback only, HTTP and native TCP
+/// ports, no other listeners, a memory cap and smaller caches, and the default
+/// user inline.
+///
+/// Key invariants:
+/// - The file is named `clickhouse.conf`, which `ClickHouse` reads as YAML unless
+///   its first non-blank character is `<`, so the body starts with the root tag.
+/// - The native port and the backups `allowed_path` come from the environment
+///   ([`CLICKHOUSE_TCP_PORT_ENV`], [`CLICKHOUSE_BACKUPS_DIR_ENV`]) through
+///   `from_env`, so this keeps the one-port render signature every engine
+///   shares; the launch plan sets both.
+/// - The `mysql`, `postgresql`, `interserver`, `https`, `grpc` and
+///   `prometheus` listeners are never opened: they come only from `ClickHouse`'s
+///   embedded default config, which a config file replaces.
+/// - With neither `users_config` nor `user_directories` set, `ClickHouse` reads
+///   `<users>`, `<profiles>` and `<quotas>` from this main file. They follow
+///   upstream's `embedded.xml`, with the passwordless `default` user limited to
+///   loopback.
+/// - Crash reports are switched off, keeping the server off the network.
+/// - Query-level settings (`max_memory_usage`) belong under
+///   `<profiles><default>`: at the top level the server refuses to start.
+#[must_use]
+pub fn render_clickhouse_config(http_port: u16, datadir: &Path, log_path: &Path) -> String {
+    let dir = |sub: &str| {
+        let mut path = datadir.join(sub).display().to_string();
+        if !path.ends_with('/') {
+            path.push('/');
+        }
+        xml_escape(&path)
+    };
+    let path = dir("");
+    let tmp = dir("tmp");
+    let user_files = dir("user_files");
+    let format_schemas = dir("format_schemas");
+    let log = xml_escape(&log_path.display().to_string());
+    format!(
+        "<clickhouse>\n\
+         \x20   <!-- Managed by Yerd: regenerated on every start; do not edit by hand. -->\n\
+         \x20   <listen_host>127.0.0.1</listen_host>\n\
+         \x20   <http_port>{http_port}</http_port>\n\
+         \x20   <tcp_port from_env=\"{CLICKHOUSE_TCP_PORT_ENV}\"/>\n\
+         \x20   <backups>\n\
+         \x20       <allowed_path from_env=\"{CLICKHOUSE_BACKUPS_DIR_ENV}\"/>\n\
+         \x20   </backups>\n\
+         \x20   <path>{path}</path>\n\
+         \x20   <tmp_path>{tmp}</tmp_path>\n\
+         \x20   <user_files_path>{user_files}</user_files_path>\n\
+         \x20   <format_schema_path>{format_schemas}</format_schema_path>\n\
+         \x20   <logger>\n\
+         \x20       <level>information</level>\n\
+         \x20       <log>{log}</log>\n\
+         \x20       <console>false</console>\n\
+         \x20   </logger>\n\
+         \x20   <max_server_memory_usage>2147483648</max_server_memory_usage>\n\
+         \x20   <mark_cache_size>268435456</mark_cache_size>\n\
+         \x20   <index_mark_cache_size>67108864</index_mark_cache_size>\n\
+         \x20   <uncompressed_cache_size>16777216</uncompressed_cache_size>\n\
+         \x20   <send_crash_reports>\n\
+         \x20       <enabled>false</enabled>\n\
+         \x20   </send_crash_reports>\n\
+         \x20   <users>\n\
+         \x20       <default>\n\
+         \x20           <password></password>\n\
+         \x20           <networks>\n\
+         \x20               <ip>::1</ip>\n\
+         \x20               <ip>127.0.0.1</ip>\n\
+         \x20           </networks>\n\
+         \x20           <profile>default</profile>\n\
+         \x20           <quota>default</quota>\n\
+         \x20           <access_management>1</access_management>\n\
+         \x20           <named_collection_control>1</named_collection_control>\n\
+         \x20       </default>\n\
+         \x20   </users>\n\
+         \x20   <profiles>\n\
+         \x20       <default/>\n\
+         \x20   </profiles>\n\
+         \x20   <quotas>\n\
+         \x20       <default/>\n\
+         \x20   </quotas>\n\
+         </clickhouse>\n"
+    )
+}
+
 /// Render the include line(s) the manager appends to a service's Yerd-owned
 /// config so the engine reads the override sidecar files in `confd_dir` after
 /// Yerd's own settings.
@@ -194,6 +286,9 @@ fn quote_pg_string(s: &str) -> String {
 ///   which also reads its directory in name order.
 /// - `RedisConf`: no directory form exists, so both files are named explicitly.
 ///   The order carries the precedence: `50-local` is read last and wins.
+/// - `ClickHouseXml`: nothing. `ClickHouse` merges every `conf.d/*.xml` beside its
+///   main config by itself, in name order, and text appended after the closing
+///   `</clickhouse>` would break the XML.
 #[must_use]
 pub fn render_include_lines(dialect: OverrideDialect, confd_dir: &Path) -> String {
     match dialect {
@@ -208,6 +303,7 @@ pub fn render_include_lines(dialect: OverrideDialect, confd_dir: &Path) -> Strin
             let local = quote_conf_path(&confd_dir.join(format!("50-local.{ext}")));
             format!("include {managed}\ninclude {local}\n")
         }
+        OverrideDialect::ClickHouseXml => String::new(),
     }
 }
 
@@ -380,6 +476,59 @@ mod tests {
     }
 
     #[test]
+    fn clickhouse_config_is_xml_loopback_only_with_users_inline() {
+        let conf = render_clickhouse_config(
+            8123,
+            &PathBuf::from("/Users/a b/Library/Application Support/yerd/data-26.8"),
+            &PathBuf::from("/logs/clickhouse & co.log"),
+        );
+        assert!(conf.trim_start().starts_with('<'), "{conf}");
+        let present = [
+            "<listen_host>127.0.0.1</listen_host>",
+            "<http_port>8123</http_port>",
+            "<tcp_port from_env=\"YERD_CLICKHOUSE_TCP_PORT\"/>",
+            "<allowed_path from_env=\"YERD_CLICKHOUSE_BACKUPS_DIR\"/>",
+            "<path>/Users/a b/Library/Application Support/yerd/data-26.8/</path>",
+            "<tmp_path>/Users/a b/Library/Application Support/yerd/data-26.8/tmp/</tmp_path>",
+            "<user_files_path>/Users/a b/Library/Application Support/yerd/data-26.8/user_files/</user_files_path>",
+            "<format_schema_path>/Users/a b/Library/Application Support/yerd/data-26.8/format_schemas/</format_schema_path>",
+            "<log>/logs/clickhouse &amp; co.log</log>",
+            "<console>false</console>",
+            "<max_server_memory_usage>2147483648</max_server_memory_usage>",
+            "<mark_cache_size>268435456</mark_cache_size>",
+            "<index_mark_cache_size>67108864</index_mark_cache_size>",
+            "<uncompressed_cache_size>16777216</uncompressed_cache_size>",
+            "<enabled>false</enabled>",
+            "<users>",
+            "<profiles>",
+            "<quotas>",
+            "<ip>127.0.0.1</ip>",
+            "<ip>::1</ip>",
+        ];
+        for fragment in present {
+            assert!(conf.contains(fragment), "missing {fragment}: {conf}");
+        }
+        let absent = [
+            "user_directories",
+            "users_config",
+            "mysql_port",
+            "postgresql_port",
+            "interserver_http_port",
+            "https_port",
+            "grpc_port",
+            "prometheus",
+            "errorlog",
+            "::/0",
+            "0.0.0.0",
+        ];
+        for fragment in absent {
+            assert!(!conf.contains(fragment), "unexpected {fragment}: {conf}");
+        }
+        assert_eq!(CLICKHOUSE_TCP_PORT_ENV, "YERD_CLICKHOUSE_TCP_PORT");
+        assert_eq!(CLICKHOUSE_BACKUPS_DIR_ENV, "YERD_CLICKHOUSE_BACKUPS_DIR");
+    }
+
+    #[test]
     fn include_lines_use_each_dialect_native_directive() {
         let confd = PathBuf::from("/s/services/mysql/conf.d");
         assert_eq!(
@@ -389,6 +538,10 @@ mod tests {
         assert_eq!(
             render_include_lines(OverrideDialect::PostgresConf, &confd),
             "include_dir '/s/services/mysql/conf.d'\n"
+        );
+        assert_eq!(
+            render_include_lines(OverrideDialect::ClickHouseXml, &confd),
+            ""
         );
     }
 

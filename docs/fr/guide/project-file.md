@@ -180,12 +180,14 @@ n'importe quel `8.x`, et `"*"` à n'importe quelle version.
 - Seules d'autres versions sont installées, ou le service est réglé pour en
   exécuter une qui ne correspond pas : un avertissement, et rien n'est changé.
 
-Les moteurs sont `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` et
-`meilisearch`. Pour `mongodb`, fixez une version majeure ou mineure
+Les moteurs sont `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
+`redis` et `meilisearch`. Pour `mongodb`, fixez une version majeure ou mineure
 (`mongodb = "8"`) : MongoDB ne propose que le dernier correctif de chaque
 branche, si bien qu'un correctif précis ne peut plus être installé une fois le
 suivant publié. Une version correspondante déjà installée satisfait toujours la
 contrainte, car les versions installées sont vérifiées en premier.
+Pour `clickhouse`, fixez une branche de versions (`clickhouse = "26.8"`) :
+ClickHouse ne propose que le dernier correctif de chaque branche qu'il liste.
 L'application ne crée pas de bases de données ; utilisez [`yerd db create`](../reference/cli/db).
 
 ## Garder le fichier synchronisé {#keeping-the-file-in-sync}

@@ -237,6 +237,30 @@ describe("AddServiceDialog", () => {
     expect(w.find('[data-testid="license-notice"]').exists()).toBe(false);
   });
 
+  it("lists ClickHouse's release lines with no licence notice", async () => {
+    client.addableServiceTypes.mockResolvedValue([
+      ...TYPES,
+      type({
+        type_id: "clickhouse",
+        display_name: "ClickHouse",
+        available_versions: ["26.3.12.4", "26.8.78.4", "26.12.9.19"],
+        latest_versions: ["26.3.12.4", "26.8.78.4", "26.12.9.19"],
+        default_port: 8123,
+        suggested_port: 8123,
+      }),
+    ]);
+    const w = await mountDialog();
+    expect(w.get('[data-type="clickhouse"]').text()).toContain("ClickHouse");
+    await pick(w, "clickhouse");
+    const picker = w.get('select[aria-label="Version"]');
+    const values = picker.findAll("option").map((o) => (o.element as HTMLOptionElement).value);
+    expect(values).toEqual(expect.arrayContaining(["26.3.12.4", "26.8.78.4", "26.12.9.19"]));
+    expect(values).toHaveLength(3);
+    expect((picker.element as HTMLSelectElement).value).toBe("26.12.9.19");
+    expect((w.get('input[aria-label="Port"]').element as HTMLInputElement).value).toBe("8123");
+    expect(w.find('[data-testid="license-notice"]').exists()).toBe(false);
+  });
+
   it("locks every control and ignores dismissal while adding", async () => {
     const w = await mountDialog();
     await pick(w, "meilisearch");

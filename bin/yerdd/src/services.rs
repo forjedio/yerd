@@ -34,6 +34,7 @@ use yerd_services::{
 };
 use yerd_supervise::{Downloader, SystemClock, TokioProcessSpawner};
 
+use crate::clickhouse_install::FeedError;
 use crate::service_install;
 use crate::state::DaemonState;
 
@@ -107,13 +108,19 @@ pub async fn list_services(state: &DaemonState) -> Response {
 /// it, so a slow `MongoDB` host never stalls the whole services listing.
 const MONGODB_FEED_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long a listing waits for `ClickHouse`'s releases before falling back to
+/// the stale cache or giving up on it. The refill itself keeps running and
+/// fills the cache for the next call.
+pub(crate) const CLICKHOUSE_FEED_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// `available services` - installable vs installed versions per *versioned*
 /// engine (version-less app servers are excluded; they have no download).
 ///
-/// Yerd's listing and `MongoDB`'s feed are fetched concurrently, and either
-/// failing only empties its own engines' versions (logged). The response is an
-/// error only when both fail, so an offline CLI still says why.
-pub async fn available_services(state: &DaemonState, dl: &dyn Downloader) -> Response {
+/// Yerd's listing, `MongoDB`'s feed and `ClickHouse`'s releases are fetched
+/// concurrently, and any failing only empties its own engines' versions
+/// (logged). The response is an error only when all three fail, so an offline
+/// CLI still says why.
+pub async fn available_services(state: &DaemonState, dl: &Arc<dyn Downloader>) -> Response {
     available_services_for(state, dl, mongo_host()).await
 }
 
@@ -121,7 +128,7 @@ pub async fn available_services(state: &DaemonState, dl: &dyn Downloader) -> Res
 /// the machine's `os-release`.
 async fn available_services_for(
     state: &DaemonState,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
 ) -> Response {
     let lang = state.lang();
@@ -129,24 +136,28 @@ async fn available_services_for(
         Ok(p) => p,
         Err(e) => return service_error_response(&e),
     };
-    let (listing, mongodb) = tokio::join!(
-        fetch_listing(lang, dl),
-        mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT)
+    let (listing, mongodb, clickhouse) = tokio::join!(
+        fetch_listing(lang, dl.as_ref()),
+        mongodb_feed_versions(lang, dl.as_ref(), mongo_host, MONGODB_FEED_TIMEOUT),
+        clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT)
     );
-    if let (Err(listing_err), Err(mongodb_err)) = (&listing, &mongodb) {
+    if let (Err(listing_err), Err(mongodb_err), Err(clickhouse_err)) =
+        (&listing, &mongodb, &clickhouse)
+    {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: format!("{listing_err}; {mongodb_err}"),
+            message: format!("{listing_err}; {mongodb_err}; {clickhouse_err}"),
         };
     }
     let listing = listing_or_empty(listing);
     let mongodb = mongodb_or_empty(mongodb);
+    let clickhouse = clickhouse_or_empty(clickhouse);
     let reg = registry();
     let services = reg
         .iter()
         .filter(|d| d.requires_version())
         .map(|d| {
-            let available = listed_versions(d.as_ref(), &listing, os, arch, &mongodb);
+            let available = listed_versions(d.as_ref(), &listing, os, arch, &mongodb, &clickhouse);
             ServiceAvailability {
                 service: d.id().to_string(),
                 latest: latest_labels(d.as_ref(), &available),
@@ -166,25 +177,33 @@ async fn available_services_for(
 /// # Errors
 /// A message when the platform is unsupported or the listing is unreachable.
 pub(crate) async fn available_labels(
-    lang: Language,
+    state: &DaemonState,
     type_id: &str,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
 ) -> Result<Vec<String>, String> {
-    available_labels_for(lang, type_id, dl, mongo_host()).await
+    available_labels_for(state, type_id, dl, mongo_host()).await
 }
 
 /// [`available_labels`] with the `MongoDB` host given.
 async fn available_labels_for(
-    lang: Language,
+    state: &DaemonState,
     type_id: &str,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
 ) -> Result<Vec<String>, String> {
-    if registry().get(type_id).map(|d| d.release_source()) == Some(ReleaseSource::MongoDbFeed) {
-        return mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT).await;
+    let lang = state.lang();
+    match registry().get(type_id).map(|d| d.release_source()) {
+        Some(ReleaseSource::MongoDbFeed) => {
+            return mongodb_feed_versions(lang, dl.as_ref(), mongo_host, MONGODB_FEED_TIMEOUT)
+                .await;
+        }
+        Some(ReleaseSource::ClickHouseReleases) => {
+            return clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT).await;
+        }
+        Some(ReleaseSource::YerdListing) | None => {}
     }
     let (os, arch) = current_os_arch().map_err(|e| e.to_string())?;
-    let listing = fetch_listing(lang, dl).await?;
+    let listing = fetch_listing(lang, dl.as_ref()).await?;
     Ok(available_versions(&listing, type_id, os, arch)
         .iter()
         .map(ToString::to_string)
@@ -193,26 +212,31 @@ async fn available_labels_for(
 
 /// `addable-service-types` - the "Add Service" dialog catalog: per-type
 /// multiplicity, install state, versions, and a suggested next-free port.
-pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> Response {
+pub async fn addable_service_types(state: &DaemonState, dl: &Arc<dyn Downloader>) -> Response {
     addable_service_types_for(state, dl, mongo_host()).await
 }
 
 /// [`addable_service_types`] with the `MongoDB` host given.
 async fn addable_service_types_for(
     state: &DaemonState,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     mongo_host: Result<MongoHost, String>,
 ) -> Response {
     let lang = state.lang();
-    let (listing, mongodb) = match current_os_arch() {
+    let (listing, mongodb, clickhouse) = match current_os_arch() {
         Ok(_) => {
-            let (listing, mongodb) = tokio::join!(
-                fetch_listing(lang, dl),
-                mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT)
+            let (listing, mongodb, clickhouse) = tokio::join!(
+                fetch_listing(lang, dl.as_ref()),
+                mongodb_feed_versions(lang, dl.as_ref(), mongo_host, MONGODB_FEED_TIMEOUT),
+                clickhouse_feed_versions(state, dl, CLICKHOUSE_FEED_TIMEOUT)
             );
-            (listing_or_empty(listing), mongodb_or_empty(mongodb))
+            (
+                listing_or_empty(listing),
+                mongodb_or_empty(mongodb),
+                clickhouse_or_empty(clickhouse),
+            )
         }
-        Err(_) => (String::new(), Vec::new()),
+        Err(_) => (String::new(), Vec::new(), Vec::new()),
     };
     let (os, arch) =
         current_os_arch().unwrap_or((yerd_services::Os::Linux, yerd_services::Arch::X86_64));
@@ -227,7 +251,7 @@ async fn addable_service_types_for(
         .iter()
         .map(|d| {
             let available_versions: Vec<String> = if d.requires_version() {
-                listed_versions(d.as_ref(), &listing, os, arch, &mongodb)
+                listed_versions(d.as_ref(), &listing, os, arch, &mongodb, &clickhouse)
             } else {
                 Vec::new()
             };
@@ -284,6 +308,48 @@ fn mongodb_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> {
     })
 }
 
+fn clickhouse_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> {
+    versions.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "couldn't list ClickHouse versions");
+        Vec::new()
+    })
+}
+
+/// `ClickHouse`'s offered version labels for this host, waiting at most
+/// `timeout` for a refill (the shared cache answers at once while fresh). The
+/// message says whether GitHub rate-limited the request, could not be reached
+/// or did not answer in time.
+async fn clickhouse_feed_versions(
+    state: &DaemonState,
+    dl: &Arc<dyn Downloader>,
+    timeout: Duration,
+) -> Result<Vec<String>, String> {
+    let lang = state.lang();
+    crate::clickhouse_install::available(
+        Arc::clone(&state.clickhouse_feed),
+        Arc::clone(dl),
+        tokio::time::Instant::now().into_std(),
+        timeout,
+    )
+    .await
+    .map(|versions| versions.iter().map(ToString::to_string).collect())
+    .map_err(|e| match e {
+        FeedError::RateLimited => tr!(lang, "daemon-services-clickhouse-feed-rate-limited"),
+        FeedError::Unreachable(error) => {
+            tr!(
+                lang,
+                "daemon-services-clickhouse-feed-unreachable",
+                error = error
+            )
+        }
+        FeedError::Timeout => tr!(
+            lang,
+            "daemon-services-clickhouse-feed-timeout",
+            seconds = timeout.as_secs().to_string()
+        ),
+    })
+}
+
 /// `MongoDB`'s installable version labels for this host, waiting at most
 /// `timeout` for its feed. The message says whether the platform is
 /// unsupported or the feed couldn't be reached.
@@ -321,6 +387,7 @@ fn listed_versions(
     os: yerd_services::Os,
     arch: yerd_services::Arch,
     mongodb: &[String],
+    clickhouse: &[String],
 ) -> Vec<String> {
     match def.release_source() {
         ReleaseSource::YerdListing => available_versions(listing, def.id(), os, arch)
@@ -328,6 +395,7 @@ fn listed_versions(
             .map(ToString::to_string)
             .collect(),
         ReleaseSource::MongoDbFeed => mongodb.to_vec(),
+        ReleaseSource::ClickHouseReleases => clickhouse.to_vec(),
     }
 }
 
@@ -376,11 +444,12 @@ pub async fn install_service(
         return service_error_response(&e);
     }
 
-    let (port, overrides) = {
+    let (port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(def.id());
         (
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -390,6 +459,7 @@ pub async fn install_service(
         def.id(),
         Some(version),
         port,
+        secondary,
         None,
         None,
         overrides,
@@ -405,6 +475,9 @@ pub async fn install_service(
 /// install/start handlers and by any in-daemon caller that installs+starts a
 /// service inline (e.g. the WordPress create-site job's DB provisioning).
 ///
+/// `secondary_port` is the instance's effective second port (see
+/// [`secondary_port_of`]), persisted beside `port` when the type has one.
+///
 /// `overrides` is the instance's stored override map, which the manager renders
 /// to the service's sidecar config on every start. The persist closure never
 /// touches it: a start reports where the instance runs, it does not restate what
@@ -416,6 +489,7 @@ pub(crate) async fn ensure_and_persist(
     wire: &str,
     version: Option<ServiceVersion>,
     port: u16,
+    secondary_port: Option<u16>,
     program_override: Option<PathBuf>,
     cwd: Option<PathBuf>,
     overrides: BTreeMap<String, String>,
@@ -427,6 +501,7 @@ pub(crate) async fn ensure_and_persist(
             wire,
             version.clone(),
             port,
+            secondary_port,
             program_override,
             cwd,
             overrides,
@@ -439,6 +514,9 @@ pub(crate) async fn ensure_and_persist(
     persist_instance(state, wire, |inst| {
         inst.version = vstr;
         inst.port = Some(port);
+        if secondary_port.is_some() {
+            inst.secondary_port = secondary_port;
+        }
         inst.site = site;
         let _ = &type_id;
     })
@@ -484,11 +562,12 @@ pub async fn change_service_version(
         return service_error_response(&e);
     }
 
-    let (port, overrides) = {
+    let (port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(def.id());
         (
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -499,6 +578,7 @@ pub async fn change_service_version(
             def.id(),
             Some(new_version.clone()),
             port,
+            secondary,
             None,
             None,
             overrides,
@@ -546,7 +626,7 @@ pub async fn change_service_version(
 pub async fn update_service(
     service_id: &str,
     state: &DaemonState,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
 ) -> Response {
     let lang = state.lang();
     let reg = registry();
@@ -573,7 +653,7 @@ pub async fn update_service(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let published: Vec<ServiceVersion> = match available_labels(lang, def.id(), dl).await {
+    let published: Vec<ServiceVersion> = match available_labels(state, def.id(), dl).await {
         Ok(labels) => labels.iter().filter_map(|l| l.parse().ok()).collect(),
         Err(message) => return err(ErrorCode::Internal, &message),
     };
@@ -592,7 +672,7 @@ pub async fn update_service(
             detail: format!("{target} would not share the datadir of {current}"),
         });
     }
-    switch_patch(state, &def, &seen, &current, &target, dl, runs_now).await
+    switch_patch(state, &def, &seen, &current, &target, dl.as_ref(), runs_now).await
 }
 
 /// A service's config entry as seen at one moment: absent, or present with
@@ -700,16 +780,19 @@ async fn switch_patch(
         }
         Err(resp) => return resp,
     };
-    let (port, overrides) = {
+    let (port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(def.id());
         (
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&**def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
-    if let Err(failure) =
-        restart_if_running(state, def, current, target, port, overrides, is_running).await
+    if let Err(failure) = restart_if_running(
+        state, def, current, target, port, secondary, overrides, is_running,
+    )
+    .await
     {
         let updated = EntryVersion::Present(Some(target.to_string()));
         let restored = if wrote {
@@ -784,12 +867,14 @@ async fn runs_version(state: &DaemonState, wire: &str, version: &ServiceVersion)
 /// runs. If that start fails, the target's failure response is built first
 /// (it reads the shared instance log), then `current` is restarted; the reply
 /// gains a line naming `current` when it can't be restarted either.
+#[allow(clippy::too_many_arguments)]
 async fn restart_if_running(
     state: &DaemonState,
     def: &Arc<dyn ServiceDefinition>,
     current: &ServiceVersion,
     target: &ServiceVersion,
     port: u16,
+    secondary: Option<u16>,
     overrides: BTreeMap<String, String>,
     is_running: fn(&[yerd_services::ServiceSnapshot], &str) -> bool,
 ) -> Result<(), Response> {
@@ -803,6 +888,7 @@ async fn restart_if_running(
             def.id(),
             Some(target.clone()),
             port,
+            secondary,
             None,
             None,
             overrides.clone(),
@@ -818,6 +904,7 @@ async fn restart_if_running(
             def.id(),
             Some(current.clone()),
             port,
+            secondary,
             None,
             None,
             overrides,
@@ -1065,6 +1152,10 @@ pub async fn add_service(
         Ok(p) => p,
         Err(resp) => return resp,
     };
+    let chosen_secondary = match choose_secondary_port(&*def, chosen_port, lang, state).await {
+        Ok(p) => p,
+        Err(resp) => return resp,
+    };
 
     let version_obj = match install_requested_version(&*def, version, state, dl).await {
         Ok(v) => v,
@@ -1074,6 +1165,7 @@ pub async fn add_service(
     if let Err(resp) = persist_instance(state, &wire, |inst| {
         inst.version = version_obj.as_ref().map(ToString::to_string);
         inst.port = Some(chosen_port);
+        inst.secondary_port = chosen_secondary;
         inst.site.clone_from(&site_name);
         inst.enabled = autostart;
     })
@@ -1088,6 +1180,7 @@ pub async fn add_service(
         &wire,
         version_obj,
         chosen_port,
+        chosen_secondary,
         program_override,
         cwd,
         BTreeMap::new(),
@@ -1205,6 +1298,30 @@ async fn choose_port(
             )
         }),
     }
+}
+
+/// For a type with a second port, the first free one from its default,
+/// skipping reserved ports and `primary`; `None` for every other type.
+async fn choose_secondary_port(
+    def: &dyn ServiceDefinition,
+    primary: u16,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<Option<u16>, Response> {
+    let Some(default) = def.default_secondary_port() else {
+        return Ok(None);
+    };
+    let mut reserved = {
+        let cfg = state.config.lock().await;
+        reserved_ports(&cfg)
+    };
+    reserved.insert(primary);
+    pick_free_port(default, &reserved).map(Some).ok_or_else(|| {
+        err(
+            ErrorCode::Internal,
+            &tr!(lang, "daemon-services-no-free-port"),
+        )
+    })
 }
 
 /// For a versioned type, parse and install `version`; `None` otherwise.
@@ -1376,12 +1493,13 @@ pub(crate) async fn start_service_at(
         return start_per_site(&def, service_id, site.as_deref(), state).await;
     }
 
-    let (configured_version, port, overrides) = {
+    let (configured_version, port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(service_id);
         (
             inst.and_then(|i| i.version.clone()),
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -1396,6 +1514,7 @@ pub(crate) async fn start_service_at(
         service_id,
         Some(version),
         port,
+        secondary,
         None,
         None,
         overrides,
@@ -1428,13 +1547,13 @@ async fn start_per_site(
             None => return unknown_site(lang, site_name),
         }
     };
-    let port = {
+    let (port, secondary) = {
         let cfg = state.config.lock().await;
-        cfg.services
-            .instances
-            .get(wire)
-            .and_then(|i| i.port)
-            .unwrap_or(def.default_port())
+        let inst = cfg.services.instances.get(wire);
+        (
+            inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&**def, inst),
+        )
     };
     let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
     match ensure_and_persist(
@@ -1443,6 +1562,7 @@ async fn start_per_site(
         wire,
         None,
         port,
+        secondary,
         Some(php_cli),
         Some(doc_root),
         BTreeMap::new(),
@@ -1482,12 +1602,13 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
     if def.requires_site() {
         return start_per_site(&def, service_id, site.as_deref(), state).await;
     }
-    let (configured_version, port, overrides) = {
+    let (configured_version, port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(service_id);
         (
             inst.and_then(|i| i.version.clone()),
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -1502,6 +1623,7 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
             service_id,
             Some(version),
             port,
+            secondary,
             None,
             None,
             overrides,
@@ -1515,20 +1637,45 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
 }
 
 /// `set-port <wire-id> <port>` - validate against reserved ports, then persist.
-pub async fn set_service_port(service_id: &str, port: u16, state: &DaemonState) -> Response {
+///
+/// With `secondary`, sets the instance's second port (`ClickHouse`'s native
+/// port) instead; a type without one refuses it. The instance's own ports are
+/// not counted as reserved, but the two may never be equal.
+pub async fn set_service_port(
+    service_id: &str,
+    port: u16,
+    secondary: bool,
+    state: &DaemonState,
+) -> Response {
     let lang = state.lang();
     let (type_id, site) = parse_wire_id(service_id);
     let Some(def) = registry().get(&type_id) else {
         return unknown_service(lang, service_id);
     };
+    if secondary && def.default_secondary_port().is_none() {
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                lang,
+                "daemon-services-no-secondary-port",
+                id = format!("{service_id:?}")
+            ),
+        );
+    }
     {
         let cfg = state.config.lock().await;
-        let own = cfg.services.instances.get(service_id).and_then(|i| i.port);
+        let inst = cfg.services.instances.get(service_id);
+        let primary = inst.and_then(|i| i.port).unwrap_or(def.default_port());
+        let second = secondary_port_of(&*def, inst);
         let mut reserved = reserved_ports(&cfg);
-        if let Some(p) = own {
-            reserved.remove(&p);
+        if inst.is_some() {
+            reserved.remove(&primary);
+            if let Some(p) = second {
+                reserved.remove(&p);
+            }
         }
-        if reserved.contains(&port) {
+        let other = if secondary { Some(primary) } else { second };
+        if reserved.contains(&port) || other == Some(port) {
             return err(
                 ErrorCode::PortInUse,
                 &tr!(lang, "daemon-services-port-in-use", port = port.to_string()),
@@ -1538,11 +1685,16 @@ pub async fn set_service_port(service_id: &str, port: u16, state: &DaemonState) 
     if let Err(resp) = require_installed(&def, lang, &state.dirs) {
         return resp;
     }
-    let resp = persist_instance(state, service_id, |inst| inst.port = Some(port))
-        .await
-        .unwrap_or_else(|resp| resp);
-    // Keep the auto-managed proxy pointing at the new port.
-    if matches!(resp, Response::Ok) {
+    let resp = persist_instance(state, service_id, |inst| {
+        if secondary {
+            inst.secondary_port = Some(port);
+        } else {
+            inst.port = Some(port);
+        }
+    })
+    .await
+    .unwrap_or_else(|resp| resp);
+    if !secondary && matches!(resp, Response::Ok) {
         if let (Some(prefix), Some(site)) = (def.proxy_path(), site.as_deref()) {
             set_service_proxy(state, site, prefix, port).await;
         }
@@ -1794,6 +1946,7 @@ fn build_status(
         supports_overrides: def.override_capability().is_some(),
         update_available: None,
         stale_entry: false,
+        secondary_port: secondary_port_of(&**def, inst),
     }
 }
 
@@ -1869,13 +2022,13 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
         let Some((doc_root, php)) = resolved else {
             return Ok(());
         };
-        let port = {
+        let (port, secondary) = {
             let cfg = state.config.lock().await;
-            cfg.services
-                .instances
-                .get(wire)
-                .and_then(|i| i.port)
-                .unwrap_or(def.default_port())
+            let inst = cfg.services.instances.get(wire);
+            (
+                inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+                secondary_port_of(&*def, inst),
+            )
         };
         let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
         let mut mgr = state.service_manager.lock().await;
@@ -1885,6 +2038,7 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
                 wire,
                 None,
                 port,
+                secondary,
                 Some(php_cli),
                 Some(doc_root),
                 BTreeMap::new(),
@@ -1893,12 +2047,13 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
             .map(|_| ());
     }
 
-    let (configured_version, port, overrides) = {
+    let (configured_version, port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(wire);
         (
             inst.and_then(|i| i.version.clone()),
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -1913,23 +2068,36 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
             )?,
         };
     let mut mgr = state.service_manager.lock().await;
-    mgr.ensure(def, wire, Some(version), port, None, None, overrides)
-        .await
-        .map(|_| ())
+    mgr.ensure(
+        def,
+        wire,
+        Some(version),
+        port,
+        secondary,
+        None,
+        None,
+        overrides,
+    )
+    .await
+    .map(|_| ())
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 /// Every port already spoken for by config: each service instance's configured
-/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks,
+/// or default port (and second port, for a type with one), plus mail / dumps / DNS / HTTP(S) and their fallbacks,
 /// every Laravel Rust and Laravel Go site's port, and every LAN site port.
 pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     let reg = registry();
     let mut r = BTreeSet::new();
     for (wire, inst) in &cfg.services.instances {
         let (ty, _) = parse_wire_id(wire);
-        let default = reg.get(&ty).map_or(0, |d| d.default_port());
+        let def = reg.get(&ty);
+        let default = def.as_ref().map_or(0, |d| d.default_port());
         r.insert(inst.port.unwrap_or(default));
+        if let Some(secondary) = def.and_then(|d| secondary_port_of(&*d, Some(inst))) {
+            r.insert(secondary);
+        }
     }
     r.insert(cfg.mail.port);
     r.insert(cfg.dumps.port);
@@ -1945,6 +2113,16 @@ pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     r.extend(cfg.lan_ports.ports());
     r.remove(&0);
     r
+}
+
+/// The effective second port of an instance of `def`: the instance's
+/// `secondary_port`, else the type's default. `None` for a type without one.
+pub(crate) fn secondary_port_of(
+    def: &dyn ServiceDefinition,
+    inst: Option<&ServiceInstance>,
+) -> Option<u16> {
+    def.default_secondary_port()
+        .map(|d| inst.and_then(|i| i.secondary_port).unwrap_or(d))
 }
 
 /// Walk candidate ports from `start`, skipping `reserved`, returning the first
@@ -2442,6 +2620,10 @@ mod tests {
 
     use crate::test_support::{dirs_in, seed_macos_service_files, state_in};
 
+    fn shared(dl: impl Downloader) -> Arc<dyn Downloader> {
+        Arc::new(dl)
+    }
+
     struct FakeDownloader {
         body: Option<Vec<u8>>,
     }
@@ -2667,7 +2849,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(b"{\"schema\":1,\"services\":{}}".to_vec()),
         };
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &shared(dl), Ok(test_host())).await {
             Response::AvailableServices { services } => {
                 assert!(services.iter().all(|s| s.service != "reverb"));
                 let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
@@ -2739,10 +2921,12 @@ mod tests {
 
     #[tokio::test]
     async fn available_labels_lists_mongodb_from_its_own_feed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
         let labels = available_labels_for(
-            Language::En,
+            &state,
             "mongodb",
-            &MongoFeedDownloader,
+            &shared(MongoFeedDownloader),
             Ok(test_host()),
         )
         .await
@@ -2752,8 +2936,10 @@ mod tests {
 
     #[tokio::test]
     async fn available_labels_reports_an_unreachable_mongodb_feed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
         let dl = FakeDownloader { body: None };
-        let err = available_labels_for(Language::En, "mongodb", &dl, Ok(test_host()))
+        let err = available_labels_for(&state, "mongodb", &shared(dl), Ok(test_host()))
             .await
             .unwrap_err();
         assert!(err.contains("MongoDB's downloads feed"), "{err}");
@@ -2763,7 +2949,8 @@ mod tests {
     async fn addable_service_types_carries_mongodb_versions_and_notice() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        match addable_service_types_for(&state, &MongoFeedDownloader, Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(MongoFeedDownloader), Ok(test_host())).await
+        {
             Response::AddableServices { types } => {
                 for t in &types {
                     if t.type_id == "mongodb" {
@@ -2816,7 +3003,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(postgres_listing(POSTGRES_PATCHES)),
         };
-        match available_services_for(&state, &dl, Ok(test_host())).await {
+        match available_services_for(&state, &shared(dl), Ok(test_host())).await {
             Response::AvailableServices { services } => {
                 let postgres = services.iter().find(|s| s.service == "postgres").unwrap();
                 assert_eq!(postgres.available.len(), POSTGRES_PATCHES.len());
@@ -2833,7 +3020,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(postgres_listing(POSTGRES_PATCHES)),
         };
-        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
             Response::AddableServices { types } => {
                 let postgres = types.iter().find(|t| t.type_id == "postgres").unwrap();
                 assert_eq!(postgres.available_versions.len(), POSTGRES_PATCHES.len());
@@ -2934,7 +3121,7 @@ mod tests {
         ];
         for (label, dl, want) in cases {
             match (
-                available_services_for(&state, &dl, Ok(test_host())).await,
+                available_services_for(&state, &shared(dl), Ok(test_host())).await,
                 want,
             ) {
                 (Response::AvailableServices { services }, Some(want)) => {
@@ -2985,7 +3172,7 @@ mod tests {
             mongodb_feed: Reply::Hang,
             other: empty_listing(),
         };
-        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());
@@ -2999,7 +3186,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let dl = FakeDownloader { body: None };
-        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+        match addable_service_types_for(&state, &shared(dl), Ok(test_host())).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());
@@ -3388,7 +3575,7 @@ mod tests {
         let state = state_in(tmp.path());
         install_fake(&state.dirs, "mysql", "9.7");
         assert!(matches!(
-            set_service_port("mysql", 13306, &state).await,
+            set_service_port("mysql", 13306, false, &state).await,
             Response::Ok
         ));
         let cfg = state.config.lock().await;
@@ -3733,10 +3920,10 @@ mod tests {
         std::fs::write(&blocker, b"not a directory").unwrap();
         assert!(svc_version::discover_installed(&state.dirs, &registry()).is_err());
         assert!(matches!(
-            set_service_port("mysql", 13306, &state).await,
+            set_service_port("mysql", 13306, false, &state).await,
             Response::Ok
         ));
-        let (code, _) = err_parts(set_service_port("mariadb", 13307, &state).await);
+        let (code, _) = err_parts(set_service_port("mariadb", 13307, false, &state).await);
         assert_eq!(code, ErrorCode::NotFound);
     }
 
@@ -3884,12 +4071,12 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         seed_macos_service_files(&state.dirs, "mariadb");
-        let (code, _) = err_parts(set_service_port("mariadb", 13307, &state).await);
+        let (code, _) = err_parts(set_service_port("mariadb", 13307, false, &state).await);
         assert_eq!(code, ErrorCode::NotFound);
         assert!(!has_entry(&state, "mariadb").await);
         install_fake(&state.dirs, "mariadb", "11.8.8");
         assert!(matches!(
-            set_service_port("mariadb", 13307, &state).await,
+            set_service_port("mariadb", 13307, false, &state).await,
             Response::Ok
         ));
     }
@@ -3899,7 +4086,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let responses = [
-            set_service_port("mariadb", 13307, &state).await,
+            set_service_port("mariadb", 13307, false, &state).await,
             set_service_overrides("mariadb", one_override("max_connections", "500"), &state).await,
             set_service_autostart("mariadb", true, &state).await,
         ];
@@ -4057,7 +4244,7 @@ mod tests {
         .await;
         let dl = redis_update_dl(Some((b"server", 0o755)));
 
-        let resp = update_service("redis", &state, &dl).await;
+        let resp = update_service("redis", &state, &shared(dl)).await;
 
         assert!(matches!(resp, Response::Ok), "{resp:?}");
         assert!(redis_installed(&state, "9.1.1"));
@@ -4077,7 +4264,7 @@ mod tests {
         install_fake(&state.dirs, "redis", "9.1.0");
         let dl = redis_update_dl(Some((b"server", 0o755)));
 
-        let resp = update_service("redis", &state, &dl).await;
+        let resp = update_service("redis", &state, &shared(dl)).await;
 
         assert!(matches!(resp, Response::Ok), "{resp:?}");
         assert!(redis_installed(&state, "9.1.1"));
@@ -4100,7 +4287,7 @@ mod tests {
         .await;
         let dl = redis_update_dl(Some((b"server", 0o755)));
 
-        let resp = update_service("redis", &state, &dl).await;
+        let resp = update_service("redis", &state, &shared(dl)).await;
 
         assert!(matches!(resp, Response::Ok), "{resp:?}");
         let entry = redis_entry(&state).await.unwrap();
@@ -4123,7 +4310,7 @@ mod tests {
         .await;
         let dl = redis_update_dl(None);
 
-        let resp = update_service("redis", &state, &dl).await;
+        let resp = update_service("redis", &state, &shared(dl)).await;
 
         assert!(matches!(resp, Response::Error { .. }), "{resp:?}");
         assert!(redis_installed(&state, "9.1.0"));
@@ -4141,7 +4328,7 @@ mod tests {
         install_fake(&state.dirs, "redis", "9.1.1");
         let dl = redis_update_dl(None);
 
-        let (code, message) = err_parts(update_service("redis", &state, &dl).await);
+        let (code, message) = err_parts(update_service("redis", &state, &shared(dl)).await);
 
         assert_eq!(code, ErrorCode::NotFound);
         assert!(message.contains("newest patch"), "{message}");
@@ -4157,7 +4344,7 @@ mod tests {
             &listing_of("meilisearch", &["1.49.0", "1.49.1"]),
         );
 
-        let (code, _) = err_parts(update_service("meilisearch", &state, &dl).await);
+        let (code, _) = err_parts(update_service("meilisearch", &state, &shared(dl)).await);
 
         assert_eq!(code, ErrorCode::NotFound);
         assert!(svc_version::install_dir(&state.dirs, "meilisearch", &ver("1.49.0")).exists());
@@ -4168,7 +4355,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
 
-        let (code, _) = err_parts(update_service("redis", &state, &redis_update_dl(None)).await);
+        let (code, _) =
+            err_parts(update_service("redis", &state, &shared(redis_update_dl(None))).await);
 
         assert_eq!(code, ErrorCode::NotFound);
     }
@@ -4258,7 +4446,7 @@ mod tests {
             },
         )
         .await;
-        let dl = redis_update_dl(Some((b"server", 0o755)));
+        let dl = shared(redis_update_dl(Some((b"server", 0o755))));
 
         let (first, second) = tokio::join!(
             update_service("redis", &state, &dl),
@@ -4373,6 +4561,369 @@ mod tests {
             .unwrap();
         assert_eq!(report.service_updates, 0);
         assert_eq!(redis.update_available, None);
+    }
+    const CH_LTS: &str = "26.8.78.4";
+    const CH_STABLE: &str = "26.11.2.5";
+
+    fn clickhouse_page() -> Vec<u8> {
+        let release = |version: &str, channel: &str| {
+            let tag = format!("v{version}-{channel}");
+            let assets: Vec<serde_json::Value> = [
+                "clickhouse-macos".to_owned(),
+                "clickhouse-macos-aarch64".to_owned(),
+                format!("clickhouse-common-static-{version}-amd64.tgz"),
+                format!("clickhouse-common-static-{version}-arm64.tgz"),
+            ]
+            .iter()
+            .map(|name| {
+                serde_json::json!({
+                    "name": name,
+                    "browser_download_url": format!("{}{tag}/{name}", yerd_services::clickhouse::DOWNLOAD_PREFIX),
+                    "digest": format!("sha256:{}", "a".repeat(64)),
+                })
+            })
+            .collect();
+            serde_json::json!({"tag_name": tag, "assets": assets})
+        };
+        serde_json::to_vec(&serde_json::json!([
+            release(CH_STABLE, "stable"),
+            release(CH_LTS, "lts"),
+            release("26.8.70.13", "lts"),
+        ]))
+        .unwrap()
+    }
+
+    /// Routes Yerd's listing, `MongoDB`'s feed and `ClickHouse`'s releases page
+    /// to their own replies.
+    struct SourcesDl {
+        listing: Reply,
+        mongodb: Reply,
+        clickhouse: Reply,
+    }
+
+    #[async_trait::async_trait]
+    impl Downloader for SourcesDl {
+        async fn download(&self, url: &str) -> Result<Vec<u8>, yerd_supervise::DownloadError> {
+            let reply = if url == yerd_services::mongodb::MONGODB_FEED_URL {
+                &self.mongodb
+            } else if url == yerd_services::clickhouse::RELEASES_URL {
+                &self.clickhouse
+            } else {
+                &self.listing
+            };
+            match reply {
+                Reply::Body(body) => Ok(body.clone()),
+                Reply::Offline => Err(yerd_supervise::DownloadError::Transport {
+                    url: url.to_owned(),
+                    reason: "offline".into(),
+                }),
+                Reply::Hang => std::future::pending().await,
+            }
+        }
+    }
+
+    fn sources(listing: Reply, mongodb: Reply, clickhouse: Reply) -> Arc<dyn Downloader> {
+        shared(SourcesDl {
+            listing,
+            mongodb,
+            clickhouse,
+        })
+    }
+
+    fn clickhouse_labels() -> Vec<String> {
+        vec![CH_LTS.to_owned(), CH_STABLE.to_owned()]
+    }
+
+    #[tokio::test]
+    async fn available_labels_lists_clickhouse_from_its_releases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = sources(
+            Reply::Offline,
+            Reply::Offline,
+            Reply::Body(clickhouse_page()),
+        );
+        let labels = available_labels_for(&state, "clickhouse", &dl, Ok(test_host()))
+            .await
+            .unwrap();
+        assert_eq!(labels, clickhouse_labels());
+    }
+
+    #[tokio::test]
+    async fn listings_carry_clickhouse_versions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = sources(
+            empty_listing(),
+            Reply::Offline,
+            Reply::Body(clickhouse_page()),
+        );
+        match available_services_for(&state, &dl, Ok(test_host())).await {
+            Response::AvailableServices { services } => {
+                let ch = services.iter().find(|s| s.service == "clickhouse").unwrap();
+                assert_eq!(ch.available, clickhouse_labels());
+                assert_eq!(ch.latest.len(), 2, "{:?}", ch.latest);
+            }
+            other => panic!("expected AvailableServices, got {other:?}"),
+        }
+        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
+            Response::AddableServices { types } => {
+                let ch = types.iter().find(|t| t.type_id == "clickhouse").unwrap();
+                assert_eq!(ch.available_versions, clickhouse_labels());
+                assert_eq!(ch.default_port, 8123);
+            }
+            other => panic!("expected AddableServices, got {other:?}"),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hanging_clickhouse_feed_gives_up_and_leaves_other_engines() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = sources(
+            empty_listing(),
+            Reply::Body(mongodb_feed_fixture()),
+            Reply::Hang,
+        );
+        let started = tokio::time::Instant::now();
+        match available_services_for(&state, &dl, Ok(test_host())).await {
+            Response::AvailableServices { services } => {
+                let ch = services.iter().find(|s| s.service == "clickhouse").unwrap();
+                assert!(ch.available.is_empty());
+                let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
+                assert_eq!(mongodb.available, vec!["7.0.48", "8.0.38"]);
+            }
+            other => panic!("expected AvailableServices, got {other:?}"),
+        }
+        assert_eq!(started.elapsed(), CLICKHOUSE_FEED_TIMEOUT);
+        let err = clickhouse_feed_versions(&state, &dl, CLICKHOUSE_FEED_TIMEOUT)
+            .await
+            .unwrap_err();
+        assert!(err.contains("no answer within 10s"), "{err}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_clickhouse_cache_with_a_failing_feed_lists_the_stale_labels() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let online = sources(
+            Reply::Offline,
+            Reply::Offline,
+            Reply::Body(clickhouse_page()),
+        );
+        assert_eq!(
+            available_labels_for(&state, "clickhouse", &online, Ok(test_host()))
+                .await
+                .unwrap(),
+            clickhouse_labels()
+        );
+        tokio::time::advance(crate::clickhouse_install::RELEASES_TTL * 2).await;
+        let offline = sources(Reply::Offline, Reply::Offline, Reply::Offline);
+        assert_eq!(
+            available_labels_for(&state, "clickhouse", &offline, Ok(test_host()))
+                .await
+                .unwrap(),
+            clickhouse_labels()
+        );
+    }
+
+    #[tokio::test]
+    async fn available_services_fails_only_when_every_source_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let all_down = sources(Reply::Offline, Reply::Offline, Reply::Offline);
+        match available_services_for(&state, &all_down, Ok(test_host())).await {
+            Response::Error { message, .. } => {
+                assert!(message.contains("services distribution"), "{message}");
+                assert!(message.contains("MongoDB's downloads feed"), "{message}");
+                assert!(message.contains("ClickHouse's releases"), "{message}");
+            }
+            other => panic!("expected Error, got {other:?}"),
+        }
+        let clickhouse_up = sources(
+            Reply::Offline,
+            Reply::Offline,
+            Reply::Body(clickhouse_page()),
+        );
+        assert!(matches!(
+            available_services_for(&state, &clickhouse_up, Ok(test_host())).await,
+            Response::AvailableServices { .. }
+        ));
+    }
+
+    async fn set_entry(state: &DaemonState, id: &str, inst: ServiceInstance) {
+        state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .insert(id.to_owned(), inst);
+    }
+
+    async fn entry(state: &DaemonState, id: &str) -> ServiceInstance {
+        state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .get(id)
+            .cloned()
+            .unwrap()
+    }
+
+    #[test]
+    fn secondary_port_of_reads_the_instance_or_the_default() {
+        let ch = def_of("clickhouse");
+        let redis = def_of("redis");
+        let set = ServiceInstance {
+            secondary_port: Some(9100),
+            ..ServiceInstance::default()
+        };
+        assert_eq!(secondary_port_of(&*ch, None), Some(9000));
+        assert_eq!(
+            secondary_port_of(&*ch, Some(&ServiceInstance::default())),
+            Some(9000)
+        );
+        assert_eq!(secondary_port_of(&*ch, Some(&set)), Some(9100));
+        assert_eq!(secondary_port_of(&*redis, Some(&set)), None);
+    }
+
+    #[test]
+    fn reserved_ports_include_both_clickhouse_ports() {
+        let mut cfg = Config::default();
+        cfg.services
+            .instances
+            .insert("clickhouse".to_owned(), ServiceInstance::default());
+        let r = reserved_ports(&cfg);
+        assert!(r.contains(&8123), "{r:?}");
+        assert!(r.contains(&9000), "{r:?}");
+    }
+
+    #[tokio::test]
+    async fn service_status_reports_the_secondary_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        set_entry(
+            &state,
+            "clickhouse",
+            ServiceInstance {
+                secondary_port: Some(9100),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let statuses = service_statuses(&state).await;
+        let ch = statuses.iter().find(|s| s.service == "clickhouse").unwrap();
+        assert_eq!(ch.secondary_port, Some(9100));
+        let redis = statuses.iter().find(|s| s.service == "redis").unwrap();
+        assert_eq!(redis.secondary_port, None);
+    }
+
+    #[tokio::test]
+    async fn set_port_respects_the_clickhouse_native_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "clickhouse", CH_LTS);
+        install_fake(&state.dirs, "redis", "8");
+        set_entry(&state, "clickhouse", ServiceInstance::default()).await;
+
+        let (code, _) = err_parts(set_service_port("redis", 9000, false, &state).await);
+        assert_eq!(code, ErrorCode::PortInUse);
+
+        let (code, _) = err_parts(set_service_port("redis", 9001, true, &state).await);
+        assert_eq!(code, ErrorCode::InvalidPath);
+
+        let (code, _) = err_parts(set_service_port("clickhouse", 8123, true, &state).await);
+        assert_eq!(code, ErrorCode::PortInUse);
+
+        assert!(matches!(
+            set_service_port("clickhouse", 9000, true, &state).await,
+            Response::Ok
+        ));
+        assert!(matches!(
+            set_service_port("clickhouse", 9001, true, &state).await,
+            Response::Ok
+        ));
+        let ch = entry(&state, "clickhouse").await;
+        assert_eq!(ch.secondary_port, Some(9001));
+        assert_eq!(ch.port, None);
+    }
+
+    #[tokio::test]
+    async fn set_port_frees_nothing_without_an_instance_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "clickhouse", CH_LTS);
+        set_entry(
+            &state,
+            "redis",
+            ServiceInstance {
+                port: Some(9000),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let (code, _) = err_parts(set_service_port("clickhouse", 9000, true, &state).await);
+        assert_eq!(code, ErrorCode::PortInUse);
+    }
+
+    #[tokio::test]
+    async fn the_add_flow_moves_the_native_port_past_a_reserved_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        set_entry(
+            &state,
+            "redis",
+            ServiceInstance {
+                port: Some(9000),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let picked = choose_secondary_port(&*def_of("clickhouse"), 8123, Language::En, &state)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(picked > 9000, "{picked}");
+        assert_eq!(
+            choose_secondary_port(&*def_of("redis"), 6379, Language::En, &state)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn starting_clickhouse_preflights_its_native_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_failing_binary(&state.dirs, "clickhouse", CH_LTS, "never runs");
+        let busy = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let native = busy.local_addr().unwrap().port();
+        set_entry(
+            &state,
+            "clickhouse",
+            ServiceInstance {
+                port: Some(free_port()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        assert!(matches!(
+            set_service_port("clickhouse", native, true, &state).await,
+            Response::Ok
+        ));
+
+        let (code, message) = err_parts(start_service("clickhouse", &state).await);
+        assert_eq!(code, ErrorCode::PortInUse, "{message}");
+        assert!(message.contains(&native.to_string()), "{message}");
+
+        let (code, message) = err_parts(restart_service("clickhouse", &state).await);
+        assert_eq!(code, ErrorCode::PortInUse, "{message}");
+        drop(busy);
     }
 }
 

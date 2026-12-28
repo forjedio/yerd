@@ -15,9 +15,11 @@ pub mod ansi;
 pub mod args;
 pub mod backend_resolver;
 pub mod cert_store;
+pub mod clickhouse_install;
 pub mod codeigniter_url_sync;
 pub mod create_site;
 pub mod db_admin;
+mod db_native;
 pub mod detect_cache;
 pub mod download;
 pub mod dump_server;
@@ -642,12 +644,16 @@ async fn poll_listings_or_shutdown(
     state: &Arc<state::DaemonState>,
     rx: &mut watch::Receiver<bool>,
 ) -> bool {
-    let dl = crate::network::downloader(state).await;
+    let dl: Arc<dyn yerd_supervise::Downloader> = Arc::new(crate::network::downloader(state).await);
     let polls = async {
         tokio::join!(
-            crate::php_updates::poll_and_refresh(state, &dl, yerd_update::PHP_LISTING_PUBLIC_KEY),
-            crate::node_updates::poll_and_refresh(state, &dl),
-            crate::tool_updates::poll_and_recount(state, &dl),
+            crate::php_updates::poll_and_refresh(
+                state,
+                dl.as_ref(),
+                yerd_update::PHP_LISTING_PUBLIC_KEY
+            ),
+            crate::node_updates::poll_and_refresh(state, dl.as_ref()),
+            crate::tool_updates::poll_and_recount(state, dl.as_ref()),
             crate::service_updates::poll_and_refresh(state, &dl),
         )
     };

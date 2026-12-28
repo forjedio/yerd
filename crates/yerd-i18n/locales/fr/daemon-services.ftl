@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = impossible de joindre la distribution des services : { $error }
 daemon-services-mongodb-feed-unreachable = impossible de joindre le flux de téléchargements de MongoDB : { $error }
 daemon-services-mongodb-feed-timeout = impossible de joindre le flux de téléchargements de MongoDB : aucune réponse en { $seconds } s
+daemon-services-clickhouse-feed-rate-limited = impossible de lister les versions de ClickHouse : GitHub a refusé la requête, car ce réseau a épuisé ses 60 requêtes non authentifiées par heure ; réessayez plus tard
+daemon-services-clickhouse-feed-unreachable = impossible de joindre les versions de ClickHouse sur GitHub : { $error }
+daemon-services-clickhouse-feed-timeout = impossible de joindre les versions de ClickHouse sur GitHub : aucune réponse en { $seconds } s
 daemon-services-not-versioned = le service { $id } ne s'installe pas par version
 daemon-services-no-versions = le service { $id } n'a pas de version à changer
 daemon-services-not-per-site = le service { $id } n'est pas un service par site
@@ -19,6 +22,7 @@ daemon-services-no-free-port = aucun port libre disponible
 daemon-services-relink-persist-failed = échec de l'enregistrement de la configuration après la nouvelle liaison
 daemon-services-no-linked-site = l'instance par site n'a pas de site lié
 daemon-services-port-in-use = le port { $port } est déjà utilisé
+daemon-services-no-secondary-port = le service { $id } n'a pas de port natif à définir
 daemon-services-managed-directive = { $key } est géré par Yerd : { $hint }
 daemon-services-read-log-failed = lecture du journal de { $id } : { $error }
 daemon-services-exited-unexpectedly = le service s'est arrêté de manière inattendue ; consultez ses journaux pour plus de détails
@@ -86,6 +90,11 @@ daemon-db-snapshot-dir-failed = création de { $path } : { $error }
 daemon-db-snapshot-list-failed = lecture de { $path } : { $error }
 daemon-db-snapshot-delete-failed = suppression de { $path } : { $error }
 daemon-db-snapshot-keep-invalid = le nombre d'instantanés à conserver doit être d'au moins 1
+daemon-db-no-import = les sauvegardes de { $service } sont des archives .zip natives : impossible d'importer ou d'écrire des dumps SQL pour ce service
+daemon-db-native-restore-replaces = une archive { $service } remplace toute la base de données ; restaurez-la avec le remplacement
+daemon-db-refuse-default = refus de supprimer ou d'écraser { $name }, la base de données par défaut de { $service }
+daemon-db-source-not-archive = { $path } n'est pas une archive de sauvegarde { $service } (.zip)
+daemon-db-path-not-utf8 = { $path } n'est pas un chemin UTF-8 valide
 
 ## S3 buckets (s3_admin.rs)
 

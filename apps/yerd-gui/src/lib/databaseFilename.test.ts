@@ -10,6 +10,11 @@ describe("databaseExportFilename", () => {
     expect(databaseExportFilename('a/b\\c:"d*?\n')).toBe("a_b_c__d___.sql");
   });
 
+  it("uses the given extension", () => {
+    expect(databaseExportFilename("app", ".zip")).toBe("app.zip");
+    expect(databaseExportFilename("con", ".zip")).toBe("_con.zip");
+  });
+
   it("never suggests an empty filename stem", () => {
     expect(databaseExportFilename("...")).toBe("_.sql");
     expect(databaseExportFilename("\n")).toBe("_.sql");

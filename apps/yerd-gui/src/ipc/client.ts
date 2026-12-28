@@ -1312,9 +1312,10 @@ export async function restartService(service: string): Promise<void> {
   ensureOk(await call<Response>("restart_service", { service }));
 }
 
-/** Persist a new port; takes effect on the next start/restart. */
-export async function setServicePort(service: string, port: number): Promise<void> {
-  ensureOk(await call<Response>("set_service_port", { service, port }));
+/** Persist a new port; takes effect on the next start/restart. `secondary`
+ *  sets the engine's second port (ClickHouse's native port) instead. */
+export async function setServicePort(service: string, port: number, secondary = false): Promise<void> {
+  ensureOk(await call<Response>("set_service_port", secondary ? { service, port, secondary } : { service, port }));
 }
 
 /** A service instance's stored configuration overrides, keyed by directive name.

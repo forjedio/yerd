@@ -66,7 +66,9 @@ manuellement.
 - Chaque téléchargement et chaque vérification de mise à jour effectués par le
   démon : PHP (y compris les versions anciennes et les extensions), Node, pnpm,
   Bun, Composer, les moteurs de services (y compris MongoDB et `mongosh`
-  depuis les serveurs et flux propres à MongoDB), cloudflared, ngrok, zrok, la
+  depuis les serveurs et flux propres à MongoDB, et ClickHouse depuis ses
+  versions publiées sur GitHub : `api.github.com`, `github.com` et
+  `release-assets.githubusercontent.com`), cloudflared, ngrok, zrok, la
   liste des versions de WordPress, la mise à jour automatique de Yerd lui-même
   et les appels à l'API Cloudflare derrière les tunnels nommés.
 - Les outils que le démon exécute lors de la création de sites ou de

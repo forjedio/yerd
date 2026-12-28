@@ -56,7 +56,7 @@ de la carpeta.
 | `extensions` | array de strings | Nombres de módulos de PHP con letras minúsculas, dígitos y `_`. Los duplicados se descartan. | Solo se comprueban, contra la versión de PHP del sitio. Una que falta genera una advertencia. | No se escribe de vuelta. |
 | `[headers]` | tabla, nombre = valor | Cada uno debe ser un [encabezado de respuesta](./cli/headers#validation) válido; se rechazan dos nombres que solo difieren en mayúsculas. | Cada uno se define en el sitio, sustituyendo a un encabezado con el mismo nombre. | `yerd header set` / `remove` |
 | `[proxy_rules]` | tabla, prefijo de ruta = URL | Un prefijo de ruta que empieza por `/` y un destino `http://` o `https://`, como en [`yerd proxy add`](./cli/proxies). Dos reglas no pueden compartir prefijo. | Cada una se añade; un prefijo que el sitio ya tiene con otro destino se redirige al nuevo. | `yerd proxy add` / `edit` / `remove` sobre una regla de ruta |
-| `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` o `meilisearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se escribe de vuelta. |
+| `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis` o `meilisearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se escribe de vuelta. |
 | `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | No se escribe de vuelta. La exportación lo incluye. |
 | `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se escribe de vuelta. La exportación los incluye. |
 
@@ -91,6 +91,10 @@ Las versiones disponibles de MongoDB son solo el parche actual de cada línea de
 completo, que ya no se puede instalar de nuevo cuando MongoDB publica el siguiente. Una
 versión que coincide y ya está instalada sigue cumpliendo la fijación, porque
 las versiones instaladas se comprueban antes que el catálogo. Instalar MongoDB añade su aviso de licencia SSPL a la salida de la aplicación.
+
+ClickHouse también ofrece solo el parche más reciente de cada línea de versiones que lista
+(consulta [ClickHouse](../guide/services#clickhouse-versions)), así que fija una línea
+de versiones como `clickhouse = "26.8"`.
 
 ### Procesos {#processes}
 

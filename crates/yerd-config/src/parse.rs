@@ -23,6 +23,7 @@ use crate::ConfigError;
 /// Duplicated here rather than read from the `yerd-services` registry: this crate
 /// sits *below* `yerd-services` in the dependency order and must not depend on it.
 pub(crate) const KNOWN_SINGLE_SERVICES: &[&str] = &[
+    "clickhouse",
     "mysql",
     "mariadb",
     "meilisearch",
@@ -715,6 +716,9 @@ struct ServiceInstanceWire {
     version: Option<String>,
     #[serde(default)]
     port: Option<u16>,
+    /// The optional second port (v44), absent for every older file.
+    #[serde(default)]
+    secondary_port: Option<u16>,
     #[serde(default)]
     site: Option<String>,
     /// `None` when the key is absent: the per-type default is applied during
@@ -915,6 +919,7 @@ impl TryFrom<Wire> for Config {
                         ServiceInstance {
                             version: inst.version,
                             port: inst.port,
+                            secondary_port: inst.secondary_port,
                             site: inst.site,
                             enabled,
                             overrides,
@@ -2158,7 +2163,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 43,
+                current: 44,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }
@@ -3650,6 +3655,11 @@ target = \"../../etc/passwd\"\n";
                 .insert((*s).to_string(), ServiceInstance::default());
             c.validate().unwrap_or_else(|e| panic!("rejected {s}: {e}"));
         }
+    }
+
+    #[test]
+    fn clickhouse_is_a_known_single_service() {
+        assert!(KNOWN_SINGLE_SERVICES.contains(&"clickhouse"));
     }
 
     #[test]

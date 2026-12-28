@@ -1,7 +1,9 @@
 # Databases {#databases}
 
 De `yerd db`-commando's beheren de databases *in* een draaiende SQL-service. Ze
-gelden alleen voor de SQL-engines: `mysql`, `mariadb` en `postgres`. (Redis is een
+gelden voor de SQL-engines (`mysql`, `mariadb` en `postgres`) en voor
+`clickhouse`, dat elk commando behalve `import` ondersteunt (zie
+[ClickHouse](#clickhouse)). (Redis is een
 cache en heeft geen SQL-databases.) Om de engines zelf te installeren, starten of
 stoppen, zie [Services](./services).
 
@@ -58,8 +60,11 @@ aanmaken die nog niet bestaat, moet de nieuwe naam aan de regels voor nieuwe nam
 
 ::: warning Systeemdatabases zijn beschermd
 Interne databases van de engine (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) worden uit `db list` gefilterd en
+`sys`, `postgres`, `template0`, `template1`, en `system` en
+`information_schema` / `INFORMATION_SCHEMA` van ClickHouse) worden uit `db list` gefilterd en
 kunnen niet worden verwijderd, overschreven met een restore of als importdoel worden gebruikt.
+De database `default` van ClickHouse wordt wel getoond, maar kan evenmin worden verwijderd
+of overschreven met een restore.
 :::
 
 ## Backup en restore {#backup-restore}
@@ -185,6 +190,37 @@ yerd db snapshot keep 20
 Open in de desktop-app het `···`-menu van een database op de kaart Databases en kies
 **Snapshots…** om snapshots te maken, terug te zetten en te verwijderen en het
 bewaaraantal te wijzigen.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse heeft geen dumptool, dus snapshots, backups en restores gebruiken de
+eigen `BACKUP` en `RESTORE` van ClickHouse, en elk archief is een `.zip`-bestand
+in plaats van SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archieven.** Snapshots worden opgeslagen als
+  `<data>/snapshots/clickhouse/<database>/<id>.zip`. `backup` schrijft een
+  `.zip`-bestand en `restore` leest er een. Elk archief dat Yerd heeft geschreven, kan in
+  elke databasenaam worden hersteld, dus je kunt een backup als kopie onder een nieuwe naam terugzetten.
+  Archieven die buiten Yerd zijn gemaakt (bijvoorbeeld met je eigen `BACKUP`-statement),
+  worden niet ondersteund.
+- **Restore** vervangt de database nadat er een snapshot van de huidige staat is
+  bewaard, met dezelfde regels voor bevestiging, `--yes` en `--no-snapshot` als bij de
+  SQL-engines.
+- **`default`** wordt getoond, en je kunt er een snapshot of backup van maken, maar hij kan
+  niet worden verwijderd of overschreven met een restore. `system`, `information_schema` en
+  `INFORMATION_SCHEMA` zijn verborgen.
+- **Geen import.** `import` wordt geweigerd: er zijn geen `.sql`-dumps voor ClickHouse.
+
+Zie [ClickHouse](../../guide/services#clickhouse-databases) in de gids voor
+services.
 
 ## Zie ook {#see-also}
 

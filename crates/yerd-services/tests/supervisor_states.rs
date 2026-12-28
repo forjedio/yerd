@@ -275,6 +275,7 @@ async fn ensure_redis(mgr: &mut Mgr, v: ServiceVersion, port: u16) -> Result<Lis
         port,
         None,
         None,
+        None,
         BTreeMap::new(),
     )
     .await
@@ -474,6 +475,7 @@ async fn restart_stops_then_starts_a_fresh_child() {
             port,
             None,
             None,
+            None,
             BTreeMap::new(),
         )
         .await
@@ -570,6 +572,51 @@ async fn ensure_reports_port_conflict_as_port_in_use() {
     drop(listener);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn clickhouse_ensure_preflights_the_secondary_port_before_spawn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs_in(tmp.path());
+    let def = ServiceRegistry::builtin().get("clickhouse").unwrap();
+    let v = ServiceVersion::from_str("26.8.78.4").unwrap();
+    let path = version::server_path(&dirs, def.id(), def.server_binary().unwrap(), &v);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"#!/bin/sh\n").unwrap();
+
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let native = listener.local_addr().unwrap().port();
+    let http = free_port();
+
+    let spawner = FakeSpawner::new(vec![SpawnPlan {
+        pid: 501,
+        behavior: ChildBehavior::Lives,
+    }]);
+    let envs = spawner.envs_handle();
+    let mut mgr = make_manager(dirs, spawner, FakeProbe::always_ok());
+
+    let err = mgr
+        .ensure(
+            def,
+            "clickhouse",
+            Some(v),
+            http,
+            Some(native),
+            None,
+            None,
+            BTreeMap::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ServiceError::PortInUse { ref service, port: p } if service == "clickhouse" && p == native
+        ),
+        "got: {err:?}"
+    );
+    assert!(envs.lock().await.is_empty());
+    drop(listener);
+}
+
 fn versitygw_def() -> Arc<dyn ServiceDefinition> {
     ServiceRegistry::builtin().get("versitygw").unwrap()
 }
@@ -613,6 +660,7 @@ async fn versitygw_ensure_and_restart_inject_the_stored_credentials() {
         port,
         None,
         None,
+        None,
         BTreeMap::new(),
     )
     .await
@@ -629,6 +677,7 @@ async fn versitygw_ensure_and_restart_inject_the_stored_credentials() {
         "versitygw",
         Some(v),
         port,
+        None,
         None,
         None,
         BTreeMap::new(),
@@ -678,6 +727,7 @@ async fn versitygw_ensure_refuses_a_corrupt_credentials_file() {
             "versitygw",
             Some(v),
             free_port(),
+            None,
             None,
             None,
             BTreeMap::new(),

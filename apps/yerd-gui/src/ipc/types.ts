@@ -171,6 +171,9 @@ export interface ServiceStatus {
   port: number;
   enabled: boolean;
   supports_databases: boolean;
+  /** The engine's second loopback port (ClickHouse's native protocol port).
+   *  Omitted by the daemon for engines that bind one port. */
+  secondary_port?: number;
   /** Whether the engine accepts free-form configuration overrides. Omitted by
    *  the daemon when false, and absent entirely from an older daemon. */
   supports_overrides?: boolean;

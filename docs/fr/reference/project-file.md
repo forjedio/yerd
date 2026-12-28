@@ -57,7 +57,7 @@ sous son nom de dossier.
 | `extensions` | tableau de chaînes | Des noms de modules PHP en lettres minuscules, chiffres et `_`. Les doublons sont ignorés. | Seulement vérifiées, par rapport à la version de PHP du site. Une extension manquante donne un avertissement. | Pas réécrite. |
 | `[headers]` | table, nom = valeur | Chacun doit être un [en-tête de réponse](./cli/headers#validation) valide ; deux noms qui ne diffèrent que par la casse sont refusés. | Chacun est défini sur le site et remplace un en-tête du même nom. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, préfixe de chemin = URL | Un préfixe de chemin commençant par `/` et une cible `http://` ou `https://`, comme pour [`yerd proxy add`](./cli/proxies). Deux règles ne peuvent pas partager un préfixe. | Chacune est ajoutée ; un préfixe que le site possède déjà avec une autre cible est redirigé vers la nouvelle. | `yerd proxy add` / `edit` / `remove` sur une règle de chemin |
-| `[services]` | table, moteur = version | Le moteur est l'un de `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. La version est `"*"` ou un préfixe à points comme `"8.4"`. | Voir [Versions des services](#service-versions). | Pas réécrite. |
+| `[services]` | table, moteur = version | Le moteur est l'un de `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`. La version est `"*"` ou un préfixe à points comme `"8.4"`. | Voir [Versions des services](#service-versions). | Pas réécrite. |
 | `idle_timeout` | entier | En minutes, au moins 1. | Définit le délai d'inactivité des [processus](../guide/site-processes) du site. Absente, il n'est pas touché. | Pas réécrite. L'export l'inclut. |
 | `[[processes]]` | tableau de tables | Voir [Processus](#processes). | Ajoute ou met à jour chaque processus après que vous avez confirmé les commandes, puis les range dans l'ordre du fichier, puisque les processus `run` s'exécutent dans cet ordre. Les processus du site absents du fichier ne sont pas touchés et passent après. | Pas réécrite. L'export les inclut. |
 
@@ -98,6 +98,10 @@ la plus récente, plutôt qu'un correctif complet, qui ne peut plus être instal
 une fois que MongoDB publie le suivant. Une version correspondante déjà installée
 satisfait toujours l'épinglage, car les versions installées sont vérifiées avant
 le flux. L'installation de MongoDB ajoute son avis de licence SSPL à la sortie de l'application.
+
+De même, ClickHouse ne propose que le dernier correctif de chaque branche qu'il
+liste (voir [ClickHouse](../guide/services#clickhouse-versions)) : épinglez donc
+une branche comme `clickhouse = "26.8"`.
 
 ### Processus {#processes}
 

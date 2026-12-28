@@ -406,7 +406,7 @@ pub(crate) async fn start_apply(
     let (job_id, cancel_rx) = state.jobs.create().await;
     let id = job_id.clone();
     tokio::spawn(async move {
-        run_job(&id, tool, &trust, &state, dl.as_ref(), &cancel_rx).await;
+        run_job(&id, tool, &trust, &state, &dl, &cancel_rx).await;
     });
     Response::JobStarted { job_id }
 }
@@ -422,7 +422,7 @@ struct Tally {
 struct Job<'a> {
     id: &'a str,
     state: &'a Arc<DaemonState>,
-    dl: &'a dyn Downloader,
+    dl: &'a Arc<dyn Downloader>,
     cancel_rx: &'a watch::Receiver<bool>,
     tally: Tally,
     failed_roots: Vec<PathBuf>,
@@ -651,7 +651,7 @@ async fn run_job(
     tool: Tool,
     trust: &BTreeMap<PathBuf, String>,
     state: &Arc<DaemonState>,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     cancel_rx: &watch::Receiver<bool>,
 ) {
     state.jobs.set_phase(id, "Planning").await;

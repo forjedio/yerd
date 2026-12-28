@@ -3130,6 +3130,7 @@
       "meilisearch": "Meilisearch 版本间的索引需手动重建。上一版本的数据会保留，请使用 Laravel Scout 重建索引。",
       "postgresMajor": "将安装 v{target}，用它重启 {name}，并移除 v{current}。PostgreSQL {targetMajor} 会以空数据库集群启动。PostgreSQL {currentMajor} 的数据库会保留在磁盘上，切回 {currentMajor}.x 版本后即可继续使用。",
       "mongodbLine": "将安装 v{target}，用它重启 {name}，并移除 v{current}。MongoDB {targetLine} 使用独立的数据目录，首次运行 {targetLine} 时该目录为空。MongoDB {from} 的数据会保留在磁盘上，切回 {from} 后即可继续使用。",
+      "clickhouseLine": "将安装 v{target}，用它重启 {name}，并移除 v{current}。ClickHouse {targetLine} 使用独立的数据目录，首次运行 {targetLine} 时该目录为空。ClickHouse {from} 的数据会保留在磁盘上，切回 {from} 后即可继续使用。",
       "default": "将安装所选版本，用它重启服务，并移除当前版本。已存储的数据会保留。",
       "versionAria": "版本"
     },
@@ -3144,6 +3145,8 @@
     "port": {
       "title": "编辑 {name} 的端口",
       "label": "端口",
+      "nativeLabel": "原生协议端口",
+      "nativeHint": "clickhouse-client 和 Yerd 的数据库工具通过此端口连接。它必须与上方的 HTTP 端口不同。重启服务后生效。",
       "hint": "服务会在 127.0.0.1 上绑定此端口。重启服务后生效。",
       "invalid": "端口无效",
       "invalidDetail": "请输入 1 到 65535 之间的数字。",
@@ -3209,6 +3212,7 @@
       "useInConnectFor": "将 {name} 选入连接配置",
       "openInAdminer": "在 Adminer 中打开",
       "adminerFailed": "打开 Adminer 失败",
+      "defaultProtected": "ClickHouse 的 default 数据库无法删除，也不能作为恢复目标。请改为恢复到新数据库。",
       "delete": "删除数据库",
       "jobFailed": "任务失败。",
       "cancelFailed": "取消任务失败",
@@ -3369,6 +3373,7 @@
       "server": "服务端",
       "browser": "浏览器（Echo），通过站点的 /app 代理",
       "meilisearchHelp": "安装 {scout} 和 {client}，再运行 {sync} 和 {import}。请自行修改项目文件并运行 Composer 或 Artisan。",
+      "clickhouseHelp": "PHP 客户端通过端口 {http} 使用 ClickHouse 的 HTTP 接口：可任选一个 ClickHouse 客户端包，并在配置中读取这些变量。PATH 中的 {client} 通过端口 {native} 使用原生协议。Yerd 不会修改项目文件，也不会替你安装软件包。",
       "mongodbHelp": "安装 {package}，在 {config} 中添加 {connection} 连接，将 {dsn} 设为 {uri}，将 {database} 设为 {dbVar}，然后用 {command} 加载 {extension} PHP 扩展。请自行修改项目文件并运行 Composer。"
     }
   }

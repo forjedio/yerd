@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `43` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `44` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -75,7 +75,7 @@ The free-form maps are the exception, because their keys *are* the data. `[servi
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `43`, and Yerd always writes `version = 43`. Older `version = 1` through `version = 42` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `44`, and Yerd always writes `version = 44`. Older `version = 1` through `version = 43` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -381,17 +381,18 @@ The `path` key is the parked site's document-root string, stored **byte-exact an
 ### `[services.<id>]`
 
 Installed services, one table per engine, keyed by its `id`
-(`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
 validation (`UnknownService`). See [Services & Databases](../guide/services).
 
 | Key         | TOML type      | Meaning                                            | Default |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Installed version this engine is pinned to.        | unset   |
 | `port`      | integer (u16)  | Loopback port the engine listens on.               | unset   |
+| `secondary_port` | integer (u16) | A second loopback port, for an engine that binds two. Only ClickHouse uses it today: its native-protocol port (`yerd service set-port clickhouse <port> --native`). Schema v44. | the type's default (`9000` for ClickHouse), omitted when unset |
 | `enabled`   | boolean        | Whether the daemon starts the service on boot (`yerd service set-autostart`). | `true` (`false` for per-site `[services."reverb:<site>"]`) |
 | `overrides` | table          | Free-form engine config directives (see below).    | empty   |
 
-`version` and `port` are omitted from the wire when unset; `enabled` always carries a value.
+`version`, `port` and `secondary_port` are omitted from the wire when unset; `enabled` always carries a value.
 
 ::: tip
 `enabled` decides whether the daemon auto-starts the service on boot. `stop` leaves it unchanged; `yerd service set-autostart <id> off` keeps an engine off at boot but does not stop it if it is running. See [Services & Databases](../guide/services#auto-start-on-boot).
@@ -407,6 +408,12 @@ enabled = true
 version = "8"
 port = 6379
 enabled = true
+
+[services.clickhouse]
+version = "26.8.78.4"
+port = 8123
+secondary_port = 9000
+enabled = true
 ```
 
 You normally manage these through the [`yerd service`](../reference/cli/services) commands rather than by hand.
@@ -420,17 +427,24 @@ empty. Setting one never restarts anything: it reaches the engine on the next
 start/restart, exactly like `port`.
 
 Only the config-backed engines accept overrides - `mysql`, `mariadb`,
-`postgres`, and `redis`. Meilisearch, MongoDB and Reverb are argv/env driven, so
-they have no config file to override and keep none.
+`postgres`, `redis` and `clickhouse`. Each has its own dialect: `my.cnf` lines
+for MySQL/MariaDB (`.cnf`), `postgresql.conf` lines for PostgreSQL and
+`redis.conf` lines for Redis (`.conf`), and top-level XML elements of
+`<clickhouse>` for ClickHouse (`.xml`), which takes top-level server settings
+only, so a dotted name is refused (see
+[ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB and
+Reverb are argv/env driven, so they have no config file to override and keep
+none.
 
 Names must start with a letter or `_` and use only letters, digits, `.`, `_`,
 `-`. Values are ≤ 512 bytes with no control characters, `;`, or `#` (and, outside
-PostgreSQL, no quote characters - an unbalanced quote aborts the whole config
+PostgreSQL and ClickHouse, no quote characters - an unbalanced quote aborts the whole config
 load). Validation is **shape only**: whether the engine accepts a directive is
 the engine's business. Directives Yerd manages through typed paths are reserved -
 the port, the data directory, the socket, the pid file, logging, the
 MySQL/MariaDB bootstrap `init-file`, the loopback binding, and the engines' own
-`include` directives. Matching is case-insensitive in every dialect, and the
+`include` directives (for ClickHouse also its other listeners, users and
+backups settings). Matching is case-insensitive in every dialect, and the
 MySQL family also folds `-` and `_`, so `Bind_Address` is refused just as
 `bind-address` is.
 
@@ -977,14 +991,14 @@ the desktop app's Settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `43`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `44`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (43)   →  parse directly
-found  < CURRENT (43)   →  walk forward migration steps, then parse
+found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (44)   →  parse directly
+found  < CURRENT (44)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -1031,6 +1045,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v40 → v41`** is a bare version bump: v41 **added** the optional `[web_tools]` table (the domain Adminer is served on), which defaults to empty when absent.
 - **`v41 → v42`** is a bare version bump: v42 **added** the optional `[lan_ports]` table (the own LAN port of each site open on the LAN), which defaults to empty when absent.
 - **`v42 → v43`** is a bare version bump: v43 made `php` **optional** on a `[[linked]]` entry, so a site without it follows `[php] default`. Existing entries keep their `php` and stay pinned.
+- **`v43 → v44`** is a bare version bump: v44 **added** the optional `secondary_port` key on a `[services.<id>]` entry (ClickHouse's native port), which means the type's default when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 
@@ -1140,7 +1155,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

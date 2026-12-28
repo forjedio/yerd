@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `43`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `44`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -75,7 +75,7 @@ Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `43`, und Yerd schreibt immer `version = 43`. Ältere Dateien von `version = 1` bis `version = 42` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `44`, und Yerd schreibt immer `version = 44`. Ältere Dateien von `version = 1` bis `version = 43` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -385,17 +385,18 @@ Der Schlüssel `path` ist der Document-Root-String der geparkten Site, gespeiche
 ### `[services.<id>]` {#services-id}
 
 Installierte Dienste, eine Tabelle pro Engine, geschlüsselt nach ihrer `id`
-(`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch` oder `versitygw`). Eine unbekannte Dienst-ID besteht
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` oder `versitygw`). Eine unbekannte Dienst-ID besteht
 die Prüfung nicht (`UnknownService`). Siehe [Dienste und Datenbanken](../guide/services).
 
 | Schlüssel   | TOML-Typ       | Bedeutung                                          | Standard |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | String         | Installierte Version, auf die diese Engine festgelegt ist. | nicht gesetzt |
 | `port`      | Integer (u16)  | Loopback-Port, auf dem die Engine lauscht.         | nicht gesetzt |
+| `secondary_port` | Integer (u16) | Ein zweiter Loopback-Port für eine Engine, die zwei bindet. Derzeit nutzt ihn nur ClickHouse: sein Port für das native Protokoll (`yerd service set-port clickhouse <port> --native`). Schema v44. | der Standard des Typs (`9000` für ClickHouse), weggelassen, wenn nicht gesetzt |
 | `enabled`   | Boolean        | Ob der Daemon den Dienst beim Booten startet (`yerd service set-autostart`). | `true` (`false` für `[services."reverb:<site>"]` pro Site) |
 | `overrides` | Tabelle        | Freie Konfigurationsdirektiven der Engine (siehe unten). | leer    |
 
-`version` und `port` fehlen im Wire-Format, wenn sie nicht gesetzt sind; `enabled` hat immer einen Wert.
+`version`, `port` und `secondary_port` fehlen im Wire-Format, wenn sie nicht gesetzt sind; `enabled` hat immer einen Wert.
 
 ::: tip Tipp
 `enabled` legt fest, ob der Daemon den Dienst beim Booten automatisch startet. `stop` ändert es nicht; mit `yerd service set-autostart <id> off` bleibt eine Engine beim Booten aus, wird aber nicht gestoppt, wenn sie läuft. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
@@ -411,6 +412,12 @@ enabled = true
 version = "8"
 port = 6379
 enabled = true
+
+[services.clickhouse]
+version = "26.8.78.4"
+port = 8123
+secondary_port = 9000
+enabled = true
 ```
 
 Normalerweise verwaltest du sie mit den Befehlen [`yerd service`](../reference/cli/services), nicht von Hand.
@@ -424,19 +431,25 @@ dann ganz aus der Datei weggelassen. Das Setzen startet nichts neu: Es erreicht 
 Engine beim nächsten Start oder Neustart, genau wie `port`.
 
 Nur Engines mit Konfigurationsdatei akzeptieren Überschreibungen: `mysql`, `mariadb`,
-`postgres` und `redis`. Meilisearch, MongoDB und Reverb werden über argv/env
-gesteuert, haben also keine Konfigurationsdatei zum Überschreiben und speichern
-keine.
+`postgres`, `redis` und `clickhouse`. Jede hat ihren eigenen Dialekt: `my.cnf`-Zeilen
+für MySQL/MariaDB (`.cnf`), `postgresql.conf`-Zeilen für PostgreSQL und
+`redis.conf`-Zeilen für Redis (`.conf`) sowie XML-Elemente auf oberster Ebene von
+`<clickhouse>` für ClickHouse (`.xml`), das nur Servereinstellungen der obersten
+Ebene nimmt, sodass ein Name mit Punkt abgelehnt wird (siehe
+[ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB und
+Reverb werden über argv/env gesteuert, haben also keine Konfigurationsdatei zum
+Überschreiben und speichern keine.
 
 Namen müssen mit einem Buchstaben oder `_` beginnen und dürfen nur Buchstaben,
 Ziffern, `.`, `_` und `-` enthalten. Werte sind ≤ 512 Byte ohne Steuerzeichen, `;`
-oder `#` (und außerhalb von PostgreSQL ohne Anführungszeichen: Ein unausgeglichenes
+oder `#` (und außerhalb von PostgreSQL und ClickHouse ohne Anführungszeichen: Ein unausgeglichenes
 Anführungszeichen bricht das Laden der ganzen Konfiguration ab). Die Prüfung gilt
 **nur der Form**: Ob die Engine eine Direktive akzeptiert, ist ihre Sache.
 Direktiven, die Yerd über typisierte Pfade verwaltet, sind reserviert: der Port, das
 Datenverzeichnis, der Socket, die PID-Datei, das Logging, die Bootstrap-`init-file`
 von MySQL/MariaDB, die Loopback-Bindung und die eigenen `include`-Direktiven der
-Engines. Der Abgleich ignoriert in jedem Dialekt die Groß-/Kleinschreibung, und die
+Engines (bei ClickHouse außerdem seine übrigen Listener sowie die Einstellungen für
+Benutzer und Sicherungen). Der Abgleich ignoriert in jedem Dialekt die Groß-/Kleinschreibung, und die
 MySQL-Familie behandelt zudem `-` und `_` gleich, sodass `Bind_Address` genauso
 abgelehnt wird wie `bind-address`.
 
@@ -1000,14 +1013,14 @@ Einstellungen der Desktop-App.
 
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `43`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `44`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (43)   →  parse directly
-found  < CURRENT (43)   →  walk forward migration steps, then parse
+found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (44)   →  parse directly
+found  < CURRENT (44)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:
@@ -1054,6 +1067,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v40 → v41`** ist ein reiner Versionssprung: v41 hat die optionale Tabelle `[web_tools]` **hinzugefügt** (die Domain, unter der Adminer ausgeliefert wird), die ohne Wert leer ist.
 - **`v41 → v42`** ist eine reine Versionserhöhung: v42 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v42 → v43`** ist eine reine Versionserhöhung: v43 hat `php` in einem `[[linked]]`-Eintrag **optional** gemacht, sodass eine Site ohne diesen Schlüssel `[php] default` folgt. Bestehende Einträge behalten ihr `php` und bleiben festgelegt.
+- **`v43 → v44`** ist eine reine Versionserhöhung: v44 hat den optionalen Schlüssel `secondary_port` in einem `[services.<id>]`-Eintrag **hinzugefügt** (ClickHouses nativer Port), der ohne Angabe den Standard des Typs bedeutet.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 
@@ -1167,7 +1181,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

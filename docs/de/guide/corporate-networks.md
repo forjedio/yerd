@@ -60,7 +60,9 @@ KDE-Proxy-Einstellungen werden nicht gelesen; lege den Proxy dort stattdessen ma
 
 - Jeder Download und jede Update-Prüfung des Daemons: PHP (einschließlich
   Legacy-Builds und Erweiterungen), Node, pnpm, Bun, Composer, Dienst-Engines
-  (einschließlich MongoDB und `mongosh` von MongoDBs eigenen Servern und Feeds),
+  (einschließlich MongoDB und `mongosh` von MongoDBs eigenen Servern und Feeds
+  sowie ClickHouse aus seinen GitHub-Releases: `api.github.com`, `github.com` und
+  `release-assets.githubusercontent.com`),
   cloudflared, ngrok, zrok, die WordPress-Versionsliste, Yerds eigene
   Selbstaktualisierung und die Cloudflare-API-Aufrufe hinter benannten Tunneln.
 - Die Werkzeuge, die der Daemon beim Anlegen von Sites oder Installieren von

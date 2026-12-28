@@ -187,6 +187,10 @@ pub use schema::{
 /// follows `[php] default`. Existing entries keep theirs, so v42→v43 is a bare
 /// bump.
 ///
+/// v44 added the optional per-instance `secondary_port` (`ClickHouse`'s native
+/// port). It defaults to the type's second port when absent, so v43→v44 is a
+/// bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 43;
+pub const CURRENT_VERSION: u32 = 44;

@@ -3130,6 +3130,7 @@
       "meilisearch": "Les index Meilisearch ne sont pas transférés automatiquement entre versions. Les données de la version précédente sont conservées ; reconstruisez les index avec Laravel Scout.",
       "postgresMajor": "Installe la v{target}, y redémarre {name} et supprime la v{current}. PostgreSQL {targetMajor} démarre avec un cluster vide : vos bases PostgreSQL {currentMajor} restent sur le disque et reviennent si vous repassez à une version {currentMajor}.x.",
       "mongodbLine": "Installe la v{target}, y redémarre {name} et supprime la v{current}. MongoDB {targetLine} utilise son propre répertoire de données, vide sauf si vous avez déjà exécuté la {targetLine} : vos données MongoDB {from} restent sur le disque et reviennent si vous repassez à la {from}.",
+      "clickhouseLine": "Installe la v{target}, y redémarre {name} et supprime la v{current}. ClickHouse {targetLine} utilise son propre répertoire de données, vide sauf si vous avez déjà exécuté la {targetLine} : vos données ClickHouse {from} restent sur le disque et reviennent si vous repassez à la {from}.",
       "default": "Installe la version choisie, y redémarre le service et supprime la version actuelle. Vos données sont conservées.",
       "versionAria": "version"
     },
@@ -3144,6 +3145,8 @@
     "port": {
       "title": "Modifier le port de {name}",
       "label": "Port",
+      "nativeLabel": "Port du protocole natif",
+      "nativeHint": "clickhouse-client et les outils de base de données de Yerd se connectent sur ce port. Il doit être différent du port HTTP ci-dessus. Redémarrez le service pour appliquer.",
       "hint": "Le service écoute sur 127.0.0.1 à ce port. Redémarrez le service pour appliquer.",
       "invalid": "Port invalide",
       "invalidDetail": "Saisissez un nombre entre 1 et 65535.",
@@ -3209,6 +3212,7 @@
       "useInConnectFor": "Utiliser {name} pour la connexion",
       "openInAdminer": "Ouvrir dans Adminer",
       "adminerFailed": "Impossible d'ouvrir Adminer",
+      "defaultProtected": "La base de données default de ClickHouse ne peut être ni supprimée ni servir de cible à une restauration. Restaurez plutôt dans une nouvelle base de données.",
       "delete": "Supprimer la base de données",
       "jobFailed": "La tâche a échoué.",
       "cancelFailed": "Impossible d'annuler la tâche",
@@ -3369,6 +3373,7 @@
       "server": "Serveur",
       "browser": "Navigateur (Echo) — via le proxy /app du site",
       "meilisearchHelp": "Installez {scout} et {client}, puis exécutez {sync} et {import}. Yerd ne modifie pas les fichiers du projet et n'exécute ni Composer ni Artisan à votre place.",
+      "clickhouseHelp": "Les clients PHP utilisent l'interface HTTP de ClickHouse sur le port {http} : choisissez le paquet client ClickHouse de votre choix et lisez ces variables dans votre configuration. {client}, dans votre PATH, utilise le protocole natif sur le port {native}. Yerd ne modifie pas les fichiers du projet et n'installe aucun paquet à votre place.",
       "mongodbHelp": "Installez {package}, ajoutez une connexion {connection} à {config} avec son {dsn} issu de {uri} et sa {database} issue de {dbVar}, puis chargez une extension PHP {extension} avec {command}. Yerd ne modifie pas les fichiers du projet et n'exécute pas Composer à votre place."
     }
   }

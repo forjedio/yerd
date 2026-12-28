@@ -1,8 +1,9 @@
 # Databases
 
 The `yerd db` commands manage the databases *inside* a running SQL service. They
-apply to the SQL engines only - `mysql`, `mariadb`, and `postgres`. (Redis is a
-cache and has no SQL databases.) To install, start, or stop the engines
+apply to the SQL engines - `mysql`, `mariadb`, and `postgres` - and to
+`clickhouse`, which supports every command except `import` (see
+[ClickHouse](#clickhouse)). (Redis is a cache and has no SQL databases.) To install, start, or stop the engines
 themselves, see [Services](./services).
 
 ::: tip The engine must be running
@@ -59,8 +60,10 @@ rules above.
 
 ::: warning System databases are protected
 Engine-internal databases (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) are filtered from `db list` and
-cannot be dropped, restored over, or imported into.
+`sys`, `postgres`, `template0`, `template1`, and ClickHouse's `system` and
+`information_schema` / `INFORMATION_SCHEMA`) are filtered from `db list` and
+cannot be dropped, restored over, or imported into. ClickHouse's `default`
+database is listed but likewise can't be dropped or restored over.
 :::
 
 ## Backup & restore
@@ -182,6 +185,37 @@ yerd db snapshot keep 20
 
 In the desktop app, open a database's `···` menu on the Databases card and choose
 **Snapshots…** to take, restore and delete snapshots and change the keep-count.
+
+## ClickHouse
+
+ClickHouse has no dump tool, so its snapshots, backups and restores use
+ClickHouse's own `BACKUP` and `RESTORE`, and every archive is a `.zip` file
+rather than SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archives.** Snapshots are stored as
+  `<data>/snapshots/clickhouse/<database>/<id>.zip`. `backup` writes a `.zip`
+  file, and `restore` reads one. Any archive Yerd wrote restores into any
+  database name, so you can restore a backup as a copy under a new name.
+  Archives made outside Yerd (with your own `BACKUP` statement, for example)
+  aren't supported.
+- **Restore** replaces the database after saving a snapshot of its current
+  state, with the same confirmation, `--yes` and `--no-snapshot` rules as the
+  SQL engines.
+- **`default`** is listed, and you can snapshot it or back it up, but it can't
+  be dropped or restored over. `system`, `information_schema` and
+  `INFORMATION_SCHEMA` are hidden.
+- **No import.** `import` is refused: there are no `.sql` dumps for ClickHouse.
+
+See [ClickHouse](../../guide/services#clickhouse-databases) in the Services
+guide.
 
 ## See also
 
