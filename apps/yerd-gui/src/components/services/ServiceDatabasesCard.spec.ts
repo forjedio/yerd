@@ -62,6 +62,19 @@ function postgres(overrides: Partial<ServiceStatus> = {}): ServiceStatus {
   };
 }
 
+function clickhouse(): ServiceStatus {
+  return postgres({
+    service: "clickhouse",
+    type_id: "clickhouse",
+    display_name: "ClickHouse",
+    installed_versions: ["26.8.78.4"],
+    selected_version: "26.8.78.4",
+    listen: "127.0.0.1:8123",
+    port: 8123,
+    secondary_port: 9000,
+  });
+}
+
 const NAMES = ["app", "app_test_1", "app_test_2", "blog", "notes"];
 
 async function mountCard(props: Record<string, unknown> = {}) {
@@ -701,5 +714,50 @@ describe("ServiceDatabasesCard", () => {
     const w = await mountCard({ service: postgres({ state: "stopped" }), names: null });
     expect(w.text()).toContain("Start PostgreSQL to see its databases.");
     expect(button(w, "New database").attributes("disabled")).toBeDefined();
+  });
+});
+
+describe("ServiceDatabasesCard for ClickHouse", () => {
+  it("keeps backup, restore and snapshots but drops Import and Adminer", async () => {
+    client.listTools.mockResolvedValue([adminer(true)]);
+    const w = await mountCard({ service: clickhouse(), names: ["app", "default"] });
+    expect(w.find('[data-testid="databases-import"]').exists()).toBe(false);
+    for (const action of ["backup", "restore", "snapshots", "drop"]) {
+      expect(w.find(`[data-db="app"] [data-action="${action}"]`).exists()).toBe(true);
+    }
+    expect(w.find('[data-db="app"] [data-action="adminer"]').exists()).toBe(false);
+  });
+
+  it("disables drop and restore for default only", async () => {
+    const w = await mountCard({ service: clickhouse(), names: ["app", "default"] });
+    for (const action of ["drop", "restore"]) {
+      const item = w.get(`[data-db="default"] [data-action="${action}"]`);
+      expect(item.attributes("data-disabled")).toBeDefined();
+      expect(item.attributes("title")).toBe(
+        "ClickHouse's default database can't be deleted or restored into. Restore into a new database instead.",
+      );
+      expect(w.get(`[data-db="app"] [data-action="${action}"]`).attributes("data-disabled")).toBeUndefined();
+    }
+    expect(w.get('[data-db="default"] [data-action="backup"]').attributes("data-disabled")).toBeUndefined();
+    expect(w.get('[data-db="default"] [data-action="snapshots"]').attributes("data-disabled")).toBeUndefined();
+  });
+
+  it("suggests a .zip backup file", async () => {
+    const w = await mountCard({ service: clickhouse(), names: ["app", "default"] });
+    client.pickSaveFile.mockResolvedValue("/tmp/app.zip");
+    await menu(w, "app", "backup");
+    expect(client.pickSaveFile).toHaveBeenCalledWith("app.zip");
+    expect(client.backupDatabase).toHaveBeenCalledWith("clickhouse", "app", "/tmp/app.zip");
+  });
+
+  it("opens the snapshots dialog for default with Restore disabled", async () => {
+    client.listDbSnapshots.mockResolvedValue({
+      snapshots: [{ id: "20261209T143005000Z", created_at: 1_796_826_605, size_bytes: 512 }],
+      keep: 10,
+    });
+    const w = await mountCard({ service: clickhouse(), names: ["app", "default"] });
+    await menu(w, "default", "snapshots");
+    await flushPromises();
+    expect(w.get('[data-action="restore-snapshot"]').attributes("disabled")).toBeDefined();
   });
 });

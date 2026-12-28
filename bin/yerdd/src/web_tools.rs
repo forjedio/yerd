@@ -154,19 +154,23 @@ pub async fn refresh(state: &DaemonState) {
 /// (`server` for `MySQL`/`MariaDB`, `pgsql` for `PostgreSQL`), the loopback
 /// server, the passwordless superuser Yerd's services ship with (matching
 /// [`database::client_args`]) and the database to open (`""` for none).
+/// `None` for an engine Adminer has no driver for (`ClickHouse`).
 #[must_use]
-pub fn adminer_login_payload(engine: SqlEngine, port: u16, db: Option<&str>) -> String {
+pub fn adminer_login_payload(engine: SqlEngine, port: u16, db: Option<&str>) -> Option<String> {
     let (driver, username) = match engine {
         SqlEngine::MySql | SqlEngine::MariaDb => ("server", "root"),
         SqlEngine::Postgres => ("pgsql", "postgres"),
+        SqlEngine::ClickHouse => return None,
     };
-    serde_json::json!({
-        "driver": driver,
-        "server": format!("127.0.0.1:{port}"),
-        "username": username,
-        "db": db.unwrap_or(""),
-    })
-    .to_string()
+    Some(
+        serde_json::json!({
+            "driver": driver,
+            "server": format!("127.0.0.1:{port}"),
+            "username": username,
+            "db": db.unwrap_or(""),
+        })
+        .to_string(),
+    )
 }
 
 /// `OpenAdminer`: check, in order, that Adminer is installed and routed, that
@@ -251,7 +255,12 @@ async fn mint_login_url(
     port: u16,
     db: Option<&str>,
 ) -> Response {
-    let payload = adminer_login_payload(engine, port, db);
+    let Some(payload) = adminer_login_payload(engine, port, db) else {
+        return error(
+            ErrorCode::InvalidPath,
+            tr!(state.lang(), "daemon-adminer-unsupported"),
+        );
+    };
     let token = state
         .wordpress_login_tokens
         .mint(WebToolKind::Adminer.token_scope(), Some(&payload));
@@ -607,7 +616,7 @@ mod tests {
             ),
         ];
         for (engine, port, db, driver, username, want_db) in cases {
-            let raw = adminer_login_payload(engine, port, db);
+            let raw = adminer_login_payload(engine, port, db).unwrap();
             let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
             assert_eq!(
                 json,
@@ -620,7 +629,13 @@ mod tests {
                 "{engine:?} {db:?}"
             );
         }
-        assert!(adminer_login_payload(SqlEngine::MySql, 3306, Some("a\"b")).contains(r#""a\"b""#));
+        assert!(adminer_login_payload(SqlEngine::MySql, 3306, Some("a\"b"))
+            .unwrap()
+            .contains(r#""a\"b""#));
+        assert_eq!(
+            adminer_login_payload(SqlEngine::ClickHouse, 9000, Some("app")),
+            None
+        );
     }
 
     async fn routed_state(tmp: &std::path::Path) -> DaemonState {
@@ -794,11 +809,7 @@ mod tests {
         let scope = WebToolKind::Adminer.token_scope();
         assert_eq!(
             state.wordpress_login_tokens.consume(scope, token),
-            Some(adminer_login_payload(
-                SqlEngine::Postgres,
-                5432,
-                Some("app")
-            ))
+            adminer_login_payload(SqlEngine::Postgres, 5432, Some("app"))
         );
         assert_eq!(state.wordpress_login_tokens.consume(scope, token), None);
     }

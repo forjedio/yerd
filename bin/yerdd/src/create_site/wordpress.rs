@@ -519,12 +519,13 @@ pub(super) async fn ensure_database_engine(
     def: &Arc<dyn ServiceDefinition>,
     state: &Arc<DaemonState>,
 ) -> Result<(), String> {
-    let (configured_version, port, overrides) = {
+    let (configured_version, port, secondary, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(def.id());
         (
             inst.and_then(|i| i.version.clone()),
             inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            crate::services::secondary_port_of(&**def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
@@ -553,6 +554,7 @@ pub(super) async fn ensure_database_engine(
         def.id(),
         Some(version),
         port,
+        secondary,
         None,
         None,
         overrides,

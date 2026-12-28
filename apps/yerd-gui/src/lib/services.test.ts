@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   address,
+  backupExtension,
   bucketNameHint,
   bucketNameError,
   bucketsFooter,
@@ -16,6 +17,7 @@ import {
   canStart,
   canStop,
   changeVersionNote,
+  clickhouseEnv,
   compareServiceVersions,
   addableVersions,
   connectKind,
@@ -29,6 +31,7 @@ import {
   hasVersion,
   headerStatus,
   isInstalled,
+  isProtectedDatabase,
   isValidDbName,
   logLineTone,
   meilisearchEnv,
@@ -42,6 +45,7 @@ import {
   siteDomain,
   sqlEnv,
   statusLine,
+  supportsSqlImport,
   testCopyBase,
   uninstallVersion,
   versionChoices,
@@ -88,6 +92,13 @@ const mongo = svc({
   selected_version: "8.0.38",
   supports_databases: false,
   port: 27017,
+});
+const clickhouse = svc({
+  service: "clickhouse",
+  type_id: "clickhouse",
+  display_name: "ClickHouse",
+  port: 8123,
+  secondary_port: 9000,
 });
 const unknown = svc({ service: "s3", display_name: "S3", supports_databases: false });
 const s3 = svc({
@@ -167,6 +178,7 @@ describe("serviceSections", () => {
     [svc({ service: "mongodb", type_id: undefined, supports_databases: false }), "databases"],
     [redis, "cache"],
     [svc(), "databases"],
+    [clickhouse, "databases"],
   ])("serviceGroup %#", (s, expected) => {
     expect(serviceGroup(s)).toBe(expected);
   });
@@ -330,6 +342,17 @@ describe(".env snippets", () => {
     expect(env.filter((l) => l.strong).map((l) => l.text)).toEqual(["MONGODB_DATABASE=your_database"]);
   });
 
+  it.each([
+    ["", "default"],
+    ["events", "events"],
+  ])("clickhouseEnv(%j)", (database, expected) => {
+    const env = clickhouseEnv(8123, database);
+    expect(envText(env)).toBe(
+      `CLICKHOUSE_HOST=127.0.0.1\nCLICKHOUSE_PORT=8123\nCLICKHOUSE_USERNAME=default\nCLICKHOUSE_PASSWORD=\nCLICKHOUSE_DATABASE=${expected}`,
+    );
+    expect(env.filter((l) => l.strong).map((l) => l.text)).toEqual([`CLICKHOUSE_DATABASE=${expected}`]);
+  });
+
   function reverbText(host: string, port: number, scheme: string): string {
     return [
       "# Reverb server - Yerd supervises this on localhost",
@@ -372,11 +395,31 @@ describe("connectKind", () => {
     [redis, "redis"],
     [meili, "meilisearch"],
     [mongo, "mongodb"],
+    [clickhouse, "clickhouse"],
     [s3, "s3"],
     [reverb, "site"],
     [unknown, "none"],
   ])("%# is %s", (s, expected) => {
     expect(connectKind(s)).toBe(expected);
+  });
+});
+
+describe("ClickHouse database rules", () => {
+  it.each([
+    [clickhouse, false, ".zip"],
+    [svc(), true, ".sql"],
+    [postgres, true, ".sql"],
+  ])("supportsSqlImport and backupExtension %#", (s, importable, ext) => {
+    expect(supportsSqlImport(s)).toBe(importable);
+    expect(backupExtension(s)).toBe(ext);
+  });
+
+  it.each([
+    [clickhouse, "default", true],
+    [clickhouse, "app", false],
+    [svc(), "default", false],
+  ])("isProtectedDatabase %#", (s, name, expected) => {
+    expect(isProtectedDatabase(s, name)).toBe(expected);
   });
 });
 
@@ -578,6 +621,13 @@ describe("version changes", () => {
     expect(changeVersionNote("mongodb", "MongoDB", "8.0.38", "8.2.12").text).toContain(
       "MongoDB 8.2 uses its own data directory, which is empty unless you've run 8.2 before: your MongoDB 8.0 data stays on disk and comes back if you switch back to 8.0.",
     );
+  });
+
+  it("says a ClickHouse release-line change keeps the old data on disk", () => {
+    expect(changeVersionNote("clickhouse", "ClickHouse", "26.3.12.4", "26.8.78.4").text).toContain(
+      "ClickHouse 26.8 uses its own data directory, which is empty unless you've run 26.8 before: your ClickHouse 26.3 data stays on disk and comes back if you switch back to 26.3.",
+    );
+    expect(changeVersionNote("clickhouse", "ClickHouse", "26.8.70.13", "26.8.78.4").text).not.toContain("26.3");
   });
 
   it.each([

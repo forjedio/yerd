@@ -36,6 +36,28 @@ machinery links it like any other engine's client. `ServiceKind::Document`
 exists so it never claims the SQL `Database` surface (`as_database()` is `None`,
 so `supports_databases` is false).
 
+ClickHouse (`clickhouse`, `Database`, HTTP port 8123, server binary
+`clickhouse`) also installs from upstream rather than Yerd's listing: its
+`release_source()` is `ReleaseSource::ClickHouseReleases`, and the pure
+[`clickhouse.rs`](#clickhouse-rs-clickhouse-s-github-releases-pure) module reads
+ClickHouse's GitHub Releases. It is the one type that binds two ports:
+`default_secondary_port()` returns `Some(9000)` for its native protocol port
+(`None` for every other type), and the instance's `secondary_port` config key
+overrides it. Its datadir is `DatadirScope::ReleaseLine` (`data-26.8`), like
+MongoDB's, and readiness is a TCP connect on the HTTP port. It is
+config-backed with the `ClickHouseXml` override dialect. `as_database()` returns
+`SqlEngine::ClickHouse`, whose `client_binary()` is `clickhouse-client` (a
+symlink to the multi-call binary the install creates, and the PATH shim) and
+whose `dump_binary()` is `None`: its snapshots and backups are native `.zip`
+archives (`SqlEngine::archive()` returns `ArchiveKind::NativeZip`, every other
+engine `ArchiveKind::SqlDump`). `plan_launch` runs `clickhouse server` with the
+watchdog off and passes the native port through the environment
+(`YERD_CLICKHOUSE_TCP_PORT`, from `LaunchContext::secondary_port`), which the
+rendered config reads with `from_env`, so `render_config` keeps the one-port
+signature every engine shares. The backups `allowed_path` is written into the
+config as escaped text from the `snapshots_root` argument of `render_config`,
+because some ClickHouse builds do not escape `from_env` values.
+
 ::: info Redis is served by Valkey
 The "Redis" slot is filled by **Valkey** - the BSD-licensed fork - because Redis
 7.4+ is SSPL/RSALv2 and not cleanly redistributable. It stays wire-compatible, so
@@ -64,6 +86,7 @@ src/
 ├── config_render.rs  # pure config rendering (redis.conf / my.cnf / postgresql.conf)
 ├── release.rs        # pure artifact resolution from the hosted listing
 ├── mongodb.rs        # pure MongoDB feed parsing, build choice, SHA-256 check
+├── clickhouse.rs     # pure ClickHouse GitHub Releases parsing, line selection, asset choice
 ├── version.rs        # version labels + on-disk path layout; discover_installed
 ├── port.rs           # candidate_ports - free-port selection for a new instance
 ├── health.rs         # readiness probes (Redis PING, MySQL/Postgres handshake)
@@ -71,7 +94,7 @@ src/
 └── error.rs          # ServiceError
 ```
 
-Pure modules: `service`, `database`, `config_render`, `release`, `mongodb`, plus the path
+Pure modules: `service`, `database`, `config_render`, `release`, `mongodb`, `clickhouse`, plus the path
 builders in `version` and `error`. I/O lives in `manager` (spawning, fs, ports),
 `health` (sockets), and `version::discover_installed`.
 
@@ -116,16 +139,26 @@ never through a shell.
   database still applies `validate_db_name` to it.
 - **`is_system_database(service, name)`** - case-insensitive guard. MySQL/MariaDB:
   `information_schema`, `performance_schema`, `mysql`, `sys`; Postgres: `postgres`,
-  `template0`, `template1`. System databases cannot be dropped, restored over
-  (restore drops and recreates its target), or imported into.
+  `template0`, `template1`; ClickHouse: `system`, `information_schema`. System
+  databases cannot be dropped, restored over (restore drops and recreates its
+  target), or imported into.
+- **`is_protected_database(service, name)`** - databases that are listed but can
+  never be dropped or restored into: ClickHouse's `default` (exact match), and
+  nothing for the other engines.
 - **`quote_ident(service, name)`** - backticks for MySQL/MariaDB, double-quotes
   for Postgres (each doubling the quote char).
 - **`create_sql` / `drop_sql` / `list_sql`** - per-engine statements. Postgres
   drop uses `DROP DATABASE <ident> WITH (FORCE);` (PG13+); Postgres list queries
   `pg_database WHERE datistemplate = false`. List queries return hexadecimal
   UTF-8 so line breaks and surrounding whitespace in names survive client output.
+- **`native_backup_sql` / `native_restore_sql`** - ClickHouse's
+  `BACKUP DATABASE <db> AS yerd_db TO File('<path>')` and
+  `RESTORE DATABASE yerd_db AS <target> FROM File('<path>')`. Every archive
+  stores its database as `NATIVE_ARCHIVE_DB` (`yerd_db`), so any Yerd archive
+  restores into any target name. `None` for a non-UTF-8 path.
 - **`client_args` / `dump_args` / `restore_args`** - build the argv for the
-  interactive client / dump tool. MySQL & MariaDB connect over the local **Unix
+  interactive client / dump tool (`dump_args` and `restore_args` are `None` for
+  ClickHouse, which has no dump tool). MySQL & MariaDB connect over the local **Unix
   socket** as a passwordless `root`; Postgres connects over **TCP loopback** as
   `postgres`. Restore reuses the *client* binary (replaying SQL on stdin), not the
   dump binary.
@@ -141,8 +174,14 @@ never through a shell.
 
 ## `snapshot.rs` - database snapshot names, ids and retention (pure)
 
-Snapshot files live at `<data>/snapshots/<service>/<db segment>/<id>.sql.gz`, and the file
-name is the only metadata. `snapshot_id` / `format_stamp` build the id
+Snapshot files live at `<data>/snapshots/<service>/<db segment>/<id><ext>`, and the file
+name is the only metadata. `ArchiveKind` picks the extension: `SqlDump`
+(`.sql.gz`, a gzip SQL dump) for the engines with a dump tool, `NativeZip`
+(`.zip`, a native `BACKUP` archive) for ClickHouse. `snapshot_file_name` and
+`parse_snapshot_file` take the kind, so a directory's other-kind archives never
+match, and `is_leftover` recognises what an interrupted job leaves behind (SQL
+`.yerd-part` files, `.yerd-part.zip` archives, `.yerd-transfer-*.zip` staging
+copies and ClickHouse's `.lock` files). `snapshot_id` / `format_stamp` build the id
 (`YYYYMMDDTHHMMSSmmmZ` UTC from Unix milliseconds the daemon passes in, plus
 `-<name>`; `SnapshotEntry::created_at` stays in seconds),
 `validate_snapshot_name` enforces `[A-Za-z0-9_-]{1,64}` starting alphanumeric,
@@ -173,6 +212,14 @@ here):
 - **`render_postgresql_conf`** - `listen_addresses = '127.0.0.1'` and
   **`unix_socket_directories = ''`** (Postgres uses TCP loopback only; the macOS
   `sun_path` limit rules out a socket here), with hba/ident pinned to the datadir.
+- **`render_clickhouse_config`** - XML starting with the `<clickhouse>` root
+  (ClickHouse reads a `.conf` file as YAML otherwise): `listen_host` 127.0.0.1,
+  the HTTP port, the native port and backups `allowed_path` from the
+  environment, the data and log paths, a 2 GiB `max_server_memory_usage` with
+  smaller mark, index-mark and uncompressed caches, crash reports off, and the
+  passwordless `default` user inline, limited to loopback. The MySQL,
+  PostgreSQL, interserver, HTTPS, gRPC and Prometheus listeners are never
+  opened.
 
 `render_include_lines(dialect, confd_dir)` renders the include line(s) the
 manager appends to each rendered config so the engine reads the
@@ -180,7 +227,9 @@ manager appends to each rendered config so the engine reads the
 dialect gets its native form: `!includedir` for `MyCnf` and `include_dir` for
 `PostgresConf` (both read a directory in name order), while `RedisConf` has no
 directory form at all, so both files are named explicitly with `50-local` last -
-the order is what carries the precedence.
+the order is what carries the precedence. `ClickHouseXml` renders nothing:
+ClickHouse merges every `conf.d/*.xml` beside its main config by itself, in
+name order, and a line after `</clickhouse>` would break the XML.
 
 ::: warning `!includedir` has no quoting syntax
 Unlike an option *value*, MySQL's `!includedir` directive cannot be quoted, so
@@ -243,7 +292,9 @@ Every `ServiceDefinition` names where its builds come from with
 `release_source()`. The default, `ReleaseSource::YerdListing`, is the
 `services.json` path above. `ReleaseSource::MongoDbFeed` (MongoDB only) sends
 the daemon's version listing and install to `bin/yerdd/src/mongodb_install.rs`,
-which uses the pure functions in `mongodb.rs`. A definition can also carry a
+which uses the pure functions in `mongodb.rs`. `ReleaseSource::ClickHouseReleases`
+(ClickHouse only) does the same through `bin/yerdd/src/clickhouse_install.rs`
+and `clickhouse.rs`. A definition can also carry a
 `license_notice_id()`: the `yerd-i18n` message id of a licence notice
 (MongoDB's SSPL line, `common-mongodb-license-notice`). The CLI, the GUI Add
 Service dialog (via `AddableServiceType.license_notice`) and the `.yerd.toml`
@@ -281,6 +332,31 @@ editions are never picked, and an entry is only eligible when it carries a
 SHA-256 and its URL is on `SERVER_ARCHIVE_PREFIX` (or `SHELL_ARCHIVE_PREFIX`
 for the shell), so a feed entry can never point an install at another host.
 
+## `clickhouse.rs` - ClickHouse's GitHub Releases (pure)
+
+Yerd hosts nothing for ClickHouse. The daemon reads one page of the upstream
+releases API (`RELEASES_URL`, page 1 with `per_page=100`, which spans the last
+few weeks and so holds every live release line) through `network::downloader`,
+caches the parsed releases for 15 minutes with a stale fallback and one
+single-flight refill, and downloads the asset; this module only parses and
+decides:
+
+| Function | Purpose |
+| --- | --- |
+| `parse_releases(body)` | The releases Yerd can offer: tags `v<a>.<b>.<c>.<d>-lts` or `-stable` (drafts, prereleases and other tags skipped), each with only its verifiable host assets. Errors `ListingParse`. |
+| `pick(release, os, arch)` | The host build: `clickhouse-macos-aarch64` / `clickhouse-macos` (bare binaries, `ArtifactKind::Binary`) or `clickhouse-common-static-<version>-{amd64,arm64}.tgz` (`ArtifactKind::TarGz`). |
+| `offered_versions(releases, os, arch)` | Every LTS line plus the newest stable line among releases with a host build, newest patch each, ascending. |
+| `resolve(releases, version, os, arch)` | The `ClickHouseDownload` (URL, SHA-256, kind) for an exact version on an offered line, so a patch a stale picker still shows installs after a newer one appears. Errors `VersionUnavailable`. |
+| `binary_member(member)` | Whether a tarball member is `<root>/usr/bin/clickhouse`; every other member is skipped. |
+
+An asset is only kept when its URL is under `DOWNLOAD_PREFIX` and it carries a
+`sha256:` digest of 64 hex characters, so a release entry can never point an
+install at another host or an unverifiable file. The installer checks the
+download against that digest (`ServiceError::Integrity` on a mismatch). On
+macOS it then runs the bare binary once in a scratch directory, behind a
+`Primer` trait, so it unpacks itself before placement. It places it as
+`bin/clickhouse` with a `bin/clickhouse-client` symlink beside it.
+
 ## `version.rs` - layout & discovery
 
 `ServiceVersion` is an opaque, validated version label (services don't share PHP's
@@ -302,7 +378,7 @@ resolve their runtime data. The on-disk layout under `PlatformDirs`:
 
 ```text
 {data}/services/<id>/<version>/bin/<server_binary>   # the install (per version/label)
-{data}/services/<id>/data                  (data-<major> for Postgres, data-<major>.<minor> for MongoDB) # datadir
+{data}/services/<id>/data                  (data-<major> for Postgres, data-<major>.<minor> for MongoDB and ClickHouse) # datadir
 {state}/services/<id>/<id>.conf            # rendered config
 {state}/services/<id>/<id>.log             # captured stdout/stderr
 {state}/services/<id>/conf.d/10-yerd.<ext> # rendered overrides (rewritten every start)
@@ -365,7 +441,8 @@ crate over IPC:
   leave the `enabled` flag as it is; a missing entry is created with it on the
   first time any setting is saved, unless the operation sets it explicitly, as
   `SetServiceAutostart` does. Boot auto-start honours `enabled`, set with `SetServiceAutostart`), `RestartService`,
-  `SetServicePort`, and `ServiceLogs`. The per-service status reports
+  `SetServicePort` (its `secondary` flag sets a type's second port, ClickHouse's
+  native port, instead), and `ServiceLogs`. The per-service status reports
   `supports_databases` from `ServiceKind`.
 - **`bin/yerdd/src/db_admin.rs`** is the I/O edge for database administration. It
   requires a *running* SQL engine with a client binary present, passes the pure
@@ -382,7 +459,13 @@ crate over IPC:
   failure or cancel there removes the part file and drops nothing. Create
   uses the portable name allowlist; drop/backup/restore/import use exact existing
   names after empty/NUL checks.
-  Engine errors are classified into
+  For a `NativeZip` engine (ClickHouse) it branches into
+  **`bin/yerdd/src/db_native.rs`** only where archive bytes are produced or
+  consumed: `BACKUP`/`RESTORE` run through the client, a user file is copied
+  into the server's allowed backups path (the engine's snapshot directory)
+  before a restore, and a backup is written there and copied out. `import` and
+  Adminer are refused for it, and `is_protected_database` blocks drop and
+  restore-into. Engine errors are classified into
   typed `ErrorCode`s (`AlreadyExists` / `NotFound` / `Internal`).
 
 See [IPC Protocol](../ipc-protocol) for the full service/database message set.
@@ -395,7 +478,7 @@ See [IPC Protocol](../ipc-protocol) for the full service/database message set.
 `PermanentFailure`, `PortInUse`, `Bind`, `Kill`, `VersionUnavailable`,
 `UnsupportedPlatform`, `ListingParse`, `UnsupportedListingSchema`,
 `Download(DownloadError)`, `Extract`, `Integrity` (a downloaded archive's
-SHA-256 doesn't match the one its feed published; MongoDB only), `Credentials`,
+SHA-256 doesn't match the one its feed published; MongoDB and ClickHouse only), `Credentials`,
 and `DatadirShared` (a purge refused because another installed version still
 uses the same datadir).
 

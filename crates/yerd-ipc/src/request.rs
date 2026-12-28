@@ -369,7 +369,7 @@ pub enum Request {
     /// Download + install a prebuilt service version into yerd's data dir.
     InstallService {
         /// Service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
-        /// `"meilisearch"`, `"versitygw"`).
+        /// `"clickhouse"`, `"meilisearch"`, `"versitygw"`).
         service: String,
         /// The version to install.
         version: String,
@@ -408,6 +408,11 @@ pub enum Request {
         service: String,
         /// The new loopback port.
         port: u16,
+        /// Set the service's second port instead (`ClickHouse`'s native
+        /// protocol port). Refused for a service without one. Additive:
+        /// omitted when `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        secondary: bool,
     },
     /// Merge free-form configuration overrides into a service instance. An
     /// empty-string value removes a key, exactly like
@@ -1903,6 +1908,7 @@ mod variant_name_pinning {
         pin(Request::SetServicePort {
             service: "redis".into(),
             port: 6380,
+            secondary: false,
         });
         pin(Request::SetServiceOverrides {
             service: "mysql".into(),

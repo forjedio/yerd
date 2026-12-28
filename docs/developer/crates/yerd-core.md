@@ -471,7 +471,7 @@ every engine - so what this module guarantees is narrower and more important:
 **an override can never corrupt a generated config file**.
 
 ```rust
-pub enum OverrideDialect { MyCnf, PostgresConf, RedisConf }
+pub enum OverrideDialect { MyCnf, PostgresConf, RedisConf, ClickHouseXml }
 
 pub fn dialect_for(type_id: &str) -> Option<OverrideDialect>;   // None = accepts no overrides
 pub const fn file_ext(dialect: OverrideDialect) -> &'static str;
@@ -489,8 +489,18 @@ sidecar file extension, and the engine's native include directive (rendered by
 all total functions of it, so they cannot disagree. `dialect_for` is therefore
 the single source of truth for "does this service accept overrides at all" - it
 backs `Service::override_capability`, the CLI's client-side check, and
-`yerd-ipc`'s `ServiceStatus::supports_overrides`. Meilisearch and Reverb are
-argv/env driven and map to `None`.
+`yerd-ipc`'s `ServiceStatus::supports_overrides`. Meilisearch, MongoDB, versitygw
+and Reverb are argv/env driven and map to `None`.
+
+`ClickHouseXml` (`clickhouse`, extension `xml`) renders each override as one
+XML-escaped `<name>value</name>` element inside a `<clickhouse>` root, so its
+quote characters stay inert and are accepted. Because the elements are
+top-level, `reserved` refuses every dotted name: one whose first segment is
+reserved (such as `logger.level`) gets that entry's hint, any other a hint
+pointing nested settings, and query settings under `<profiles><default>`, at
+`50-local.xml`. Its local stub is an XML comment plus an empty `<clickhouse>`
+root, since ClickHouse refuses to start on an empty or rootless file in
+`conf.d`.
 
 Validation is the **injection boundary**, and it runs four times: when an
 override is set (CLI and daemon), when the config is loaded from disk
@@ -511,7 +521,11 @@ MySQL family, so `Bind_Address` is refused just as `bind-address` is.
 `scan_local` is the read-only counterpart: it parses the hand-edit file
 (`conf.d/50-local.<ext>`, which Yerd creates once via `render_local_stub` and
 never rewrites) and returns one `LocalOverrideIssue` per line that names a
-reserved directive or parses as no directive at all. [`yerd-doctor`](./yerd-doctor)
+reserved directive or parses as no directive at all. For `ClickHouseXml` it
+runs a minimal tag scan instead (comments and `<?...?>` / `<!...>` markup
+skipped, no CDATA handling): a reserved element opened as a direct child of the
+root is flagged at its line, and nesting that doesn't balance is reported once
+as malformed. [`yerd-doctor`](./yerd-doctor)
 turns each into a `ServiceOverrideInvalid` warning; the remedy is the user's own
 editor, since rewriting the file would undo their work.
 

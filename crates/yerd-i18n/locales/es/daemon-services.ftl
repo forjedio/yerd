@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = no se pudo acceder a la distribución de servicios: { $error }
 daemon-services-mongodb-feed-unreachable = no se pudo acceder a la fuente de descargas de MongoDB: { $error }
 daemon-services-mongodb-feed-timeout = no se pudo acceder a la fuente de descargas de MongoDB: sin respuesta en { $seconds } s
+daemon-services-clickhouse-feed-rate-limited = no se pudieron listar las versiones de ClickHouse: GitHub rechazó la solicitud porque esta red agotó sus 60 solicitudes sin autenticar por hora; inténtalo más tarde
+daemon-services-clickhouse-feed-unreachable = no se pudo acceder a las versiones de ClickHouse en GitHub: { $error }
+daemon-services-clickhouse-feed-timeout = no se pudo acceder a las versiones de ClickHouse en GitHub: sin respuesta en { $seconds } s
 daemon-services-not-versioned = el servicio { $id } no se instala por versión
 daemon-services-no-versions = el servicio { $id } no tiene versiones que cambiar
 daemon-services-not-per-site = el servicio { $id } no es un servicio por sitio
@@ -19,6 +22,8 @@ daemon-services-no-free-port = no hay ningún puerto libre disponible
 daemon-services-relink-persist-failed = no se pudo guardar la configuración tras volver a enlazar
 daemon-services-no-linked-site = la instancia por sitio no tiene un sitio enlazado
 daemon-services-port-in-use = el puerto { $port } ya está en uso
+daemon-services-no-secondary-port = el servicio { $id } no tiene un puerto nativo que configurar
+daemon-services-native-port-zero = el puerto nativo no puede ser 0
 daemon-services-managed-directive = { $key } lo gestiona Yerd: { $hint }
 daemon-services-read-log-failed = leer el registro de { $id }: { $error }
 daemon-services-exited-unexpectedly = el servicio se cerró de forma inesperada; consulta sus registros para más detalles
@@ -86,6 +91,20 @@ daemon-db-snapshot-dir-failed = crear { $path }: { $error }
 daemon-db-snapshot-list-failed = listar { $path }: { $error }
 daemon-db-snapshot-delete-failed = eliminar { $path }: { $error }
 daemon-db-snapshot-keep-invalid = el número de instantáneas que conservar debe ser 1 o más
+daemon-db-no-import = las copias de { $service } son archivos .zip nativos: no se pueden importar ni escribir volcados SQL para este servicio
+daemon-db-native-restore-replaces = un archivo de { $service } reemplaza toda la base de datos; restáuralo con reemplazo
+daemon-db-refuse-default = no se puede eliminar ni sobrescribir { $name }, la base de datos predeterminada de { $service }
+daemon-db-reserved-name = { $name } termina en "__yerd_old", que las restauraciones de { $service } reservan para la base de datos que reemplazan; elige otro nombre
+daemon-db-restore-old-exists = ya existe una base de datos llamada { $name }, que dejó una restauración anterior; revisa su contenido y elimínala, y vuelve a restaurar
+daemon-db-restore-rollback-failed = los datos anteriores no se pudieron devolver y están en la base de datos { $name }
+daemon-db-restore-move-aside-failed = no se pudo apartar { $name } antes de restaurar; no se cambió nada
+daemon-db-restore-moved-despite-error = el servidor informó de un error, pero los datos se movieron y están en la base de datos { $name }
+daemon-db-restore-move-aside-unknown = no se pudo determinar si { $db } se movió a { $name }; revisa ambas bases de datos
+daemon-db-restore-partial-drop-failed = no se pudo eliminar la base de datos restaurada parcialmente { $name }
+daemon-db-restore-old-kept = los datos anteriores pueden estar en la base de datos { $name }
+daemon-db-restore-old-drop-failed = la restauración terminó, pero no se pudo eliminar la copia anterior { $name }; elimínala cuando la hayas revisado
+daemon-db-source-not-archive = { $path } no es un archivo de copia de { $service } (.zip)
+daemon-db-path-not-utf8 = { $path } no es una ruta UTF-8 válida
 
 ## S3 buckets (s3_admin.rs)
 

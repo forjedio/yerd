@@ -754,9 +754,14 @@ fn service_request(action: &ServiceAction) -> Request {
         ServiceAction::Restart { service } => Request::RestartService {
             service: service.clone(),
         },
-        ServiceAction::SetPort { service, port } => Request::SetServicePort {
+        ServiceAction::SetPort {
+            service,
+            port,
+            native,
+        } => Request::SetServicePort {
             service: service.clone(),
             port: *port,
+            secondary: *native,
         },
         ServiceAction::Logs { service, lines } => Request::ServiceLogs {
             service: service.clone(),
@@ -2867,12 +2872,16 @@ fn format_services(services: &[ServiceStatus]) -> String {
             .as_deref()
             .or_else(|| s.installed_versions.last().map(String::as_str))
             .unwrap_or("-");
+        let port = match s.secondary_port {
+            Some(secondary) => format!("{}/{secondary}", s.port),
+            None => s.port.to_string(),
+        };
         let _ = write!(
             out,
             "\n{}\t{}\t{}\t{}\t{}\t{}\t{}",
             s.service,
             format_service_state(s.state),
-            s.port,
+            port,
             version,
             s.enabled,
             s.installed_versions.join(","),
@@ -7369,13 +7378,30 @@ mod tests {
             to_request(&Command::Service {
                 action: ServiceAction::SetPort {
                     service: "redis".into(),
-                    port: 6380
+                    port: 6380,
+                    native: false
                 }
             })
             .unwrap(),
             Request::SetServicePort {
                 service: "redis".into(),
-                port: 6380
+                port: 6380,
+                secondary: false
+            }
+        );
+        assert_eq!(
+            to_request(&Command::Service {
+                action: ServiceAction::SetPort {
+                    service: "clickhouse".into(),
+                    port: 9001,
+                    native: true
+                }
+            })
+            .unwrap(),
+            Request::SetServicePort {
+                service: "clickhouse".into(),
+                port: 9001,
+                secondary: true
             }
         );
         assert_eq!(
@@ -8362,6 +8388,7 @@ mod tests {
             supports_overrides: false,
             update_available: None,
             stale_entry: false,
+            secondary_port: None,
         }
     }
 
@@ -8383,6 +8410,24 @@ mod tests {
         assert!(installed.stdout.contains("7,8"));
         assert!(installed.stdout.contains("\tINSTALLED\tUPDATE"));
         assert!(installed.stdout.ends_with("7,8\t-"), "{}", installed.stdout);
+
+        let mut clickhouse = service_status(vec!["26.8.78.4".into()]);
+        clickhouse.service = "clickhouse".into();
+        clickhouse.port = 8123;
+        clickhouse.secondary_port = Some(9000);
+        let both_ports = render(
+            &Response::Services {
+                services: vec![clickhouse],
+            },
+            false,
+        );
+        assert!(
+            both_ports
+                .stdout
+                .contains("clickhouse\trunning\t8123/9000\t"),
+            "{}",
+            both_ports.stdout
+        );
 
         let mut outdated = service_status(vec!["9.1.0".into()]);
         outdated.update_available = Some("9.1.1".into());

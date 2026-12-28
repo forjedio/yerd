@@ -444,6 +444,7 @@ pub async fn bring_up_with_import_fs(
         tool_generation: std::sync::atomic::AtomicU64::new(0),
         release_notes_cache: tokio::sync::RwLock::new(None),
         contributors_cache: tokio::sync::RwLock::new(None),
+        clickhouse_feed: std::sync::Arc::new(crate::clickhouse_install::ClickHouseFeedCache::new()),
         yerd_update: tokio::sync::RwLock::new(Vec::new()),
         update_snapshot: tokio::sync::RwLock::new(crate::self_update::load_snapshot(&dirs)),
         php_manager: php_manager.clone(),

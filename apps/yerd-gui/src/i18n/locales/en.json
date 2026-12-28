@@ -3130,6 +3130,7 @@
       "meilisearch": "Meilisearch indexes do not transfer between versions automatically. The previous version's data is retained; rebuild indexes with Laravel Scout.",
       "postgresMajor": "Installs v{target}, restarts {name} onto it, and removes v{current}. PostgreSQL {targetMajor} starts with an empty cluster: your PostgreSQL {currentMajor} databases stay on disk and come back if you switch back to a {currentMajor}.x version.",
       "mongodbLine": "Installs v{target}, restarts {name} onto it, and removes v{current}. MongoDB {targetLine} uses its own data directory, which is empty unless you've run {targetLine} before: your MongoDB {from} data stays on disk and comes back if you switch back to {from}.",
+      "clickhouseLine": "Installs v{target}, restarts {name} onto it, and removes v{current}. ClickHouse {targetLine} uses its own data directory, which is empty unless you've run {targetLine} before: your ClickHouse {from} data stays on disk and comes back if you switch back to {from}.",
       "default": "Installs the selected version, restarts the service onto it, and removes the current version. Your stored data is kept.",
       "versionAria": "version"
     },
@@ -3144,6 +3145,8 @@
     "port": {
       "title": "Edit {name} port",
       "label": "Port",
+      "nativeLabel": "Native protocol port",
+      "nativeHint": "clickhouse-client and Yerd's database tools connect on this port. It must differ from the HTTP port above. Restart the service to apply.",
       "hint": "The service binds 127.0.0.1 on this port. Restart the service to apply.",
       "invalid": "Invalid port",
       "invalidDetail": "Enter a number between 1 and 65535.",
@@ -3209,6 +3212,7 @@
       "useInConnectFor": "Use {name} in Connect",
       "openInAdminer": "Open in Adminer",
       "adminerFailed": "Couldn't open Adminer",
+      "defaultProtected": "ClickHouse's default database can't be deleted or restored into. Restore into a new database instead.",
       "delete": "Delete database",
       "jobFailed": "The job failed.",
       "cancelFailed": "Couldn't cancel the job",
@@ -3369,6 +3373,7 @@
       "server": "Server",
       "browser": "Browser (Echo) — via the site's /app proxy",
       "meilisearchHelp": "Install {scout} and {client}, then run {sync} and {import}. Yerd does not change project files or run Composer or Artisan for you.",
+      "clickhouseHelp": "PHP clients use ClickHouse's HTTP interface on port {http}: pick any ClickHouse client package and read these variables in your config. {client} on your PATH uses the native protocol on port {native}. Yerd does not change project files or install packages for you.",
       "mongodbHelp": "Install {package}, add a {connection} connection to {config} with its {dsn} from {uri} and its {database} from {dbVar}, and load a {extension} PHP extension with {command}. Yerd does not change project files or run Composer for you."
     }
   }

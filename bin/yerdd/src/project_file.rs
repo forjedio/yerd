@@ -579,7 +579,7 @@ async fn run_job(
     dl: Arc<dyn Downloader>,
     cancel_rx: watch::Receiver<bool>,
 ) {
-    let outcome = apply_in_job(&id, prepared, &state, dl.as_ref(), &cancel_rx, None).await;
+    let outcome = apply_in_job(&id, prepared, &state, &dl, &cancel_rx, None).await;
     match outcome {
         Outcome::Done { failed: 0 } => {
             state.jobs.set_phase(&id, "Done").await;
@@ -617,7 +617,7 @@ pub(crate) async fn apply_in_job(
     id: &str,
     prepared: Prepared,
     state: &Arc<DaemonState>,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     cancel_rx: &watch::Receiver<bool>,
     site_label: Option<&str>,
 ) -> Outcome {
@@ -665,7 +665,7 @@ async fn run_apply(
     id: &str,
     target: ApplyTarget<'_>,
     state: &Arc<DaemonState>,
-    dl: &dyn Downloader,
+    dl: &Arc<dyn Downloader>,
     cancel_rx: &watch::Receiver<bool>,
     site_label: Option<&str>,
 ) -> Outcome {
@@ -747,7 +747,7 @@ enum AvailableLabels {
 struct Applier<'a> {
     id: &'a str,
     state: &'a Arc<DaemonState>,
-    dl: &'a dyn Downloader,
+    dl: &'a Arc<dyn Downloader>,
     counts: Counts,
     processes_allowed: bool,
     processes_skipped: usize,
@@ -1183,7 +1183,8 @@ impl Applier<'_> {
                 .set_phase(self.id, format!("Installing {label}"))
                 .await;
             let resp =
-                crate::ipc_server::install_php_with(version, false, self.state, self.dl).await;
+                crate::ipc_server::install_php_with(version, false, self.state, self.dl.as_ref())
+                    .await;
             match resp {
                 Response::Ok => self.applied(Verb::Installed, &label).await,
                 Response::Error { message, .. } => {
@@ -1213,7 +1214,9 @@ impl Applier<'_> {
                     .jobs
                     .set_phase(self.id, format!("Installing {label}"))
                     .await;
-                match crate::ipc_server::install_node_with(selector, self.state, self.dl).await {
+                match crate::ipc_server::install_node_with(selector, self.state, self.dl.as_ref())
+                    .await
+                {
                     Response::Ok => self.applied(Verb::Installed, &label).await,
                     Response::Error { message, .. } => {
                         self.fail(install_failed(self.lang(), &label, &message))
@@ -1294,7 +1297,7 @@ impl Applier<'_> {
         if !needed {
             return AvailableLabels::Ready(Vec::new());
         }
-        let labels = crate::services::available_labels(self.state.lang(), engine, self.dl).await;
+        let labels = crate::services::available_labels(self.state, engine, self.dl).await;
         if is_cancelled(cancel_rx) {
             return AvailableLabels::Cancelled;
         }
@@ -1389,7 +1392,7 @@ impl Applier<'_> {
             Some(label),
             None,
             self.state,
-            self.dl,
+            self.dl.as_ref(),
         )
         .await;
         crate::ipc_server::reconcile_client_shims_now(self.state).await;
@@ -2745,7 +2748,7 @@ mod tests {
         link_site(&state, "acme", &dir).await;
         let (job_id, cancel_rx) = state.jobs.create().await;
         ok(state.jobs.cancel(&job_id).await);
-        let dl = UrlDl::default();
+        let dl: Arc<dyn Downloader> = Arc::new(UrlDl::default());
         let mut ap = Applier {
             id: &job_id,
             state: &state,
@@ -2837,7 +2840,7 @@ mod tests {
         let prepared = prepare(&dir, None, None, &state).await.unwrap();
         let (job_id, cancel_rx) = state.jobs.create().await;
         ok(state.jobs.cancel(&job_id).await);
-        let dl = UrlDl::default();
+        let dl: Arc<dyn Downloader> = Arc::new(UrlDl::default());
         let target = ApplyTarget {
             dir: &prepared.dir,
             file: &prepared.file,
@@ -2939,7 +2942,7 @@ mod tests {
             let tmp = tempfile::tempdir().unwrap();
             let state = Arc::new(state_in(tmp.path()));
             let (job_id, _) = state.jobs.create().await;
-            let dl = UrlDl::default();
+            let dl: Arc<dyn Downloader> = Arc::new(UrlDl::default());
             let mut ap = Applier {
                 id: &job_id,
                 state: &state,
@@ -2979,7 +2982,7 @@ mod tests {
         let state = Arc::new(state_in(tmp.path()));
         let (job_id, _) = state.jobs.create().await;
         let (tx, cancel_rx) = watch::channel(false);
-        let dl = CancellingDl(tx);
+        let dl: Arc<dyn Downloader> = Arc::new(CancellingDl(tx));
         let mut ap = Applier {
             id: &job_id,
             state: &state,
@@ -3022,7 +3025,7 @@ mod tests {
         let dir = project(tmp.path(), "acme", None);
         link_site(&state, "acme", &dir).await;
         let (job_id, _) = state.jobs.create().await;
-        let dl = UrlDl::default();
+        let dl: Arc<dyn Downloader> = Arc::new(UrlDl::default());
         let mut ap = Applier {
             id: &job_id,
             state: &state,
@@ -3718,7 +3721,7 @@ mod tests {
         let prepared = prepare(&dir, None, None, &state).await.ok().unwrap();
         assert!(reserve_all(&state, &["acme".to_owned()]).await);
         let (job_id, cancel_rx) = state.jobs.create().await;
-        let dl = UrlDl::default();
+        let dl: Arc<dyn Downloader> = Arc::new(UrlDl::default());
         let outcome = apply_in_job(&job_id, prepared, &state, &dl, &cancel_rx, Some("acme")).await;
         assert!(matches!(outcome, Outcome::Fatal(_)));
         let Response::JobProgress { state: job, .. } = state.jobs.poll(&job_id, 0).await else {

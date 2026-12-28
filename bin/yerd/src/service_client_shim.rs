@@ -58,10 +58,14 @@ fn run(
         .ok()
         .and_then(|cfg| cfg.services.instances.get(def.id()).cloned());
     let configured = instance.as_ref().and_then(|i| i.version.clone());
-    let port = instance
-        .as_ref()
-        .and_then(|i| i.port)
-        .unwrap_or(def.default_port());
+    let port = client::target_port(
+        &**def,
+        instance
+            .as_ref()
+            .and_then(|i| i.port)
+            .unwrap_or(def.default_port()),
+        instance.as_ref().and_then(|i| i.secondary_port),
+    );
 
     let installed = version::discover_installed(&dirs, registry)
         .ok()

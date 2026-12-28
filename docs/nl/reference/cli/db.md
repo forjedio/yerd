@@ -1,7 +1,9 @@
 # Databases {#databases}
 
 De `yerd db`-commando's beheren de databases *in* een draaiende SQL-service. Ze
-gelden alleen voor de SQL-engines: `mysql`, `mariadb` en `postgres`. (Redis is een
+gelden voor de SQL-engines (`mysql`, `mariadb` en `postgres`) en voor
+`clickhouse`, dat elk commando behalve `import` ondersteunt (zie
+[ClickHouse](#clickhouse)). (Redis is een
 cache en heeft geen SQL-databases.) Om de engines zelf te installeren, starten of
 stoppen, zie [Services](./services).
 
@@ -57,9 +59,14 @@ doorgegeven, zonder shell. Als `restore`, `import` of `snapshot restore` een dat
 aanmaken die nog niet bestaat, moet de nieuwe naam aan de regels voor nieuwe namen hierboven voldoen.
 
 ::: warning Systeemdatabases zijn beschermd
-Interne databases van de engine (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) worden uit `db list` gefilterd en
-kunnen niet worden verwijderd, overschreven met een restore of als importdoel worden gebruikt.
+Interne databases van de engine (`mysql`, `information_schema`,
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`, en `system`
+en `information_schema` / `INFORMATION_SCHEMA` van ClickHouse) worden uit
+`db list` gefilterd en kunnen niet worden verwijderd, overschreven met een
+restore of als importdoel worden gebruikt. De database `default` van ClickHouse
+wordt wel getoond, maar kan evenmin worden verwijderd of overschreven met een
+restore. ClickHouse-namen die eindigen op `__yerd_old` zijn gereserveerd voor
+restores en worden geweigerd door `create` en `restore`.
 :::
 
 ## Backup en restore {#backup-restore}
@@ -185,6 +192,60 @@ yerd db snapshot keep 20
 Open in de desktop-app het `···`-menu van een database op de kaart Databases en kies
 **Snapshots…** om snapshots te maken, terug te zetten en te verwijderen en het
 bewaaraantal te wijzigen.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse heeft geen dumptool, dus snapshots, backups en restores gebruiken de
+eigen `BACKUP` en `RESTORE` van ClickHouse, en elk archief is een `.zip`-bestand
+in plaats van SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archieven.** Snapshots worden opgeslagen als
+  `<data>/snapshots/clickhouse/<database>/<id>.zip`. `backup` schrijft een
+  `.zip`-bestand en `restore` leest er een. Elk archief dat Yerd heeft geschreven, kan in
+  elke databasenaam worden hersteld, dus je kunt een backup als kopie onder een nieuwe naam terugzetten.
+  Archieven die buiten Yerd zijn gemaakt (bijvoorbeeld met je eigen `BACKUP`-statement),
+  worden niet ondersteund.
+- **Restore** bewaart een snapshot van de huidige staat van de database, met
+  dezelfde regels voor bevestiging, `--yes` en `--no-snapshot` als de
+  SQL-engines, hernoemt de database dan naar `<name>__yerd_old`, zet het archief
+  terug onder de echte naam en verwijdert de oude kopie. Weigert ClickHouse het
+  archief of mislukt de restore, dan verwijdert Yerd de halve kopie en krijgt de
+  oude database haar naam terug. Mislukt dat terughernoemen (bijvoorbeeld omdat
+  er weer een database met de naam `<name>` bestaat), dan blijft de oude
+  database staan als `<name>__yerd_old` en noemt de foutmelding hem. Een restore
+  weigert een bestaande `<name>` te hergebruiken, dus een database die al onder
+  die naam bestaat wanneer de restore hem aanmaakt, blijft ongemoeid; maar een
+  database die een andere client net tussen een mislukte restore en het opruimen
+  door Yerd aanmaakt, kan nog steeds worden verwijderd, dus maak `<name>` niet
+  aan terwijl hij wordt teruggezet. Een snapshot-restore (vanuit de desktop-app
+  of met `yerd db snapshot restore`) draait als job, en als het verwijderen van
+  `<name>__yerd_old` mislukt, waarschuwt het joblog. Een restore uit een bestand
+  (**Herstellen uit bestand…** in de desktop-app of `yerd db restore`) heeft
+  geen joblog: die meldt toch succes en de fout staat alleen in het daemonlog,
+  dus controleer na een restore uit een bestand in de databaselijst (of met
+  `yerd db list`) of er een `<name>__yerd_old` is achtergebleven. Een bestaande
+  `<name>__yerd_old` (een geannuleerde restore noemt hem in zijn waarschuwing)
+  laat de volgende restore van `<name>` mislukken voordat er een snapshot wordt
+  bewaard; gebruik `backup` als je de data nodig hebt en daarna `drop` voordat
+  je het opnieuw probeert. Een database waarvan de engine niet hernoemd kan
+  worden (zoals `Memory`) kan niet worden overschreven; er verandert niets.
+- **`default`** wordt getoond, en je kunt er een snapshot of backup van maken,
+  maar hij kan niet worden verwijderd of overschreven met een restore. `system`,
+  `information_schema` en `INFORMATION_SCHEMA` zijn verborgen. Namen die
+  eindigen op `__yerd_old` worden geweigerd door `create` en `restore`; een
+  achtergebleven exemplaar wordt getoond en kan worden verwijderd.
+- **Geen import.** `import` wordt geweigerd: er zijn geen `.sql`-dumps voor ClickHouse.
+
+Zie [ClickHouse](../../guide/services#clickhouse-databases) in de gids voor
+services.
 
 ## Zie ook {#see-also}
 

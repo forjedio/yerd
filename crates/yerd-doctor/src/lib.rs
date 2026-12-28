@@ -1022,6 +1022,7 @@ mod tests {
             supports_overrides: false,
             update_available: None,
             stale_entry: stale,
+            secondary_port: None,
         }
     }
 
@@ -1072,10 +1073,10 @@ mod tests {
     }
 
     /// One `50-local.<ext>` entry as the daemon hands it over.
-    fn local_file(service_id: &str, content: &str) -> (String, String, String) {
+    fn local_file(service_id: &str, file_name: &str, content: &str) -> (String, String, String) {
         (
             service_id.to_owned(),
-            format!("/s/services/{service_id}/conf.d/50-local.cnf"),
+            format!("/s/services/{service_id}/conf.d/{file_name}"),
             content.to_owned(),
         )
     }
@@ -1092,6 +1093,7 @@ mod tests {
         assert!(override_findings(&[]).is_empty());
         assert!(override_findings(&[local_file(
             "mysql",
+            "50-local.cnf",
             "# my notes\n[mysqld]\nmax_connections = 500\n\nsql_mode = STRICT_ALL_TABLES\n"
         )])
         .is_empty());
@@ -1099,7 +1101,11 @@ mod tests {
 
     #[test]
     fn a_reserved_key_warns_and_carries_its_hint() {
-        let ds = override_findings(&[local_file("mysql", "[mysqld]\nbind-address = 0.0.0.0\n")]);
+        let ds = override_findings(&[local_file(
+            "mysql",
+            "50-local.cnf",
+            "[mysqld]\nbind-address = 0.0.0.0\n",
+        )]);
         assert_eq!(ds.len(), 1);
         let finding = &ds[0];
         assert_eq!(finding.severity, Severity::Warn);
@@ -1122,8 +1128,31 @@ mod tests {
     }
 
     #[test]
+    fn a_reserved_clickhouse_key_warns() {
+        let ds = override_findings(&[local_file(
+            "clickhouse",
+            "50-local.xml",
+            "<clickhouse>\n  <listen_host>0.0.0.0</listen_host>\n</clickhouse>\n",
+        )]);
+        assert_eq!(ds.len(), 1);
+        let finding = &ds[0];
+        assert!(finding.detail.contains("line 2"), "{}", finding.detail);
+        assert!(finding.detail.contains("listen_host"), "{}", finding.detail);
+        let remedy = finding.remedy.as_deref().unwrap();
+        assert!(remedy.contains("50-local.xml"), "{remedy}");
+        assert!(
+            remedy.contains("yerd service restart clickhouse"),
+            "{remedy}"
+        );
+    }
+
+    #[test]
     fn a_garbage_line_warns_and_names_the_line() {
-        let ds = override_findings(&[local_file("mysql", "[mysqld]\n@@@ nonsense\n")]);
+        let ds = override_findings(&[local_file(
+            "mysql",
+            "50-local.cnf",
+            "[mysqld]\n@@@ nonsense\n",
+        )]);
         assert_eq!(ds.len(), 1);
         assert!(ds[0].detail.contains("line 2"), "{}", ds[0].detail);
     }
@@ -1132,8 +1161,13 @@ mod tests {
     /// (or a stale one for a service Yerd no longer knows) stays silent.
     #[test]
     fn a_service_without_a_dialect_is_skipped() {
-        assert!(override_findings(&[local_file("meilisearch", "@@@ nonsense")]).is_empty());
-        assert!(override_findings(&[local_file("nope", "@@@ nonsense")]).is_empty());
+        assert!(
+            override_findings(&[local_file("meilisearch", "50-local.cnf", "@@@ nonsense")])
+                .is_empty()
+        );
+        assert!(
+            override_findings(&[local_file("nope", "50-local.cnf", "@@@ nonsense")]).is_empty()
+        );
     }
 
     #[test]
@@ -1141,7 +1175,11 @@ mod tests {
         let ds = diagnose(
             &healthy(),
             None,
-            &[local_file("mysql", "[mysqld]\nport = 3307\n")],
+            &[local_file(
+                "mysql",
+                "50-local.cnf",
+                "[mysqld]\nport = 3307\n",
+            )],
             None,
         );
         assert!(codes(&ds).contains(&DiagnosisCode::ServiceOverrideInvalid));

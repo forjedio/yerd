@@ -2,7 +2,7 @@
 
 Yerd installeert en bewaakt lokale engines voor databases, cache, zoeken en S3-opslag
 als native processen per gebruiker, zonder Docker. Elke service heeft een korte `id`:
-`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, `versitygw`, of per site
+`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `meilisearch`, `versitygw`, of per site
 `reverb:<site>` (zie [Instanties](#instances)). De [gids Services en
 databases](../../guide/services) behandelt het model uitgebreid; deze pagina is de
 commandoreferentie. Voor het aanmaken en beheren van de databases *in* een SQL-engine, zie
@@ -17,8 +17,8 @@ Hij wordt getoond als `Redis (Valkey)` en je clients merken er niets van.
 
 | Commando | Beschrijving |
 | --- | --- |
-| `yerd services` | Toon elke bekende service: geïnstalleerde versie, status (running / stopped / failed), poort en of de service databases host. De kolom `UPDATE` noemt een nieuwere patch van de geïnstalleerde releaselijn als die is gepubliceerd, anders `-`. |
-| `yerd service available` | Toon de versies die je voor jouw platform kunt installeren uit de gehoste distributie van Yerd (die van MongoDB komen uit de eigen downloadfeed van MongoDB), met een markering bij versies die al geïnstalleerd zijn. |
+| `yerd services` | Toon elke bekende service: geïnstalleerde versie, status (running / stopped / failed), poort (ClickHouse toont zijn HTTP- en native poort als `8123/9000`) en of de service databases host. De kolom `UPDATE` noemt een nieuwere patch van de geïnstalleerde releaselijn als die is gepubliceerd, anders `-`. |
+| `yerd service available` | Toon de versies die je voor jouw platform kunt installeren uit de gehoste distributie van Yerd (die van MongoDB komen uit de eigen downloadfeed van MongoDB, die van ClickHouse uit de GitHub-releases), met een markering bij versies die al geïnstalleerd zijn. |
 
 ```sh
 yerd services             # what's installed and running
@@ -30,7 +30,7 @@ yerd service available    # what you could install
 | Commando | Beschrijving | Voorbeeld |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Download en installeer een servicebuild, en start en activeer hem daarna. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL-majors en MongoDB-releaselijnen: elke PostgreSQL-major en elke MongoDB-releaselijn (`8.0`, `8.2`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet. | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL-majors en releaselijnen van MongoDB en ClickHouse: elke PostgreSQL-major en elke releaselijn van MongoDB of ClickHouse (`8.0`, `26.8`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet. | `yerd service change-version postgres 16.2` |
 | `yerd service update <SVC>` | Zet een geïnstalleerde service over naar de nieuwste patch van zijn releaselijn, met behoud van de data. Hij herstart alleen als hij draaide, en start de nieuwe patch niet, dan wordt de vorige versie hersteld. Het wisselt nooit van releaselijn, en Meilisearch wordt nooit zo bijgewerkt. Updates worden elke 12 uur gecontroleerd en nooit automatisch geïnstalleerd. Zie [Een service bijwerken](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Verwijder een geïnstalleerde versie. Voeg `--purge` toe om ook de opgeslagen data van de engine te wissen (destructief); de purge wordt geweigerd, zonder dat er iets verandert, zolang een andere geïnstalleerde versie dezelfde datamap gebruikt. | `yerd service uninstall mysql 8.4 --purge` |
 
@@ -68,6 +68,20 @@ in een project een releaselijn vastzetten, gebruik dan een `[services]`-tabel in
 systeembibliotheken die nodig zijn.
 :::
 
+::: info ClickHouse komt uit de GitHub-releases van ClickHouse
+`clickhouse` installeert de officiële, ongewijzigde build van ClickHouse rechtstreeks uit de
+GitHub-releases en controleert hem tegen de SHA-256-digest die GitHub publiceert;
+Yerd host er zelf niets voor. `yerd service available` biedt elke LTS-lijn plus
+de nieuwste stabiele lijn aan, elk op de nieuwste patch, uit een lijst die 15
+minuten wordt gecachet (GitHub staat 60 niet-geauthenticeerde requests per uur toe). `install`,
+`change-version` en `add` verwachten een exacte versie uit `yerd service available`;
+zet in een project een lijn vast met `clickhouse = "26.8"` in `.yerd.toml`. Hij luistert
+op HTTP-poort `8123` en native poort `9000` (wijzig de native poort met
+`set-port --native`), en de installatie zet `clickhouse-client` op je PATH. Zie
+[ClickHouse](../../guide/services#clickhouse) voor de standaardwaarden voor geheugen, overrides en
+backups.
+:::
+
 ::: info PostgreSQL heeft een `full`-variant (PostGIS)
 `postgres` publiceert per major twee builds: de slanke basis (`17`) en een PostGIS-build
 (`17-full`). Installeer een van beide via het label, bijv.
@@ -97,7 +111,7 @@ yerd service restart postgres
 
 | Commando | Beschrijving | Voorbeeld |
 | --- | --- | --- |
-| `yerd service set-port <SVC> <PORT>` | Stel de loopbackpoort in waarop de service luistert. Geldt bij de volgende start/herstart. | `yerd service set-port redis 6380` |
+| `yerd service set-port <SVC> <PORT> [--native]` | Stel de loopbackpoort in waarop de service luistert. Geldt bij de volgende start/herstart. `--native` stelt de native-protocolpoort van ClickHouse in in plaats van de HTTP-poort; elke andere service weigert het. | `yerd service set-port clickhouse 9100 --native` |
 | `yerd service set <SVC> <KEY> <VALUE>` | Stel een vrije configuratiedirective in voor de engine. Geldt bij de volgende start/herstart. | `yerd service set mysql max_allowed_packet 256M` |
 | `yerd service unset <SVC> <KEY>` | Verwijder een directive die Yerd overschrijft, zodat de eigen standaard van de engine weer geldt. | `yerd service unset mysql max_allowed_packet` |
 | `yerd service overrides <SVC>` | Toon de directives die nu voor een service zijn ingesteld (`no overrides` als er geen zijn). | `yerd service overrides mysql` |
@@ -107,12 +121,15 @@ yerd service restart postgres
 
 ```sh
 yerd service set-port redis 6380
+yerd service set-port clickhouse 9100 --native  # ClickHouse's native port
 yerd service logs mysql              # last 100 lines
 yerd service logs mysql --lines 50
 ```
 
 Standaardpoorten: Redis `6379`, MySQL / MariaDB `3306` (ze delen de poort, dus er kan er
-maar één tegelijk op actief zijn), PostgreSQL `5432`, MongoDB `27017`, Meilisearch `7700`.
+maar één tegelijk op actief zijn), PostgreSQL `5432`, MongoDB `27017`, ClickHouse
+`8123` (HTTP) en `9000` (native), Meilisearch `7700`. Als je ClickHouse toevoegt
+en `9000` bezet is, kiest Yerd de eerstvolgende vrije poort voor de native poort.
 
 ### Configuratie-overrides {#configuration-overrides}
 
@@ -130,8 +147,11 @@ yerd service unset mysql sql_mode
 yerd service restart mysql           # overrides apply on the next start
 ```
 
-Alleen ondersteund door de engines met een configuratiebestand: `mysql`, `mariadb`, `postgres` en
-`redis`. Meilisearch, MongoDB en Reverb worden aangestuurd via argv/env, dus die antwoorden met
+Alleen ondersteund door de engines met een configuratiebestand: `mysql`, `mariadb`, `postgres`,
+`redis` en `clickhouse`. ClickHouse accepteert alleen serverinstellingen op het hoogste niveau, dus een
+naam met een punt zoals `merge_tree.parts_to_throw_insert` wordt geweigerd met een verwijzing
+naar `conf.d/50-local.xml` (zie
+[ClickHouse](../../guide/services#clickhouse-overrides)). Meilisearch, MongoDB en Reverb worden aangestuurd via argv/env, dus die antwoorden met
 `does not support configuration overrides`.
 
 Namen en waarden worden aan de clientkant op **vorm gevalideerd** voordat er verbinding wordt gemaakt (en nogmaals
@@ -182,7 +202,7 @@ yerd service remove reverb:blog --purge
 ```
 
 - `--type` is een type-id (`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
-  `meilisearch`, `versitygw`, `reverb`), geen wire-id.
+  `clickhouse`, `meilisearch`, `versitygw`, `reverb`), geen wire-id.
 - `--site` is **verplicht** voor een type per site, en moet een **gekoppelde Laravel**-site
   noemen (een site met een `artisan`-bestand). De instantie draait met de PHP en
   document root van die site, en daarom geldt `--version` er niet voor.

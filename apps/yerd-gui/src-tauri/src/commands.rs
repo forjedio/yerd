@@ -994,8 +994,19 @@ pub async fn restart_service(service: String) -> Result<Response, GuiError> {
 }
 
 #[tauri::command]
-pub async fn set_service_port(service: String, port: u16) -> Result<Response, GuiError> {
-    finish(exchange(&Request::SetServicePort { service, port }).await?)
+pub async fn set_service_port(
+    service: String,
+    port: u16,
+    secondary: Option<bool>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::SetServicePort {
+            service,
+            port,
+            secondary: secondary.unwrap_or(false),
+        })
+        .await?,
+    )
 }
 
 /// Merge configuration overrides into a service instance (`""` removes a key).

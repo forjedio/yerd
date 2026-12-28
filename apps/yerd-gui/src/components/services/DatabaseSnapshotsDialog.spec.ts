@@ -73,6 +73,22 @@ describe("DatabaseSnapshotsDialog", () => {
     expect(w.get<HTMLInputElement>('[data-testid="snapshots-keep"]').element.value).toBe("10");
   });
 
+  it("disables Restore when the database can't be restored into", async () => {
+    const blocked = await mountDialog({ service: "clickhouse", db: "default", restoreBlocked: true });
+    const restore = blocked.w.findAll('[data-action="restore-snapshot"]');
+    expect(restore).toHaveLength(2);
+    for (const btn of restore) {
+      expect(btn.attributes("disabled")).toBeDefined();
+      expect(btn.attributes("title")).toBe(
+        "ClickHouse's default database can't be deleted or restored into. Restore into a new database instead.",
+      );
+    }
+    expect(blocked.w.get('[data-action="delete-snapshot"]').attributes("disabled")).toBeUndefined();
+
+    const open = await mountDialog({ service: "clickhouse", db: "app", restoreBlocked: false });
+    expect(open.w.get('[data-action="restore-snapshot"]').attributes("disabled")).toBeUndefined();
+  });
+
   it("shows the empty state", async () => {
     client.listDbSnapshots.mockResolvedValue({ snapshots: [], keep: 10 });
     const { w } = await mountDialog();

@@ -1,8 +1,9 @@
 # Datenbanken {#databases}
 
 Die Befehle `yerd db` verwalten die Datenbanken *innerhalb* eines laufenden
-SQL-Dienstes. Sie gelten nur für die SQL-Engines `mysql`, `mariadb` und
-`postgres`. (Redis ist ein Cache und hat keine SQL-Datenbanken.) Wie du die
+SQL-Dienstes. Sie gelten für die SQL-Engines `mysql`, `mariadb` und
+`postgres` sowie für `clickhouse`, das jeden Befehl außer `import` unterstützt
+(siehe [ClickHouse](#clickhouse)). (Redis ist ein Cache und hat keine SQL-Datenbanken.) Wie du die
 Engines selbst installierst, startest oder stoppst, steht unter
 [Dienste](./services).
 
@@ -64,9 +65,13 @@ Regeln für neue Namen erfüllen.
 
 ::: warning Systemdatenbanken sind geschützt
 Engine-interne Datenbanken (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) werden aus `db list` ausgefiltert
+`sys`, `postgres`, `template0`, `template1` sowie ClickHouses `system` und
+`information_schema` / `INFORMATION_SCHEMA`) werden aus `db list` ausgefiltert
 und können weder gelöscht, per Wiederherstellung überschrieben noch als
-Importziel genutzt werden.
+Importziel genutzt werden. ClickHouses Datenbank `default` wird aufgelistet,
+lässt sich aber ebenso weder löschen noch per Wiederherstellung überschreiben.
+ClickHouse-Namen, die auf `__yerd_old` enden, sind für Wiederherstellungen
+reserviert und werden bei `create` und `restore` abgelehnt.
 :::
 
 ## Sichern und Wiederherstellen {#backup-restore}
@@ -204,6 +209,66 @@ yerd db snapshot keep 20
 In der Desktop-App öffnest du auf der Karte Datenbanken das `···`-Menü einer
 Datenbank und wählst **Snapshots…**, um Snapshots zu erstellen,
 wiederherzustellen und zu löschen und die Behalten-Anzahl zu ändern.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse hat kein Dump-Werkzeug, daher nutzen seine Snapshots, Sicherungen
+und Wiederherstellungen ClickHouses eigenes `BACKUP` und `RESTORE`, und jedes
+Archiv ist eine `.zip`-Datei statt SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archive.** Snapshots werden als
+  `<data>/snapshots/clickhouse/<database>/<id>.zip` gespeichert. `backup`
+  schreibt eine `.zip`-Datei, und `restore` liest eine. Jedes Archiv, das Yerd
+  geschrieben hat, lässt sich unter jedem Datenbanknamen wiederherstellen, sodass
+  du eine Sicherung als Kopie unter neuem Namen wiederherstellen kannst. Archive,
+  die außerhalb von Yerd erstellt wurden (zum Beispiel mit deiner eigenen
+  `BACKUP`-Anweisung), werden nicht unterstützt.
+- **Wiederherstellen** speichert einen Snapshot des aktuellen Stands der
+  Datenbank, mit denselben Regeln für Bestätigung, `--yes` und `--no-snapshot`
+  wie bei den SQL-Engines, benennt die Datenbank dann in `<name>__yerd_old` um,
+  stellt das Archiv unter dem echten Namen wieder her und löscht die alte Kopie.
+  Lehnt ClickHouse das Archiv ab oder schlägt die Wiederherstellung fehl, löscht
+  Yerd die halbfertige Kopie und benennt die alte Datenbank zurück. Schlägt
+  dieses Zurückbenennen fehl (etwa weil wieder eine Datenbank namens `<name>`
+  existiert), bleibt die alte Datenbank als `<name>__yerd_old` erhalten, und die
+  Fehlermeldung nennt sie. Eine Wiederherstellung verwendet kein vorhandenes
+  `<name>` wieder: Eine Datenbank, die unter diesem Namen schon existiert, wenn
+  die Wiederherstellung sie anlegt, bleibt unberührt. Eine Datenbank, die ein
+  anderer Client genau zwischen einer fehlgeschlagenen Wiederherstellung und
+  Yerds Aufräumen anlegt, kann aber trotzdem gelöscht werden: Lege `<name>` also
+  nicht an, während es wiederhergestellt wird. Eine Snapshot-Wiederherstellung
+  (in der Desktop-App oder mit `yerd db snapshot restore`) läuft als Job, und
+  schlägt das Löschen von `<name>__yerd_old` fehl, warnt das Job-Protokoll. Eine
+  Wiederherstellung aus einer Datei (**Aus Datei wiederherstellen…** in der
+  Desktop-App oder `yerd db restore`) hat kein Job-Protokoll: Sie meldet
+  trotzdem Erfolg, und der Fehler steht nur im Daemon-Log. Prüfe nach einer
+  Wiederherstellung aus einer Datei also in der Datenbankliste (oder mit
+  `yerd db list`), ob ein `<name>__yerd_old` übrig ist. Ein vorhandenes
+  `<name>__yerd_old` (eine abgebrochene Wiederherstellung nennt es in ihrer
+  Warnung) lässt die nächste Wiederherstellung von `<name>` scheitern, bevor ein
+  Snapshot gespeichert wird; sichere es mit `backup`, falls du seine Daten
+  brauchst, und lösche es dann mit `drop`, bevor du es erneut versuchst. Eine
+  Datenbank, deren Engine sich nicht umbenennen lässt (etwa `Memory`), kann
+  nicht überschrieben werden; es wird nichts geändert.
+- **`default`** wird aufgelistet, und du kannst einen Snapshot davon erstellen
+  oder sie sichern, aber sie lässt sich weder löschen noch per Wiederherstellung
+  überschreiben. `system`, `information_schema` und `INFORMATION_SCHEMA` sind
+  ausgeblendet. Namen, die auf `__yerd_old` enden, werden bei `create` und
+  `restore` abgelehnt; ein übrig gebliebenes wird aufgelistet und lässt sich
+  löschen.
+- **Kein Import.** `import` wird abgelehnt: Für ClickHouse gibt es keine
+  `.sql`-Dumps.
+
+Siehe [ClickHouse](../../guide/services#clickhouse-databases) in der Anleitung zu
+Diensten.
 
 ## Siehe auch {#see-also}
 

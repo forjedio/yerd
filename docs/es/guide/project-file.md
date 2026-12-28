@@ -169,11 +169,13 @@ cualquier versión.
 - Solo hay instaladas otras versiones, o el servicio está configurado para ejecutar una que
   no coincide: una advertencia, y no se cambia nada.
 
-Los motores son `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` y
-`meilisearch`. Para `mongodb`, fija una versión mayor o menor (`mongodb = "8"`): MongoDB
+Los motores son `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`
+y `meilisearch`. Para `mongodb`, fija una versión mayor o menor (`mongodb = "8"`): MongoDB
 solo ofrece el parche actual de cada rama, así que un parche completo no se puede
 instalar de nuevo una vez sale el siguiente. Una versión coincidente que ya está
 instalada sigue cumpliendo la fijación, ya que primero se comprueban las versiones instaladas.
+Para `clickhouse`, fija una rama de versiones (`clickhouse = "26.8"`): ClickHouse solo ofrece
+el parche más reciente de cada rama que lista.
 La aplicación no crea bases de datos; usa [`yerd db create`](../reference/cli/db).
 
 ## Mantener el archivo sincronizado {#keeping-the-file-in-sync}

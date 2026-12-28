@@ -2,7 +2,7 @@
 
 Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库、缓存、搜索和 S3 存储**引擎，方式与 [DBngin](https://dbngin.com) 类似，但它们都整合进了同一个 [`yerdd` 守护进程](./daemon)，也就是已经在运行你的站点、PHP、HTTPS 和 DNS 的那个守护进程。无需 Docker，没有容器，没有虚拟机。一条 `yerd status` 就能显示整个技术栈。
 
-七种引擎：
+八种引擎：
 
 | 服务 | `id` | 类型 | 默认端口 |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 | MariaDB | `mariadb` | SQL 数据库 | 3306 |
 | PostgreSQL | `postgres` | SQL 数据库 | 5432 |
 | MongoDB | `mongodb` | 文档数据库 | 27017 |
+| ClickHouse | `clickhouse` | 分析型（列式）数据库 | 8123（HTTP）、9000（原生） |
 | Meilisearch | `meilisearch` | 搜索索引 | 7700 |
 | S3 (versitygw) | `versitygw` | 兼容 S3 的对象存储 | 7070 |
 
@@ -19,14 +20,14 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 :::
 
 ::: tip 引擎可用性
-全部七种引擎都已完整实现。某个引擎的某个版本能否安装，取决于 Yerd 托管的分发渠道（对 MongoDB 而言则是 [MongoDB 自己的下载](#mongodb)）是否为你的平台发布了预构建版本；运行 `yerd service available` 可查看当前能安装哪些版本。MySQL 和 MariaDB 共用 3306 端口，因此同一时间只能启用其中一个。
+全部八种引擎都已完整实现。某个引擎的某个版本能否安装，取决于 Yerd 托管的分发渠道（对 MongoDB 而言则是 [MongoDB 自己的下载](#mongodb)，对 ClickHouse 而言则是 [ClickHouse 的 GitHub 发行版](#clickhouse)）是否为你的平台发布了预构建版本；运行 `yerd service available` 可查看当前能安装哪些版本。MySQL 和 MariaDB 共用 3306 端口，因此同一时间只能启用其中一个。
 :::
 
 ## 工作原理 {#how-it-works}
 
 服务支持遵循与 [PHP 版本](./php-versions)相同的模式：
 
-- **原生进程，而非 Docker**。预构建的二进制文件按需从 Yerd 自己托管的分发渠道下载，然后以你的用户身份在本地回环地址上运行。MongoDB 是例外：Yerd 直接从 MongoDB 下载其官方构建（参见 [MongoDB](#mongodb)）。
+- **原生进程，而非 Docker**。预构建的二进制文件按需从 Yerd 自己托管的分发渠道下载，然后以你的用户身份在本地回环地址上运行。MongoDB 和 ClickHouse 是例外：Yerd 分别直接从 MongoDB（参见 [MongoDB](#mongodb)）和 ClickHouse 的 GitHub 发行版（参见 [ClickHouse](#clickhouse)）下载它们的官方构建。
 - **受监管**。`yerdd` 为每个已启用的服务运行一个进程，崩溃时以退避方式重启它，并报告健康状态，与 PHP 进程池使用的是同一套监管机制（[`yerd-supervise`](/developer/crates/yerd-supervise)）。
 - **无需 root**。一切都以你的用户身份运行，无需提权。参见[权限模型](./elevation)。
 - **面向本地开发的安全姿态**。引擎只绑定到本地回环地址，数据库和缓存引擎接受来自你的用户的无密码连接。S3 存储是例外：S3 要求请求签名，因此它使用[生成的访问密钥](#access-keys)。这对本地开发很方便，但不应暴露到网络上。
@@ -48,19 +49,19 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
   <ThemedImage light="/images/services-logs-light.webp" dark="/images/services-logs-dark.webp" alt="MySQL 日志对话框，实时显示服务日志的尾部，其中一行错误以红色显示" />
 
 - `···` 菜单中，引擎有**卸载**，并带有“同时删除已存储的数据”选项（不勾选时，数据会保留在磁盘上，供重新安装时使用）；站点专用的 Reverb 则有**移除此实例**。
-- 信息栏显示**地址**及**编辑端口**（下次启动时生效）、**版本**及**更改**（对 Reverb 则是**站点**及**打开**），以及**随 Yerd 启动**开关。**更改**会安装所选版本，在新版本上重启引擎，并移除旧的二进制文件。已被取代的补丁不会出现在列表中。它会预先选中比当前运行版本更新的最新版本，并且不会为 MySQL、MariaDB 或 PostgreSQL 提供更旧的版本，因为旧引擎无法读取新引擎写入的数据。MySQL、MariaDB 和 Redis 在切换版本时保留数据，PostgreSQL 在同一主版本内切换时也一样。切换到新的 PostgreSQL 主版本时会从一个空集群开始：旧主版本的数据库保留在磁盘上（每个主版本有自己的数据目录），切换回那个主版本时它们就会回来。MongoDB 按版本系列（`8.0`、`8.2` 等）以同样的方式工作：每个版本系列有自己的数据目录（首次使用该版本系列时为空），切换回旧版本系列时它的数据就会回来，因此**更改**也可以把 MongoDB 切换到更旧的版本系列。Meilisearch 的索引不会迁移过来，请用 Laravel Scout 重建。
+- 信息栏显示**地址**及**编辑端口**（下次启动时生效；对 ClickHouse，该对话框还包含原生端口）、**版本**及**更改**（对 Reverb 则是**站点**及**打开**），以及**随 Yerd 启动**开关。**更改**会安装所选版本，在新版本上重启引擎，并移除旧的二进制文件。已被取代的补丁不会出现在列表中。它会预先选中比当前运行版本更新的最新版本，并且不会为 MySQL、MariaDB 或 PostgreSQL 提供更旧的版本，因为旧引擎无法读取新引擎写入的数据。MySQL、MariaDB 和 Redis 在切换版本时保留数据，PostgreSQL 在同一主版本内切换时也一样。切换到新的 PostgreSQL 主版本时会从一个空集群开始：旧主版本的数据库保留在磁盘上（每个主版本有自己的数据目录），切换回那个主版本时它们就会回来。MongoDB 按版本系列（`8.0`、`8.2` 等）以同样的方式工作：每个版本系列有自己的数据目录（首次使用该版本系列时为空），切换回旧版本系列时它的数据就会回来，因此**更改**也可以把 MongoDB 切换到更旧的版本系列。ClickHouse 按版本系列（`26.3`、`26.8` 等）同样如此。Meilisearch 的索引不会迁移过来，请用 Laravel Scout 重建。
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="“更改 MySQL 版本”对话框，预先选中了一个更新的版本" />
 
 - 当你正在运行的版本有更新的补丁发布时，该行会在版本旁显示**更新**标记，侧边栏的**服务**一行会统计有可用更新的引擎数量，检查器会在信息栏上方显示一条横幅，注明新版本并提供**更新**按钮。它会像 [`yerd service update`](#updating-a-service) 一样把引擎切换到该补丁，并保留其数据。
 
-- **数据库**（SQL 引擎）：**新建数据库**、**导入**、筛选框，以及**隐藏测试副本**，后者会把 Laravel 并行测试的副本（`app_test_1` 等）折叠到它们的来源数据库下。每一行的 `···` 菜单提供**备份到文件…**、**从文件恢复…**、**快照…**、**选入连接配置**、**在 Adminer 中打开**（安装 [Adminer](./tooling#adminer) 后可用：在浏览器中打开该数据库，并已自动登录）和**删除数据库**；删除和恢复会直接在该行中确认。恢复会先为数据库的当前状态保存一个快照，然后删除并重新创建数据库，再重放文件。**导入**会选择一个 `.sql` 或 `.sql.gz` 文件，并询问要导入到哪个数据库，数据库不存在时会创建它。**快照…**（附带该数据库的快照数量）会打开一个对话框，可以创建快照（可选命名）、恢复或删除快照，以及设置保留多少个未命名快照。导入和快照会显示进度并带有**取消**按钮，其他数据库操作会等到它们完成后再进行。
+- **数据库**（SQL 引擎）：**新建数据库**、**导入**、筛选框，以及**隐藏测试副本**，后者会把 Laravel 并行测试的副本（`app_test_1` 等）折叠到它们的来源数据库下。每一行的 `···` 菜单提供**备份到文件…**、**从文件恢复…**、**快照…**、**选入连接配置**、**在 Adminer 中打开**（安装 [Adminer](./tooling#adminer) 后可用：在浏览器中打开该数据库，并已自动登录）和**删除数据库**；删除和恢复会直接在该行中确认。恢复会先为数据库的当前状态保存一个快照，然后删除并重新创建数据库，再重放文件。**导入**会选择一个 `.sql` 或 `.sql.gz` 文件，并询问要导入到哪个数据库，数据库不存在时会创建它。**快照…**（附带该数据库的快照数量）会打开一个对话框，可以创建快照（可选命名）、恢复或删除快照，以及设置保留多少个未命名快照。导入和快照会显示进度并带有**取消**按钮，其他数据库操作会等到它们完成后再进行。ClickHouse 没有**导入**按钮和**在 Adminer 中打开**菜单项，它的备份是 `.zip` 归档，并且它的 `default` 数据库不能被删除，也不能被恢复覆盖（参见 [ClickHouse](#clickhouse-databases)）。
 
   <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="MySQL 的数据库卡片，打开了某个数据库的菜单：备份到文件、从文件恢复、快照…、选入连接配置、在 Adminer 中打开和删除数据库" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="“crm 的快照”对话框：带有“创建快照”的名称输入框，已命名和未命名快照的列表（含日期、大小以及恢复和删除按钮），以及保留的未命名快照数" />
 
-- **连接 Laravel 应用**：该引擎现成的 `.env` 配置块，带有一个数据库选择器，可为 SQL 引擎填入 `DB_DATABASE`，以及**复制 .env 配置**。MongoDB 显示一个固定的配置块（参见 [MongoDB](#mongodb)）。Reverb 实例会并排显示服务端和浏览器（Echo）两部分。
+- **连接 Laravel 应用**：该引擎现成的 `.env` 配置块，带有一个数据库选择器，可为 SQL 引擎填入 `DB_DATABASE`，以及**复制 .env 配置**。MongoDB 显示一个固定的配置块（参见 [MongoDB](#mongodb)），ClickHouse 则显示一个通用的 `CLICKHOUSE_*` 配置块（参见 [ClickHouse](#clickhouse-laravel)）。Reverb 实例会并排显示服务端和浏览器（Echo）两部分。
 
   <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="服务详情面板中一个站点专用的 Reverb 实例，服务端和浏览器的 .env 配置块并排显示" />
 
@@ -112,11 +113,11 @@ yerd service update redis   # move to the newest patch of its release line
 - 只有在引擎原本正在运行时，才会以新补丁重启。已停止的引擎保持停止。
 - 如果新补丁无法启动，Yerd 会重启之前的版本，移除新版本，并显示失败原因。
 
-Yerd 每 12 小时检查一次新补丁（与 PHP、Node 和工具的检查一起进行），且从不自动安装。MongoDB 的补丁来自 MongoDB 自己的下载源。Meilisearch 不会提供更新，因为每个 Meilisearch 版本都有自己的数据目录：请使用 `change-version` 并重建索引。
+Yerd 每 12 小时检查一次新补丁（与 PHP、Node 和工具的检查一起进行），且从不自动安装。MongoDB 的补丁来自 MongoDB 自己的下载源，ClickHouse 的补丁来自 ClickHouse 的 GitHub 发行版。Meilisearch 不会提供更新，因为每个 Meilisearch 版本都有自己的数据目录：请使用 `change-version` 并重建索引。
 
 ### 管理数据库 {#managing-databases}
 
-对于 SQL 引擎（`mysql`、`mariadb`、`postgres`），Yerd 可以创建、删除、列出、备份、恢复、导入数据库以及为其创建快照，无需另找客户端。引擎必须处于运行状态。
+对于 SQL 引擎（`mysql`、`mariadb`、`postgres`），Yerd 可以创建、删除、列出、备份、恢复、导入数据库以及为其创建快照，无需另找客户端。引擎必须处于运行状态。ClickHouse（`clickhouse`）支持除 `import` 以外的同样命令，使用 `.zip` 归档而不是 SQL 转储（参见 [ClickHouse](#clickhouse-databases)）。
 
 ```sh
 yerd db create mysql my_app
@@ -211,6 +212,7 @@ POSIX 后端把对象元数据存放在扩展属性中，因此数据目录必�
 | PostgreSQL | `psql`、`pg_dump`、`pg_dumpall`、`pg_restore`、`createdb` |
 | Redis (Valkey) | `valkey-cli` |
 | MongoDB | `mongosh` |
+| ClickHouse | `clickhouse-client` |
 
 每个命令都会运行 Yerd 当前所用版本的客户端：如果已配置的版本已安装，就用它，否则使用已安装的最新版本。更改或升级服务版本后无需重新链接，卸载引擎的最后一个版本会移除它的命令。运行一次 `yerd path install`，即可把 `{data}/bin` 加入 `PATH`。
 
@@ -220,6 +222,7 @@ POSIX 后端把对象元数据存放在扩展属性中，因此数据目录必�
 - **PostgreSQL** 会获得 `PGHOST=127.0.0.1`、设为服务端口的 `PGPORT`，以及 `PGUSER=postgres`（Yerd 创建的超级用户）；但如果你自己指定了主机（`-h`、`host=` 或 `service=` 连接字符串、带主机的 URI，或环境中的 `PGHOST`/`PGHOSTADDR`/`PGSERVICE`），则一个都不会添加。
 - **Valkey** 在服务不使用默认的 6379 端口时会获得 `-p <port>`。
 - **mongosh** 在服务不使用默认的 27017 端口时会获得 `--port <port>`，除非你自己指定了服务器（`--host`、`--port`，或者第一个既不是参数也不是 `.js`/`.mongodb` 脚本的实参是 `mongodb://` URI、`mongodb+srv://` URI 或 `host:port/db` 地址）。`--eval`、`--file` 或 `--password` 等参数后面的值永远不会被当作地址，因此 `mongosh --eval 'db.t.find({a: 1})'` 仍会连接到 Yerd 的端口。`--nodb` 也会关闭端口设置。由于它可以连接远程服务器，它还会获得 Yerd 的[出站代理](./corporate-networks)设置。
+- **clickhouse-client** 会获得 `--host 127.0.0.1 --port <native port>`（默认为 9000），除非你自己用 `--host`、`-h`、`--port` 或 `--connection` 指定了服务器。`--query` 或 `-q` 后面的文本永远不会被当作参数，因此 `clickhouse-client --query 'SELECT 1'` 仍会连接到 Yerd 的实例。
 
 你自己的设置始终优先：显式的 `-h`、`-S` 或 `--protocol` 参数，`~/.my.cnf` 中 `[client]` 的 `host` 或 `socket`，Postgres 的 `-U`/`--username` 或连接字符串、URI 中的用户，以及你自己设置的 `MYSQL_UNIX_PORT`、`PGHOST`、`PGPORT` 或 `PGUSER`。注意，让 MySQL/MariaDB 客户端改用 TCP（通过 `-h` 或 `MYSQL_HOST`）会停用默认套接字，因此此时非默认端口还需要 `-P` 或 `MYSQL_TCP_PORT`。
 
@@ -231,6 +234,7 @@ mysqldump -u root my_app > my_app.sql
 psql my_app
 valkey-cli ping
 mongosh --eval 'db.runCommand({ ping: 1 })'
+clickhouse-client --query 'SELECT version()'
 ```
 
 如果你创建过与操作系统用户名同名的 Postgres 角色，并依赖默认以该角色连接，请用该名称导出 `PGUSER`，以保持原有行为。
@@ -274,14 +278,14 @@ Yerd 掌管每个基于配置文件的引擎的配置文件，并**在每次启�
    └─ 50-local.cnf           # yours - created once, never rewritten
 ```
 
-`<state>` 在 macOS 上是 `~/Library/Application Support/io.yerd.Yerd`，在 Linux 上是 `~/.local/state/yerd`。MySQL/MariaDB 的扩展名是 `.cnf`，PostgreSQL 和 Redis 的扩展名是 `.conf`，因为 MySQL 的 include 指令只读取 `*.cnf`。
+`<state>` 在 macOS 上是 `~/Library/Application Support/io.yerd.Yerd`，在 Linux 上是 `~/.local/state/yerd`。MySQL/MariaDB 的扩展名是 `.cnf`，ClickHouse 的是 `.xml`，PostgreSQL 和 Redis 的扩展名是 `.conf`，因为 MySQL 的 include 指令只读取 `*.cnf`。
 
-生成的配置以引擎自己的原生 include 结尾：MySQL/MariaDB 用 `!includedir`，PostgreSQL 用 `include_dir`，而 Redis/Valkey 没有目录形式，所以用两行显式的 `include` 按顺序指定这两个文件。这些方式都会最后读取它们的文件，并按名称顺序读取，优先级正是由此而来。
+生成的配置以引擎自己的原生 include 结尾：MySQL/MariaDB 用 `!includedir`，PostgreSQL 用 `include_dir`，而 Redis/Valkey 没有目录形式，所以用两行显式的 `include` 按顺序指定这两个文件。这些方式都会最后读取它们的文件，并按名称顺序读取，优先级正是由此而来。ClickHouse 不需要 include 行：它会自行按名称顺序合并其配置旁边的所有 `conf.d/*.xml`。
 
 **优先级**：`50-local` 高于 `10-yerd`，`10-yerd` 又高于 Yerd 自己的默认值。
 
 ::: info 哪些引擎支持此功能
-`mysql`、`mariadb`、`postgres` 和 `redis`。Meilisearch、MongoDB 和 S3（versitygw）通过命令行参数和环境变量而不是配置文件获取设置，因此它们会以 `does not support configuration overrides` 拒绝（Reverb 等站点专用的应用服务器也一样）。在桌面应用中，它们根本不会显示**配置覆盖项**卡片。
+`mysql`、`mariadb`、`postgres`、`redis` 和 `clickhouse`（ClickHouse 只接受顶层服务器设置；参见 [ClickHouse](#clickhouse-overrides)）。Meilisearch、MongoDB 和 S3（versitygw）通过命令行参数和环境变量而不是配置文件获取设置，因此它们会以 `does not support configuration overrides` 拒绝（Reverb 等站点专用的应用服务器也一样）。在桌面应用中，它们根本不会显示**配置覆盖项**卡片。
 :::
 
 ### 设置覆盖项 {#setting-an-override}
@@ -439,6 +443,123 @@ MONGODB_DATABASE=your_database
 ```
 
 <ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="服务页面中选中了 MongoDB 8.0.38，其详情面板显示地址 127.0.0.1:27017，以及带有 laravel-mongodb .env 配置块的连接卡片" />
+
+## ClickHouse {#clickhouse}
+
+`clickhouse` 服务在 `127.0.0.1` 上运行 **ClickHouse** 服务器，这是一个用于分析的列式数据库：它的 HTTP 接口使用 `8123` 端口，原生协议使用 `9000` 端口。安装会把 `clickhouse-client` 放进你的 PATH。
+
+```sh
+yerd service available                     # every LTS line plus the newest stable line
+yerd service install clickhouse 26.8.78.4  # download, verify, install and start
+clickhouse-client --query 'SELECT version()'
+```
+
+::: info 从 ClickHouse 的 GitHub 发行版下载
+Yerd 不为 ClickHouse 托管任何内容。每次安装都会通过 Yerd 的[出站代理](./corporate-networks)设置，直接从 ClickHouse 的 GitHub 发行版下载其官方未经修改的构建（版本列表来自 `api.github.com`，下载来自 `github.com` 和 `release-assets.githubusercontent.com`），并在安装前根据 GitHub 为其发布的 SHA-256 摘要进行校验。未通过校验的构建会中止安装。
+:::
+
+### 版本 {#clickhouse-versions}
+
+版本列表提供**所有 LTS 版本系列加上最新的稳定版本系列**，每个系列都是其最新补丁（例如 `26.3` 和 `26.8` LTS，以及 `26.12` 稳定版）。Yerd 从 ClickHouse 的 GitHub 发行版的第一页读取这份列表，并缓存 15 分钟。GitHub 允许同一网络每小时发出 60 次未经身份验证的请求；额度用完时，Yerd 会继续显示上次缓存的列表（即使已超过 15 分钟），只有在没有缓存列表时才会提示已达到限制。第一页大约涵盖最近几周的发行版，因此在这段时间内没有新补丁的版本系列会从列表中消失，直到它发布下一个补丁。你已有的版本会继续运行，其数据也不会受影响。
+
+在 CLI 中，`install`、`change-version` 和 `add` 接受来自 `yerd service available` 的确切版本号。在 [`.yerd.toml`](./project-file) 中则应固定一个版本系列：
+
+```toml
+[services]
+clickhouse = "26.8"
+```
+
+每个已安装的版本在 macOS 上约占 **770 MB**，在 Linux 上约占 **550 MB**。在 macOS 上，下载的二进制文件会在首次运行时自行解压，因此 Yerd 会在安装期间运行它一次，安装过程中会短暂需要约 **1.7 GB** 空间。
+
+### 端口 {#clickhouse-ports}
+
+ClickHouse 监听两个本地回环端口，每个端口都是独立的设置：
+
+- **HTTP**（`8123`）：服务的端口，用 `yerd service set-port clickhouse <port>` 更改。Laravel 应用和大多数 HTTP 客户端库使用这个端口。
+- **原生**（`9000`）：`clickhouse-client` 和 `yerd db` 命令使用的端口，用 `yerd service set-port clickhouse <port> --native` 更改。它以 `secondary_port` 的形式存储在[配置文件](../reference/configuration#services-id)中。
+
+添加 ClickHouse 时，如果 `9000` 已被占用，Yerd 会改为选择下一个可用端口，与 HTTP 端口的处理方式相同。在桌面应用中，**编辑端口**会同时显示这两个端口。与任何端口更改一样，新端口在下次启动时生效。`yerd services` 会把两个端口显示为 `8123/9000`。ClickHouse 的 MySQL 和 PostgreSQL 线路协议端口永远不会打开。
+
+### 数据与版本更改 {#clickhouse-data}
+
+数据按版本系列各存放在一个目录中（`<data>/services/clickhouse/` 下的 `data-26.3`、`data-26.8` 等）。切换到另一个版本系列（无论更新还是更旧）时，会使用该版本系列自己的数据目录，除非你以前运行过这个版本系列，否则它是空的；旧版本系列的数据保留在磁盘上，切换回那个版本系列时就会回来。Yerd 不会在版本系列之间迁移数据。同一版本系列中更新的补丁版本会保留数据。
+
+`yerd service uninstall clickhouse <version>` 会保留数据目录；`--purge` 会删除该版本系列的数据目录。
+
+### 内存 {#clickhouse-memory}
+
+ClickHouse 默认按服务器的规格来分配自身资源，因此 Yerd 为笔记本电脑设置了上限：
+
+| 设置 | Yerd 的默认值 |
+|---|---|
+| `max_server_memory_usage` | 2 GiB（`2147483648`） |
+| `mark_cache_size` | 256 MiB（`268435456`） |
+| `index_mark_cache_size` | 64 MiB（`67108864`） |
+| `uncompressed_cache_size` | 16 MiB（`16777216`） |
+
+要给它更多空间，请以字节为单位设置一个值，然后重启：
+
+```sh
+yerd service set clickhouse max_server_memory_usage 4294967296
+yerd service restart clickhouse
+```
+
+### 配置覆盖项 {#clickhouse-overrides}
+
+ClickHouse 以 XML 形式接受[配置覆盖项](#service-configuration-overrides)：`yerd service set` 会渲染到 `conf.d/10-yerd.xml`，你自己的手动编辑则放在 `conf.d/50-local.xml` 中。ClickHouse 会在 Yerd 的配置之后，按这个顺序自行合并这两个文件。
+
+`yerd service set` **只接受顶层服务器设置**，每个设置渲染为一个 `<name>value</name>` 元素。带点的名称会被拒绝：`logger.level`（以及 `logger` 下的任何其他设置）是因为日志由 Yerd 管理；其他的，例如 `merge_tree.parts_to_throw_insert`，则会附带一条提示，建议改为以嵌套 XML 的形式写入 `50-local.xml`：
+
+```xml
+<clickhouse>
+    <merge_tree>
+        <parts_to_throw_insert>500</parts_to_throw_insert>
+    </merge_tree>
+    <profiles>
+        <default>
+            <max_threads>2</max_threads>
+        </default>
+    </profiles>
+</clickhouse>
+```
+
+查询级和用户级设置（`max_memory_usage`、`max_threads` 等）应像上面那样放在 `50-local.xml` 的 `<profiles><default>` 下：如果设置在顶层，ClickHouse 会拒绝启动。
+
+以下顶层名称由 Yerd 管理，因此 `yerd service set` 会拒绝它们，`50-local.xml` 设置了其中之一时 `yerd doctor` 会发出警告：`http_port`、`tcp_port`、`https_port`、`tcp_port_secure`、`mysql_port`、`postgresql_port`、`interserver_http_port`、`interserver_https_port`、`grpc_port`、`prometheus`、`keeper_server`、`listen_host`、`interserver_listen_host`、`path`、`tmp_path`、`user_files_path`、`format_schema_path`、`logger`、`users`、`users_config`、`user_directories`、`include_from` 和 `backups`。`50-local.xml` 中的嵌套不平衡时，`yerd doctor` 也会发出警告。
+
+### 数据库与备份 {#clickhouse-databases}
+
+ClickHouse 无需设置用户或密码：Yerd 的实例有一个密码为空的 `default` 用户，只能从 `127.0.0.1` 访问。
+
+::: warning 本机上的任何程序都能查询它
+HTTP 端口（`8123`）绑定在 `127.0.0.1` 上，且 `default` 用户没有密码，因此本机的任何进程都能在上面执行查询。浏览器中打开的网页也能向它发送请求，因为 ClickHouse 接受普通 POST 请求体中的 SQL。不要载入无法承受丢失的生产数据或机密，不使用时请让 ClickHouse 保持停止。
+:::
+
+[`yerd db`](../reference/cli/db) 命令和桌面应用的**数据库**卡片可以列出、创建和删除 ClickHouse 数据库。`system`、`information_schema` 和 `INFORMATION_SCHEMA` 会被隐藏。`default` 会被列出，但不能被删除，也不能被恢复覆盖（你可以为它创建快照或备份它）。以 `__yerd_old` 结尾的名称保留给恢复使用，创建和恢复时会被拒绝；中断的恢复遗留下的 `<name>__yerd_old` 会像其他数据库一样列出，可以正常删除。
+
+快照、备份到文件和从文件恢复都使用 ClickHouse 自己的 `BACKUP` 和 `RESTORE`，因此它们是 `.zip` 归档，而不是 SQL 转储：
+
+```sh
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under any name
+```
+
+与 SQL 引擎一样，恢复会先为数据库的当前状态保存一个快照，然后替换数据库。Yerd 会把现有数据库重命名为 `<name>__yerd_old`，用真实名称恢复归档，然后删除旧副本。如果 ClickHouse 拒绝该归档或恢复失败，Yerd 会删除不完整的副本，并把旧数据库改回原名。如果改回原名失败（例如又存在名为 `<name>` 的数据库），旧数据库会保留为 `<name>__yerd_old`，错误信息会指明它。恢复不会复用已存在的 `<name>`，因此在恢复创建它时已经以该名称存在的数据库不会被改动；但如果另一个客户端恰好在恢复失败与 Yerd 清理之间创建了 `<name>`，它仍可能被删除，所以在恢复期间不要创建 `<name>`。快照恢复（在桌面应用中或通过 `yerd db snapshot restore`）以任务形式运行，如果删除 `<name>__yerd_old` 失败，任务日志会给出警告。从文件恢复（桌面应用中的**从文件恢复…** 或 `yerd db restore`）没有任务日志：它仍会报告成功，失败只会出现在守护进程日志中，因此从文件恢复后，请在数据库列表中（或用 `yerd db list`）检查是否留下了 `<name>__yerd_old`。如果已经存在 `<name>__yerd_old`（被取消的恢复会在警告中指明它），下一次恢复 `<name>` 会在保存任何快照之前被拒绝；如果需要其中的数据，请先用 `yerd db backup` 备份它，然后用 `yerd db drop` 删除它，再重试恢复。引擎不支持重命名的数据库（例如 `Memory`）不能被恢复覆盖，也不会有任何改动。恢复只接受由 Yerd 自己的 ClickHouse 备份或快照生成的 `.zip` 归档：任何其他 zip（例如在 Yerd 之外创建的 ClickHouse `BACKUP`）都会在改动数据库之前被拒绝。没有 `.sql` 导入（`yerd db import` 会拒绝 ClickHouse），[Adminer](./tooling#adminer) 也不会打开 ClickHouse 数据库。
+
+### 连接 Laravel 应用 {#clickhouse-laravel}
+
+Laravel 没有内置的 ClickHouse 驱动，因此你需要通过自己选择的 ClickHouse 客户端包与它通信。桌面应用的**连接 Laravel 应用**卡片会显示一个用于 HTTP 接口的通用配置块，并填入你选择的数据库：
+
+```ini
+CLICKHOUSE_HOST=127.0.0.1
+CLICKHOUSE_PORT=8123
+CLICKHOUSE_USERNAME=default
+CLICKHOUSE_PASSWORD=
+CLICKHOUSE_DATABASE=default
+```
+
+请查阅你所用包的文档，确认它读取哪些变量名。
 
 ## PostgreSQL：基础构建与 PostGIS（`full`）构建 {#postgresql-base-and-postgis-full-builds}
 

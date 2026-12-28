@@ -16,6 +16,7 @@ import {
   envText,
   type EnvLine,
   meilisearchEnv,
+  clickhouseEnv,
   mongodbEnv,
   redisEnv,
   reverbEnv,
@@ -31,7 +32,8 @@ import { cn } from "@/lib/utils";
  * this service, with Copy for .env. SQL engines pick the database (the
  * inspector owns that choice so a Databases row can set it), Meilisearch picks
  * a Laravel site for the Scout prefix, MongoDB shows a fixed block with a
- * placeholder database, S3 storage picks the bucket (owned by
+ * placeholder database, ClickHouse picks the database for its HTTP interface
+ * block and names the native port `clickhouse-client` uses, S3 storage picks the bucket (owned by
  * the inspector so a Buckets row can set it) and shows its secret masked, and
  * a Reverb instance shows its server and browser halves side by side
  * (`layout="wide"`). For S3, Copy for .env fetches the secret just for the
@@ -39,7 +41,7 @@ import { cn } from "@/lib/utils";
  */
 const props = defineProps<{
   service: ServiceStatus;
-  /** The running SQL engine's database names; null while unknown or stopped. */
+  /** The running SQL engine's (or ClickHouse's) database names; null while unknown or stopped. */
   databases: string[] | null;
   report: StatusReport | null;
   sites: SiteEntry[];
@@ -58,6 +60,7 @@ const { t } = useI18n();
 const toast = useToast();
 
 const kind = computed(() => connectKind(props.service));
+const picksDatabase = computed(() => kind.value === "sql" || kind.value === "clickhouse");
 const typeId = computed(() => props.service.type_id ?? props.service.service);
 const laravelSites = computed(() => props.sites.filter((s) => s.is_laravel));
 const linkedSite = computed(() => props.sites.find((s) => s.name === props.service.site) ?? null);
@@ -87,6 +90,7 @@ const block = computed<EnvLine[]>(() => {
   if (kind.value === "redis") return redisEnv(s.port);
   if (kind.value === "meilisearch") return meilisearchEnv(s.port, prefix.value);
   if (kind.value === "mongodb") return mongodbEnv(s.port);
+  if (kind.value === "clickhouse") return clickhouseEnv(s.port, database.value);
   if (kind.value === "s3") return s3Env(s3Endpoint.value, props.credentials?.access_key ?? "", null, bucket.value);
   return [];
 });
@@ -104,7 +108,7 @@ const title = computed(() =>
 );
 
 const dbHint = computed(() => {
-  if (kind.value !== "sql" || dbNames.value.length) return "";
+  if (!picksDatabase.value || dbNames.value.length) return "";
   return props.service.state === "running"
     ? t("services.connect.noDatabases")
     : t("services.connect.startForDatabase", { name: props.service.display_name });
@@ -160,7 +164,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
       </Button>
     </div>
 
-    <template v-if="kind === 'sql'">
+    <template v-if="picksDatabase">
       <label :class="cn(PICKER, 'mt-3', !dbNames.length && 'opacity-60')">
         <span class="shrink-0 text-faint">{{ $t("services.connect.database") }}</span>
         <select
@@ -169,7 +173,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
           :aria-label="$t('services.connect.database')"
           :disabled="!dbNames.length"
         >
-          <option v-if="!dbNames.length" value="">your_database</option>
+          <option v-if="!dbNames.length" value="">{{ kind === "clickhouse" ? "default" : "your_database" }}</option>
           <option v-for="name in dbNames" :key="name" :value="name">{{ name }}</option>
         </select>
         <ChevronsUpDown class="size-3.5 shrink-0 text-faint" aria-hidden="true" />
@@ -269,6 +273,13 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
         <template #dbVar><code>MONGODB_DATABASE</code></template>
         <template #extension><code>mongodb.so</code></template>
         <template #command><code>yerd php ext add &lt;version&gt; &lt;path&gt;</code></template>
+      </i18n-t>
+    </p>
+    <p v-else-if="kind === 'clickhouse'" class="mt-3 text-xs leading-relaxed text-muted-foreground">
+      <i18n-t scope="global" keypath="services.connect.clickhouseHelp" tag="span">
+        <template #http><code>{{ service.port }}</code></template>
+        <template #client><code>clickhouse-client</code></template>
+        <template #native><code>{{ service.secondary_port ?? 9000 }}</code></template>
       </i18n-t>
     </p>
 

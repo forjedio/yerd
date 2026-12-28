@@ -28,7 +28,24 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v43 (current)
+### v44 (current)
+
+**Added:** the optional `secondary_port` key on a `[services.<id>]` entry: a second loopback port for an engine that binds two. Only ClickHouse uses it today, for its native-protocol port (`yerd service set-port clickhouse <port> --native`). Absent means the type's default (`9000` for ClickHouse).
+
+```toml
+version = 44
+
+[services.clickhouse]
+version = "26.8.78.4"
+port = 8123
+secondary_port = 9000
+```
+
+**Migration from v43:** bare version bump - the key reads as the type's default when absent.
+
+**To downgrade to v43:** while the daemon still runs, uninstall each ClickHouse version with `yerd service uninstall clickhouse <version> --purge` (no older build knows ClickHouse, so it rejects a `[services.clickhouse]` table as `UnknownService`). Then stop the daemon, delete any remaining `[services.clickhouse]` table and `secondary_port = …` line, and change `version = 44` to `version = 43` (a v43 daemon rejects the unknown key under `deny_unknown_fields`). An older build also doesn't list the `.zip` snapshots under `{data}/snapshots/clickhouse/`; you can delete that folder by hand.
+
+### v43
 
 **Changed:** `php` is optional on a `[[linked]]` entry. Without it the site follows `[php] default`, like an unpinned parked site. `yerd link` no longer writes it; `yerd use <site> <version>` adds it and `yerd use <site> --default` removes it.
 

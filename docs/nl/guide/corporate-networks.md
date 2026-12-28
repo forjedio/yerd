@@ -60,7 +60,9 @@ KDE-proxy-instellingen worden niet gelezen; stel de proxy in dat geval handmatig
 
 - Elke download en updatecontrole van de daemon: PHP (inclusief legacy-builds en
   extensies), Node, pnpm, Bun, Composer, service-engines (inclusief MongoDB en
-  `mongosh` van de eigen servers en feeds van MongoDB), cloudflared, ngrok, zrok,
+  `mongosh` van de eigen servers en feeds van MongoDB, en ClickHouse uit de
+  GitHub-releases: `api.github.com`, `github.com` en
+  `release-assets.githubusercontent.com`), cloudflared, ngrok, zrok,
   de lijst met WordPress-versies, de self-update van Yerd zelf en de
   Cloudflare-API-calls achter benoemde tunnels.
 - De tools die de daemon uitvoert bij het aanmaken van sites of het installeren

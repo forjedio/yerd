@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `43`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `44`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -75,7 +75,7 @@ De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[se
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `43`, en Yerd schrijft altijd `version = 43`. Oudere bestanden met `version = 1` tot en met `version = 42` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `44`, en Yerd schrijft altijd `version = 44`. Oudere bestanden met `version = 1` tot en met `version = 43` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -343,16 +343,17 @@ De sleutel `path` is de document-root-string van de geparkeerde site, **byte-exa
 
 ### `[services.<id>]` {#services-id}
 
-Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch` of `versitygw`). Een onbekende service-id laat de validatie mislukken (`UnknownService`). Zie [Services en databases](../guide/services).
+Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` of `versitygw`). Een onbekende service-id laat de validatie mislukken (`UnknownService`). Zie [Services en databases](../guide/services).
 
 | Sleutel     | TOML-type      | Betekenis                                          | Standaard |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Geïnstalleerde versie waaraan deze engine vastzit. | niet gezet |
 | `port`      | integer (u16)  | Loopback-poort waarop de engine luistert.          | niet gezet |
+| `secondary_port` | integer (u16) | Een tweede loopback-poort, voor een engine die er twee bindt. Alleen ClickHouse gebruikt hem nu: de native-protocolpoort (`yerd service set-port clickhouse <port> --native`). Schema v44. | de standaard van het type (`9000` voor ClickHouse), ontbreekt als hij niet gezet is |
 | `enabled`   | boolean        | Of de daemon de service bij het opstarten start (`yerd service set-autostart`). | `true` (`false` voor `[services."reverb:<site>"]` per site) |
 | `overrides` | table          | Vrije configuratiedirectives van de engine (zie hieronder). | leeg    |
 
-`version` en `port` ontbreken op de wire als ze niet gezet zijn; `enabled` heeft altijd een waarde.
+`version`, `port` en `secondary_port` ontbreken op de wire als ze niet gezet zijn; `enabled` heeft altijd een waarde.
 
 ::: tip Tip
 `enabled` bepaalt of de daemon de service bij het opstarten automatisch start. `stop` laat het ongewijzigd; `yerd service set-autostart <id> off` houdt een engine uit bij het opstarten, maar stopt hem niet als hij draait. Zie [Services en databases](../guide/services#auto-start-on-boot).
@@ -368,15 +369,21 @@ enabled = true
 version = "8"
 port = 6379
 enabled = true
+
+[services.clickhouse]
+version = "26.8.78.4"
+port = 8123
+secondary_port = 9000
+enabled = true
 ```
 
 Normaal beheer je deze met de opdrachten [`yerd service`](../reference/cli/services) in plaats van met de hand.
 
 `[services.<id>.overrides]` (schema v22) is een string-naar-string-map van **vrije directives voor het eigen configuratiebestand van de engine**. Bij elke start schrijft Yerd ze in het sidecarbestand `conf.d/10-yerd.<ext>` van die service, dat de configuratie van Yerd *na* zijn eigen instellingen insluit - dus een override wint van Yerds standaard voor dezelfde directive. Standaard leeg, en ontbreekt helemaal in het bestand als hij leeg is. Er een zetten herstart nooit iets: hij bereikt de engine bij de volgende start/herstart, precies zoals `port`.
 
-Alleen de engines met een configuratiebestand accepteren overrides - `mysql`, `mariadb`, `postgres` en `redis`. Meilisearch, MongoDB en Reverb worden via argv/env aangestuurd, dus ze hebben geen configuratiebestand om te overschrijven en bewaren geen overrides.
+Alleen de engines met een configuratiebestand accepteren overrides - `mysql`, `mariadb`, `postgres`, `redis` en `clickhouse`. Elk heeft een eigen dialect: `my.cnf`-regels voor MySQL/MariaDB (`.cnf`), `postgresql.conf`-regels voor PostgreSQL en `redis.conf`-regels voor Redis (`.conf`), en XML-elementen op het hoogste niveau van `<clickhouse>` voor ClickHouse (`.xml`), dat alleen serverinstellingen op het hoogste niveau accepteert, dus een naam met een punt wordt geweigerd (zie [ClickHouse](../guide/services#clickhouse-overrides)). Meilisearch, MongoDB en Reverb worden via argv/env aangestuurd, dus ze hebben geen configuratiebestand om te overschrijven en bewaren geen overrides.
 
-Namen moeten beginnen met een letter of `_` en mogen alleen letters, cijfers, `.`, `_`, `-` bevatten. Waarden zijn ≤ 512 bytes zonder controletekens, `;` of `#` (en, buiten PostgreSQL, zonder aanhalingstekens - een ongepaard aanhalingsteken breekt het laden van de hele configuratie af). Validatie gaat **alleen over de vorm**: of de engine een directive accepteert, is de zaak van de engine. Directives die Yerd via getypeerde paden beheert, zijn gereserveerd - de poort, de datamap, de socket, het pid-bestand, logging, de bootstrap-`init-file` van MySQL/MariaDB, de loopback-binding en de eigen `include`-directives van de engines. Vergelijken is in elk dialect hoofdletterongevoelig, en de MySQL-familie behandelt ook `-` en `_` als gelijk, dus `Bind_Address` wordt net zo goed geweigerd als `bind-address`.
+Namen moeten beginnen met een letter of `_` en mogen alleen letters, cijfers, `.`, `_`, `-` bevatten. Waarden zijn ≤ 512 bytes zonder controletekens, `;` of `#` (en, buiten PostgreSQL en ClickHouse, zonder aanhalingstekens - een ongepaard aanhalingsteken breekt het laden van de hele configuratie af). Validatie gaat **alleen over de vorm**: of de engine een directive accepteert, is de zaak van de engine. Directives die Yerd via getypeerde paden beheert, zijn gereserveerd - de poort, de datamap, de socket, het pid-bestand, logging, de bootstrap-`init-file` van MySQL/MariaDB, de loopback-binding en de eigen `include`-directives van de engines (voor ClickHouse ook de andere listeners, gebruikers en backup-instellingen). Vergelijken is in elk dialect hoofdletterongevoelig, en de MySQL-familie behandelt ook `-` en `_` als gelijk, dus `Bind_Address` wordt net zo goed geweigerd als `bind-address`.
 
 ```toml
 [services.mysql.overrides]
@@ -828,14 +835,14 @@ URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een hard
 
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `43`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `44`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (43)   →  parse directly
-found  < CURRENT (43)   →  walk forward migration steps, then parse
+found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (44)   →  parse directly
+found  < CURRENT (44)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
@@ -882,6 +889,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v40 → v41`** is een kale versieverhoging: v41 heeft de optionele tabel `[web_tools]` **toegevoegd** (het domein waarop Adminer wordt geserveerd), die leeg is als hij ontbreekt.
 - **`v41 → v42`** is een kale versieverhoging: v42 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v42 → v43`** is een kale versieverhoging: v43 heeft `php` in een `[[linked]]`-item **optioneel** gemaakt, zodat een site zonder die sleutel `[php] default` volgt. Bestaande items houden hun `php` en blijven vastgezet.
+- **`v43 → v44`** is een kale versieverhoging: v44 heeft de optionele sleutel `secondary_port` in een `[services.<id>]`-item **toegevoegd** (de native poort van ClickHouse), die de standaard van het type betekent als hij ontbreekt.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 
@@ -975,7 +983,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, mongodb, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, clickhouse, redis, meilisearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

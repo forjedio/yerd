@@ -29,11 +29,14 @@ import { cn } from "@/lib/utils";
  * actions and Import share it; this dialog emits `cancel` for the card to cancel
  * the running job, `changed` after a restore so the view re-lists, and `loaded`
  * with the snapshot count after every successful list. It can't be closed while
- * a job runs, so the job's progress and Cancel stay visible.
+ * a job runs, so the job's progress and Cancel stay visible. With
+ * `restoreBlocked` (ClickHouse's `default`) every Restore is disabled.
  */
 const props = defineProps<{
   service: string;
   db: string;
+  /** Whether the daemon refuses to restore into this database. */
+  restoreBlocked?: boolean;
   /** Whether a card job runs: shows the progress row and keeps the dialog open. */
   jobRunning: boolean;
   /** Disables the dialog's actions: the card is busy or a job runs. */
@@ -374,7 +377,8 @@ function close(): void {
                 type="button"
                 class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
                 :aria-label="$t('services.databases.snapshots.restoreAria', { id: label(s) })"
-                :disabled="locked || busy"
+                :title="restoreBlocked ? $t('services.databases.defaultProtected') : undefined"
+                :disabled="locked || busy || restoreBlocked"
                 data-action="restore-snapshot"
                 @click="askRestore(s.id)"
               >

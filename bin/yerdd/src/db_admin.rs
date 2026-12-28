@@ -31,7 +31,7 @@ use yerd_core::Language;
 use yerd_i18n::tr;
 use yerd_ipc::{DatabaseSummary, DbSnapshotSummary, ErrorCode, JobId, JobState, Response};
 use yerd_services::database::{SourceFormatError, SqlFileFormat};
-use yerd_services::snapshot::{self, SnapshotEntry, SnapshotError};
+use yerd_services::snapshot::{self, ArchiveKind, SnapshotEntry, SnapshotError};
 use yerd_services::{database, version, ServiceRegistry, ServiceRunState, SqlEngine};
 
 use crate::php_install::{ProgressTx, PROGRESS_STEP};
@@ -39,6 +39,8 @@ use crate::services::resolve_version;
 use crate::state::DaemonState;
 
 /// `list databases <svc>` - the user databases (system schemas filtered out).
+/// A native restore's leftover moved-aside copy is listed, so it can be found
+/// and dropped.
 pub async fn list(service_id: &str, state: &DaemonState) -> Response {
     let ctx = match prepare(service_id, state).await {
         Ok(c) => c,
@@ -58,7 +60,8 @@ pub async fn list(service_id: &str, state: &DaemonState) -> Response {
     }
 }
 
-/// `create database <svc> <name>`.
+/// `create database <svc> <name>`. Holds the database's operation lock, so a
+/// create cannot land while a restore of the same name is running.
 pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Response {
     let ctx = match prepare(service_id, state).await {
         Ok(c) => c,
@@ -67,6 +70,13 @@ pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Respon
     if let Err(e) = database::validate_db_name(name) {
         return invalid_name(&e.to_string());
     }
+    if database::is_reserved_database(ctx.engine, name) {
+        return refuse_reserved(&ctx, name);
+    }
+    let _guard = match lock_db(state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
     match run_client(&ctx, &database::create_sql(ctx.engine, name)).await {
         Ok(_) => Response::Ok,
         Err(r) => r,
@@ -92,6 +102,9 @@ pub async fn drop(service_id: &str, name: &str, state: &DaemonState) -> Response
             ),
         };
     }
+    if database::is_protected_database(ctx.engine, name) {
+        return refuse_default(&ctx, name);
+    }
     match run_client(&ctx, &database::drop_sql(ctx.engine, name)).await {
         Ok(_) => Response::Ok,
         Err(r) => r,
@@ -113,6 +126,9 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
     if let Err(e) = database::validate_existing_db_name(name) {
         return invalid_name(&e.to_string());
     }
+    if ctx.engine.archive() == ArchiveKind::NativeZip {
+        return backup_native(&ctx, name, path).await;
+    }
     if let Err(r) = dump_tool(&ctx) {
         return r;
     }
@@ -133,6 +149,41 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
     if let Err(r) = dump_to(&ctx, name, file, &tmp, format, None).await {
         let _ = tokio::fs::remove_file(&tmp).await;
         return r;
+    }
+    if let Err(e) = tokio::fs::rename(&tmp, path).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return internal(tr!(
+            lang,
+            "daemon-db-finalise-failed",
+            path = path.display().to_string(),
+            error = e.to_string()
+        ));
+    }
+    Response::Ok
+}
+
+/// [`backup`] for a native-archive engine: the server writes the archive to a
+/// transfer file under its allowed path, which is then copied to a temp
+/// sibling of `path` and renamed over it, so a failure never truncates an
+/// existing target. Any destination name is accepted.
+async fn backup_native(ctx: &DbCtx, name: &str, path: &Path) -> Response {
+    let lang = ctx.lang;
+    let transfer = match crate::db_native::new_transfer(ctx) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
+    if let Err(r) = crate::db_native::backup_to(ctx, name, transfer.path()).await {
+        return r;
+    }
+    let tmp = tmp_sibling(path);
+    if let Err(e) = tokio::fs::copy(transfer.path(), &tmp).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return internal(tr!(
+            lang,
+            "daemon-db-write-failed",
+            path = tmp.display().to_string(),
+            error = e.to_string()
+        ));
     }
     if let Err(e) = tokio::fs::rename(&tmp, path).await {
         let _ = tokio::fs::remove_file(&tmp).await;
@@ -176,6 +227,12 @@ pub async fn restore(
     if database::is_system_database(ctx.engine, name) {
         return refuse_restore_system(ctx.lang, name);
     }
+    if database::is_protected_database(ctx.engine, name) {
+        return refuse_default(&ctx, name);
+    }
+    if database::is_reserved_database(ctx.engine, name) {
+        return refuse_reserved(&ctx, name);
+    }
     let _guard = match lock_db(state, &ctx, name) {
         Ok(g) => g,
         Err(r) => return r,
@@ -186,7 +243,14 @@ pub async fn restore(
         ReplayMode::IntoExisting
     };
     let safety = if replace && !skip_snapshot {
-        let source_id = snapshot_source_id(&state.dirs.data, &ctx.service_id, name, path).await;
+        let source_id = snapshot_source_id(
+            &state.dirs.data,
+            &ctx.service_id,
+            name,
+            path,
+            ctx.engine.archive(),
+        )
+        .await;
         Some(SafetyPlan::new(state, source_id).await)
     } else {
         None
@@ -226,8 +290,11 @@ pub async fn create_snapshot(
             return snapshot_error(lang, &e, name);
         }
     }
-    if let Err(r) = dump_tool(&ctx) {
-        return r;
+    let kind = ctx.engine.archive();
+    if kind == ArchiveKind::SqlDump {
+        if let Err(r) = dump_tool(&ctx) {
+            return r;
+        }
     }
     let guard = match lock_db(&state, &ctx, name) {
         Ok(g) => g,
@@ -242,9 +309,12 @@ pub async fn create_snapshot(
             error = e.to_string()
         ));
     }
-    let final_path = dir.join(snapshot::snapshot_file_name(&id));
+    let final_path = dir.join(snapshot::snapshot_file_name(&id, kind));
     if final_path.exists() {
         return snapshot_exists(lang, &id);
+    }
+    if kind == ArchiveKind::NativeZip {
+        return create_native_snapshot(ctx, guard, name, dir, id, final_path, state).await;
     }
     let (file, part) = match open_part_file(&final_path, &id, lang).await {
         Ok(v) => v,
@@ -263,7 +333,51 @@ pub async fn create_snapshot(
                 return Err(error_message(r));
             }
             job.committed.store(true, Ordering::Relaxed);
-            commit_snapshot(&job, &part, &final_path, &dir, &id, lang).await
+            commit_snapshot(&job, &part, &final_path, &dir, &id, lang, kind).await
+        },
+    )
+    .await
+}
+
+/// The job half of [`create_snapshot`] for a native-archive engine: the server
+/// writes `<id>.yerd-part.zip`, which then gets its final name and the usual
+/// prune, as a dumped snapshot does.
+async fn create_native_snapshot(
+    ctx: DbCtx,
+    guard: DbOpGuard,
+    name: &str,
+    dir: PathBuf,
+    id: String,
+    final_path: PathBuf,
+    state: Arc<DaemonState>,
+) -> Response {
+    let lang = ctx.lang;
+    let part = crate::db_native::part_path(&dir, &id);
+    if part.exists() {
+        return snapshot_exists(lang, &id);
+    }
+    let db = name.to_owned();
+    spawn_db_job(
+        state,
+        guard,
+        "Dumping",
+        OnCancel::RemovePart(part.clone()),
+        move |job| async move {
+            if let Err(r) = crate::db_native::backup_to(&ctx, &db, &part).await {
+                let _ = tokio::fs::remove_file(&part).await;
+                return Err(error_message(r));
+            }
+            job.committed.store(true, Ordering::Relaxed);
+            commit_snapshot(
+                &job,
+                &part,
+                &final_path,
+                &dir,
+                &id,
+                lang,
+                ArchiveKind::NativeZip,
+            )
+            .await
         },
     )
     .await
@@ -279,6 +393,7 @@ async fn commit_snapshot(
     dir: &Path,
     id: &str,
     lang: Language,
+    kind: ArchiveKind,
 ) -> Result<(), String> {
     if let Err(e) = finalise_part(part, final_path).await {
         let _ = tokio::fs::remove_file(part).await;
@@ -309,7 +424,7 @@ async fn commit_snapshot(
     ));
     job.phase("Pruning").await;
     let keep = snapshot_keep(&job.state).await;
-    match prune_dir(dir, keep, &[id]).await {
+    match prune_dir(dir, keep, &[id], kind).await {
         Ok(count) => job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count)),
         Err(e) => job.log(format!(
             "warning: {}",
@@ -337,7 +452,7 @@ pub async fn list_snapshots(service_id: &str, name: &str, state: &DaemonState) -
         Ok(d) => d,
         Err(e) => return snapshot_error(lang, &e, name),
     };
-    let entries = match list_dir(&dir).await {
+    let entries = match list_dir(&dir, ctx.engine.archive()).await {
         Ok(v) => v,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => {
@@ -388,7 +503,7 @@ pub async fn delete_snapshot(
         Ok(d) => d,
         Err(e) => return snapshot_error(ctx.lang, &e, name),
     };
-    match delete_in_dir(&dir, id, ctx.lang).await {
+    match delete_in_dir(&dir, id, ctx.lang, ctx.engine.archive()).await {
         Ok(()) => {
             remove_empty_snapshot_dir(&dir).await;
             Response::Ok
@@ -429,6 +544,12 @@ pub async fn restore_snapshot(
     if database::is_system_database(ctx.engine, name) {
         return refuse_restore_system(lang, name);
     }
+    if database::is_protected_database(ctx.engine, name) {
+        return refuse_default(&ctx, name);
+    }
+    if database::is_reserved_database(ctx.engine, name) {
+        return refuse_reserved(&ctx, name);
+    }
     let dir = match snapshot::snapshot_dir(&state.dirs.data, &ctx.service_id, name) {
         Ok(d) => d,
         Err(e) => return snapshot_error(lang, &e, name),
@@ -437,7 +558,10 @@ pub async fn restore_snapshot(
         Ok(e) => e,
         Err(e) => return snapshot_error(lang, &e, name),
     };
-    let source = dir.join(snapshot::snapshot_file_name(&entry.id));
+    let source = dir.join(snapshot::snapshot_file_name(
+        &entry.id,
+        ctx.engine.archive(),
+    ));
     if !source.is_file() {
         return snapshot_not_found(lang, &entry.id);
     }
@@ -476,6 +600,9 @@ pub async fn import(
             "daemon-db-refuse-import-system",
             name = format!("{name:?}")
         ));
+    }
+    if ctx.engine.archive() == ArchiveKind::NativeZip {
+        return invalid_path(no_import_message(&ctx));
     }
     if !path.is_file() {
         return invalid_path(tr!(
@@ -533,32 +660,44 @@ async fn start_replay_job(
     .await
 }
 
-/// Delete the `*.sql.gz.yerd-part` files under `<data>/snapshots/*/*/` that a
-/// snapshot job left behind when the daemon stopped mid-dump. Runs at startup,
-/// before any job can start. A missing directory is a no-op and every other
-/// error is logged, never fatal. Returns how many files were removed.
+/// Delete the files under `<data>/snapshots/*/` and `<data>/snapshots/*/*/`
+/// that a snapshot, backup or restore job left behind when the daemon stopped
+/// mid-way (see [`snapshot::is_leftover`]): SQL and native part files at the
+/// database level, and native transfer files at the engine level. Runs at
+/// startup, before any job can start. A missing directory is a no-op and every
+/// other error is logged, never fatal. Returns how many files were removed.
+/// Only transfer files are swept at the engine level, where no part file is
+/// ever written.
 pub fn sweep_part_files(data: &Path) -> usize {
-    let suffix = format!("{}.yerd-part", snapshot::SNAPSHOT_EXT);
     let mut removed = 0;
     for engine_dir in subdirs(&data.join("snapshots")) {
+        removed += sweep_leftovers_in(&engine_dir, |name| {
+            name.starts_with(".yerd-transfer-") && snapshot::is_leftover(name)
+        });
         for db_dir in subdirs(&engine_dir) {
-            for path in dir_entries(&db_dir) {
-                let is_part = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.ends_with(&suffix));
-                if !is_part || !file_type(&path).is_some_and(|t| t.is_file()) {
-                    continue;
-                }
-                match std::fs::remove_file(&path) {
-                    Ok(()) => removed += 1,
-                    Err(e) => tracing::warn!(
-                        path = %path.display(),
-                        error = %e,
-                        "could not remove a leftover snapshot part file"
-                    ),
-                }
-            }
+            removed += sweep_leftovers_in(&db_dir, snapshot::is_leftover);
+        }
+    }
+    removed
+}
+
+fn sweep_leftovers_in(dir: &Path, leftover: impl Fn(&str) -> bool) -> usize {
+    let mut removed = 0;
+    for path in dir_entries(dir) {
+        let leftover = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(&leftover);
+        if !leftover || !file_type(&path).is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(e) => tracing::warn!(
+                path = %path.display(),
+                error = %e,
+                "could not remove a leftover snapshot part file"
+            ),
         }
     }
     removed
@@ -694,16 +833,21 @@ fn lock_db(state: &DaemonState, ctx: &DbCtx, db: &str) -> Result<DbOpGuard, Resp
 pub(crate) struct DbCtx {
     pub(crate) engine: SqlEngine,
     /// The service id, which is also the engine's snapshot directory name.
-    service_id: String,
+    pub(crate) service_id: String,
     /// The language error messages render in.
-    lang: Language,
+    pub(crate) lang: Language,
     /// The service's human-facing label, for error messages.
-    display_name: String,
+    pub(crate) display_name: String,
+    /// The data dir, whose `snapshots/` holds every snapshot.
+    pub(crate) data: PathBuf,
     /// The install's `bin/` dir, so backup can also resolve the dump binary.
     bin_dir: PathBuf,
     client_path: PathBuf,
     socket: PathBuf,
     pub(crate) port: u16,
+    /// The port the client connects to: the native port for `ClickHouse`,
+    /// else `port`.
+    pub(crate) client_port: u16,
 }
 
 /// Resolve the service, verify it's a running SQL engine with a usable client
@@ -764,31 +908,44 @@ pub(crate) async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbC
         });
     }
 
-    let port = {
+    let (port, client_port) = {
         let cfg = state.config.lock().await;
-        cfg.services
-            .instances
-            .get(def.id())
-            .and_then(|i| i.port)
-            .unwrap_or(def.default_port())
+        let inst = cfg.services.instances.get(def.id());
+        let port = inst.and_then(|i| i.port).unwrap_or(def.default_port());
+        (
+            port,
+            crate::services::secondary_port_of(&*def, inst).unwrap_or(port),
+        )
     };
     Ok(DbCtx {
         engine,
         service_id: def.id().to_owned(),
         lang,
         display_name: def.display_name().to_owned(),
+        data: state.dirs.data.clone(),
         bin_dir,
         client_path,
         socket: version::socket_path(&state.dirs, def.id()),
         port,
+        client_port,
     })
 }
 
 /// Run one SQL statement through the bundled client, returning stdout on a clean
 /// exit or a mapped [`Response::Error`] otherwise.
 async fn run_client(ctx: &DbCtx, sql: &str) -> Result<String, Response> {
-    let args = database::client_args(ctx.engine, &ctx.socket, ctx.port, sql);
+    run_client_with(ctx, &[], sql).await
+}
+
+/// [`run_client`] with `leading` arguments placed before the connection ones.
+pub(crate) async fn run_client_with(
+    ctx: &DbCtx,
+    leading: &[&str],
+    sql: &str,
+) -> Result<String, Response> {
+    let args = database::client_args(ctx.engine, &ctx.socket, ctx.client_port, sql);
     let output = Command::new(&ctx.client_path)
+        .args(leading)
         .args(&args)
         .kill_on_drop(true)
         .output()
@@ -800,9 +957,10 @@ async fn run_client(ctx: &DbCtx, sql: &str) -> Result<String, Response> {
     Err(map_stderr(ctx.lang, &output.stderr))
 }
 
-/// The dump binary's path, or an error when this build does not ship it.
+/// The dump binary's path, or an error when this build does not ship it or the
+/// engine has none.
 fn dump_tool(ctx: &DbCtx) -> Result<PathBuf, Response> {
-    let dump_bin = ctx.engine.dump_binary();
+    let dump_bin = ctx.engine.dump_binary().ok_or_else(|| no_dump_tool(ctx))?;
     let dump_path = ctx.bin_dir.join(dump_bin);
     if dump_path.is_file() {
         return Ok(dump_path);
@@ -816,7 +974,7 @@ fn dump_tool(ctx: &DbCtx) -> Result<PathBuf, Response> {
 }
 
 /// Whether `name` exists in the engine (system databases always read as absent).
-async fn database_exists(ctx: &DbCtx, name: &str) -> Result<bool, Response> {
+pub(crate) async fn database_exists(ctx: &DbCtx, name: &str) -> Result<bool, Response> {
     let stdout = run_client(ctx, database::list_sql(ctx.engine)).await?;
     let names = database::parse_db_list(ctx.engine, &stdout).map_err(internal)?;
     Ok(names.iter().any(|n| n == name))
@@ -972,9 +1130,10 @@ async fn dump_to(
     job: Option<&JobCtx>,
 ) -> Result<u64, Response> {
     let lang = ctx.lang;
-    let dump_bin = ctx.engine.dump_binary();
+    let dump_bin = ctx.engine.dump_binary().ok_or_else(|| no_dump_tool(ctx))?;
     let dump_path = ctx.bin_dir.join(dump_bin);
-    let args = database::dump_args(ctx.engine, &ctx.socket, ctx.port, db);
+    let args = database::dump_args(ctx.engine, &ctx.socket, ctx.port, db)
+        .ok_or_else(|| no_dump_tool(ctx))?;
     let mut child = Command::new(&dump_path)
         .args(&args)
         .stdin(Stdio::null())
@@ -1034,7 +1193,7 @@ async fn dump_to(
 
 /// How [`replay`] treats the target database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ReplayMode {
+pub(crate) enum ReplayMode {
     /// Drop and recreate an existing database; create a missing one.
     Replace,
     /// Create a missing database; never drop an existing one.
@@ -1047,20 +1206,20 @@ enum ReplayMode {
 /// A [`replay`] failure. `touched` is true once a drop or create statement has
 /// been sent or the replay has started, so the database may now be partially
 /// restored.
-struct ReplayError {
+pub(crate) struct ReplayError {
     response: Response,
     touched: bool,
 }
 
 impl ReplayError {
-    fn before(response: Response) -> Self {
+    pub(crate) fn before(response: Response) -> Self {
         Self {
             response,
             touched: false,
         }
     }
 
-    fn after(response: Response) -> Self {
+    pub(crate) fn after(response: Response) -> Self {
         Self {
             response,
             touched: true,
@@ -1068,7 +1227,7 @@ impl ReplayError {
     }
 
     /// Note in the error that the state before the restore is saved as `id`.
-    fn with_saved(self, lang: Language, id: Option<&str>) -> Self {
+    pub(crate) fn with_saved(self, lang: Language, id: Option<&str>) -> Self {
         let Some(id) = id else {
             return self;
         };
@@ -1110,6 +1269,9 @@ async fn replay(
     safety: Option<&SafetyPlan>,
     job: Option<&JobCtx>,
 ) -> Result<(), ReplayError> {
+    if ctx.engine.archive() == ArchiveKind::NativeZip {
+        return crate::db_native::replay_native(ctx, db, source, mode, safety, job).await;
+    }
     let lang = ctx.lang;
     let (src, format, total) = open_checked_source(source, mode, lang).await?;
 
@@ -1145,7 +1307,11 @@ async fn replay(
 
 /// Whether the [`replay`] target exists, refusing a missing one in
 /// `IntoExisting` mode and an invalid name for one that would be created.
-async fn check_replay_target(ctx: &DbCtx, db: &str, mode: ReplayMode) -> Result<bool, ReplayError> {
+pub(crate) async fn check_replay_target(
+    ctx: &DbCtx,
+    db: &str,
+    mode: ReplayMode,
+) -> Result<bool, ReplayError> {
     let exists = database_exists(ctx, db)
         .await
         .map_err(ReplayError::before)?;
@@ -1278,7 +1444,7 @@ async fn sniff_prefix<R: AsyncRead + Unpin>(
     Ok(Some((raw, decoded)))
 }
 
-fn mark_touched(job: Option<&JobCtx>) {
+pub(crate) fn mark_touched(job: Option<&JobCtx>) {
     if let Some(job) = job {
         job.touched.store(true, Ordering::Relaxed);
     }
@@ -1296,7 +1462,8 @@ async fn stream_into_client<R: AsyncRead + Unpin>(
     job: Option<&JobCtx>,
 ) -> Result<(), Response> {
     let lang = ctx.lang;
-    let args = database::restore_args(ctx.engine, &ctx.socket, ctx.port, db);
+    let args = database::restore_args(ctx.engine, &ctx.socket, ctx.port, db)
+        .ok_or_else(|| no_dump_tool(ctx))?;
     let mut child = Command::new(&ctx.client_path)
         .args(&args)
         .stdin(Stdio::piped())
@@ -1373,13 +1540,14 @@ enum OnCancel {
 /// raises once finalisation starts, after which cancel is no longer honoured,
 /// and the id of a restore's safety snapshot once it is saved, so a cancel can
 /// name it.
-struct JobCtx {
+pub(crate) struct JobCtx {
     state: Arc<DaemonState>,
     id: JobId,
     tx: ProgressTx,
     touched: Arc<AtomicBool>,
     committed: Arc<AtomicBool>,
     saved: Arc<std::sync::Mutex<Option<String>>>,
+    aside: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl JobCtx {
@@ -1387,7 +1555,25 @@ impl JobCtx {
         *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(id.to_owned());
     }
 
-    async fn phase(&self, phase: &'static str) {
+    /// Record the name a native restore moved the previous database to, so a
+    /// cancel can say where that data is.
+    pub(crate) fn remember_aside(&self, name: &str) {
+        *self.aside.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_owned());
+    }
+
+    /// Undo [`Self::remember_aside`] and the touched mark after a rename that
+    /// was refused, so nothing changed.
+    pub(crate) fn forget_aside(&self) {
+        *self.aside.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.touched.store(false, Ordering::Relaxed);
+    }
+
+    /// Add `line` to the job's log as a `warning:` line.
+    pub(crate) fn warn(&self, line: String) {
+        self.log(format!("warning: {line}"));
+    }
+
+    pub(crate) async fn phase(&self, phase: &'static str) {
         self.state.jobs.set_phase(&self.id, phase).await;
     }
 
@@ -1432,6 +1618,7 @@ where
         let touched = Arc::new(AtomicBool::new(false));
         let committed = Arc::new(AtomicBool::new(false));
         let saved = Arc::new(std::sync::Mutex::new(None));
+        let aside = Arc::new(std::sync::Mutex::new(None));
         let job = JobCtx {
             state: state.clone(),
             id: id.clone(),
@@ -1439,6 +1626,7 @@ where
             touched: touched.clone(),
             committed: committed.clone(),
             saved: saved.clone(),
+            aside: aside.clone(),
         };
         let outcome = {
             let work = work(job);
@@ -1466,7 +1654,14 @@ where
                         if touched.load(Ordering::Relaxed) {
                             let saved =
                                 saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                            let _ = tx.send(cancel_warning(state.lang(), &name, saved.as_deref()));
+                            let aside =
+                                aside.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                            let _ = tx.send(cancel_warning(
+                                state.lang(),
+                                &name,
+                                saved.as_deref(),
+                                aside.as_deref(),
+                            ));
                         }
                     }
                 }
@@ -1486,7 +1681,7 @@ where
 const SAFETY_ID_ATTEMPTS: u64 = 8;
 
 /// What a replacing restore needs to save the database's current state first.
-struct SafetyPlan {
+pub(crate) struct SafetyPlan {
     data: PathBuf,
     keep: usize,
     /// The snapshot being restored, protected from the prune.
@@ -1526,14 +1721,17 @@ impl Drop for PartGuard {
 /// millisecond, a bounded number of times. The dump is fsynced before it gets
 /// its final name, and the directory after. Prunes afterwards, never the new
 /// snapshot or the restore's source; a prune failure only logs a warning.
-async fn take_safety_snapshot(
+pub(crate) async fn take_safety_snapshot(
     ctx: &DbCtx,
     db: &str,
     plan: &SafetyPlan,
     job: Option<&JobCtx>,
 ) -> Result<String, Response> {
     let lang = ctx.lang;
-    dump_tool(ctx)?;
+    let kind = ctx.engine.archive();
+    if kind == ArchiveKind::SqlDump {
+        dump_tool(ctx)?;
+    }
     if let Some(job) = job {
         job.phase("Snapshotting").await;
     }
@@ -1548,9 +1746,14 @@ async fn take_safety_snapshot(
             error = e.to_string()
         ))
     })?;
-    let (file, part, reserved) = open_safety_part(&dir, unix_now_ms(), lang).await?;
+    let (file, part, reserved) = open_safety_part(&dir, unix_now_ms(), lang, kind).await?;
     let mut guard = PartGuard(Some(part.clone()));
-    dump_to(ctx, db, file, &part, SqlFileFormat::Gzip, job).await?;
+    match file {
+        Some(file) => {
+            dump_to(ctx, db, file, &part, SqlFileFormat::Gzip, job).await?;
+        }
+        None => crate::db_native::backup_to(ctx, db, &part).await?,
+    }
     sync_file(&part).await.map_err(|e| {
         internal(tr!(
             lang,
@@ -1559,7 +1762,7 @@ async fn take_safety_snapshot(
             error = e.to_string()
         ))
     })?;
-    let id = link_safety_part(&dir, &part, reserved, lang).await?;
+    let id = link_safety_part(&dir, &part, reserved, lang, kind).await?;
     if let Some(job) = job {
         job.remember_saved(&id);
     }
@@ -1591,7 +1794,7 @@ async fn take_safety_snapshot(
     let protect: Vec<&str> = std::iter::once(id.as_str())
         .chain(plan.source_id.as_deref())
         .collect();
-    match prune_dir(&dir, plan.keep, &protect).await {
+    match prune_dir(&dir, plan.keep, &protect, kind).await {
         Ok(count) => {
             if let Some(job) = job {
                 job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count));
@@ -1611,22 +1814,33 @@ async fn take_safety_snapshot(
 
 /// Reserve a part file for a safety snapshot, moving to the next millisecond
 /// when the id's final file or part file already exists. Returns the file, its
-/// path and the reserved millisecond.
+/// path and the reserved millisecond. A native archive's part is only checked
+/// to be absent, never created (the server refuses an existing target), so no
+/// file is returned for it.
 async fn open_safety_part(
     dir: &Path,
     start: u64,
     lang: Language,
-) -> Result<(tokio::fs::File, PathBuf, u64), Response> {
+    kind: ArchiveKind,
+) -> Result<(Option<tokio::fs::File>, PathBuf, u64), Response> {
     let mut last = None;
     for ms in (0..SAFETY_ID_ATTEMPTS).map(|i| start.saturating_add(i)) {
         let id = snapshot::snapshot_id(ms, None);
-        let final_path = dir.join(snapshot::snapshot_file_name(&id));
+        let final_path = dir.join(snapshot::snapshot_file_name(&id, kind));
         if final_path.exists() {
             last = Some(snapshot_exists(lang, &id));
             continue;
         }
+        if kind == ArchiveKind::NativeZip {
+            let part = crate::db_native::part_path(dir, &id);
+            if part.exists() {
+                last = Some(snapshot_exists(lang, &id));
+                continue;
+            }
+            return Ok((None, part, ms));
+        }
         match open_part_file(&final_path, &id, lang).await {
-            Ok((file, part)) => return Ok((file, part, ms)),
+            Ok((file, part)) => return Ok((Some(file), part, ms)),
             Err(
                 r @ Response::Error {
                     code: ErrorCode::AlreadyExists,
@@ -1646,11 +1860,12 @@ async fn link_safety_part(
     part: &Path,
     reserved: u64,
     lang: Language,
+    kind: ArchiveKind,
 ) -> Result<String, Response> {
     let mut last = None;
     for ms in (0..SAFETY_ID_ATTEMPTS).map(|i| reserved.saturating_add(i)) {
         let id = snapshot::snapshot_id(ms, None);
-        let final_path = dir.join(snapshot::snapshot_file_name(&id));
+        let final_path = dir.join(snapshot::snapshot_file_name(&id, kind));
         match finalise_part(part, &final_path).await {
             Ok(()) => return Ok(id),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -1707,6 +1922,7 @@ async fn snapshot_source_id(
     service_id: &str,
     db: &str,
     path: &Path,
+    kind: ArchiveKind,
 ) -> Option<String> {
     let dir = snapshot::snapshot_dir(data, service_id, db).ok()?;
     let dir = tokio::fs::canonicalize(dir).await.ok()?;
@@ -1714,13 +1930,13 @@ async fn snapshot_source_id(
     if source.parent()? != dir {
         return None;
     }
-    let entry = snapshot::parse_snapshot_file(source.file_name()?.to_str()?)?;
+    let entry = snapshot::parse_snapshot_file(source.file_name()?.to_str()?, kind)?;
     Some(entry.id)
 }
 
 /// A safety snapshot failure as the restore's error: the cause's code, with a
 /// message saying nothing was changed.
-fn safety_failed(lang: Language, db: &str, cause: Response) -> Response {
+pub(crate) fn safety_failed(lang: Language, db: &str, cause: Response) -> Response {
     let code = match &cause {
         Response::Error { code, .. } => *code,
         _ => ErrorCode::Internal,
@@ -1803,7 +2019,7 @@ async fn finalise_part(part: &Path, final_path: &Path) -> std::io::Result<()> {
 /// stray files, non-regular files and entries removed while listing are skipped;
 /// any other metadata error fails the whole listing, so a prune never acts on an
 /// incomplete list.
-async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
+async fn list_dir(dir: &Path, kind: ArchiveKind) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
     let mut entries = Vec::new();
     let mut sizes = HashMap::new();
     let mut rd = tokio::fs::read_dir(dir).await?;
@@ -1811,7 +2027,7 @@ async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
         let Some(parsed) = entry
             .file_name()
             .to_str()
-            .and_then(snapshot::parse_snapshot_file)
+            .and_then(|name| snapshot::parse_snapshot_file(name, kind))
         else {
             continue;
         };
@@ -1836,11 +2052,20 @@ async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
 
 /// Delete the unnamed snapshots in `dir` beyond the `keep` newest, never one in
 /// `protect`, returning how many were removed. A file already gone is not an error.
-async fn prune_dir(dir: &Path, keep: usize, protect: &[&str]) -> std::io::Result<usize> {
-    let entries: Vec<SnapshotEntry> = list_dir(dir).await?.into_iter().map(|(e, _)| e).collect();
+async fn prune_dir(
+    dir: &Path,
+    keep: usize,
+    protect: &[&str],
+    kind: ArchiveKind,
+) -> std::io::Result<usize> {
+    let entries: Vec<SnapshotEntry> = list_dir(dir, kind)
+        .await?
+        .into_iter()
+        .map(|(e, _)| e)
+        .collect();
     let mut removed = 0;
     for id in snapshot::prune_victims(&entries, keep, protect) {
-        match tokio::fs::remove_file(dir.join(snapshot::snapshot_file_name(&id))).await {
+        match tokio::fs::remove_file(dir.join(snapshot::snapshot_file_name(&id, kind))).await {
             Ok(()) => removed += 1,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -1851,9 +2076,14 @@ async fn prune_dir(dir: &Path, keep: usize, protect: &[&str]) -> std::io::Result
 
 /// Delete one snapshot from `dir`. The id is validated first, so it cannot name a
 /// file outside `dir`.
-async fn delete_in_dir(dir: &Path, id: &str, lang: Language) -> Result<(), Response> {
+async fn delete_in_dir(
+    dir: &Path,
+    id: &str,
+    lang: Language,
+    kind: ArchiveKind,
+) -> Result<(), Response> {
     let entry = snapshot::parse_snapshot_id(id).map_err(|e| snapshot_error(lang, &e, id))?;
-    let path = dir.join(snapshot::snapshot_file_name(&entry.id));
+    let path = dir.join(snapshot::snapshot_file_name(&entry.id, kind));
     match tokio::fs::remove_file(&path).await {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(snapshot_not_found(lang, id)),
@@ -1938,6 +2168,37 @@ fn snapshot_not_found(lang: Language, id: &str) -> Response {
     }
 }
 
+fn refuse_default(ctx: &DbCtx, name: &str) -> Response {
+    invalid_path(tr!(
+        ctx.lang,
+        "daemon-db-refuse-default",
+        name = format!("{name:?}"),
+        service = ctx.display_name.as_str()
+    ))
+}
+
+fn refuse_reserved(ctx: &DbCtx, name: &str) -> Response {
+    invalid_path(tr!(
+        ctx.lang,
+        "daemon-db-reserved-name",
+        name = format!("{name:?}"),
+        service = ctx.display_name.as_str()
+    ))
+}
+
+fn no_import_message(ctx: &DbCtx) -> String {
+    tr!(
+        ctx.lang,
+        "daemon-db-no-import",
+        service = ctx.display_name.as_str()
+    )
+}
+
+/// An engine without a dump tool can't produce or replay SQL dumps.
+fn no_dump_tool(ctx: &DbCtx) -> Response {
+    invalid_path(no_import_message(ctx))
+}
+
 fn refuse_restore_system(lang: Language, name: &str) -> Response {
     invalid_path(tr!(
         lang,
@@ -1946,16 +2207,23 @@ fn refuse_restore_system(lang: Language, name: &str) -> Response {
     ))
 }
 
-/// The partial-restore warning a cancelled restore logs, naming any safety snapshot saved.
-fn cancel_warning(lang: Language, name: &str, saved: Option<&str>) -> String {
-    let warning = partial_warning(lang, name);
-    match saved {
-        Some(id) => format!(
-            "{warning}; {}",
-            tr!(lang, "daemon-db-safety-snapshot-kept", id = id)
-        ),
-        None => warning,
+/// The partial-restore warning a cancelled restore logs, naming any safety
+/// snapshot saved and the database a native restore moved the previous data to.
+fn cancel_warning(lang: Language, name: &str, saved: Option<&str>, aside: Option<&str>) -> String {
+    let mut warning = partial_warning(lang, name);
+    if let Some(id) = saved {
+        warning.push_str("; ");
+        warning.push_str(&tr!(lang, "daemon-db-safety-snapshot-kept", id = id));
     }
+    if let Some(aside) = aside {
+        warning.push_str("; ");
+        warning.push_str(&tr!(
+            lang,
+            "daemon-db-restore-old-kept",
+            name = format!("{aside:?}")
+        ));
+    }
+    warning
 }
 
 /// The job-log warning for a database a failed or cancelled job may have left
@@ -2024,10 +2292,10 @@ fn tmp_sibling(path: &Path) -> PathBuf {
 /// first non-empty line (the message preserves the engine's exact wording).
 fn map_stderr(lang: Language, stderr: &[u8]) -> Response {
     let stderr = String::from_utf8_lossy(stderr);
-    let detail = stderr
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
+    let lines = || stderr.lines().map(str::trim).filter(|l| !l.is_empty());
+    let detail = lines()
+        .find(|l| is_clickhouse_exception(l))
+        .or_else(|| lines().next())
         .map_or_else(|| tr!(lang, "daemon-db-client-failed"), str::to_owned);
     Response::Error {
         code: classify(&detail),
@@ -2035,8 +2303,19 @@ fn map_stderr(lang: Language, stderr: &[u8]) -> Response {
     }
 }
 
+/// Whether `line` is the line of `clickhouse-client`'s stderr that carries
+/// the error (`Code: N. DB::Exception: ...`). The client prints a header such
+/// as `Received exception from server (version X):` before it and a
+/// `(query: ...)` line after it.
+fn is_clickhouse_exception(line: &str) -> bool {
+    line.contains("DB::Exception")
+        || line
+            .strip_prefix("Code: ")
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// A daemon-side failure that doesn't fit a typed code.
-fn internal(message: impl Into<String>) -> Response {
+pub(crate) fn internal(message: impl Into<String>) -> Response {
     Response::Error {
         code: ErrorCode::Internal,
         message: message.into(),
@@ -2044,7 +2323,7 @@ fn internal(message: impl Into<String>) -> Response {
 }
 
 /// A rejected path / unsupported operation.
-fn invalid_path(message: impl Into<String>) -> Response {
+pub(crate) fn invalid_path(message: impl Into<String>) -> Response {
     Response::Error {
         code: ErrorCode::InvalidPath,
         message: message.into(),
@@ -2055,11 +2334,15 @@ fn invalid_path(message: impl Into<String>) -> Response {
 /// carries the engine's exact wording).
 fn classify(detail: &str) -> ErrorCode {
     let d = detail.to_ascii_lowercase();
-    if d.contains("already exists") || d.contains("database exists") {
+    if d.contains("already exists")
+        || d.contains("database exists")
+        || d.contains("database_already_exists")
+    {
         ErrorCode::AlreadyExists
     } else if d.contains("does not exist")
         || d.contains("doesn't exist")
         || d.contains("unknown database")
+        || d.contains("unknown_database")
     {
         ErrorCode::NotFound
     } else {
@@ -2076,7 +2359,7 @@ fn invalid_name(detail: &str) -> Response {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::test_support::state_in;
@@ -2179,10 +2462,12 @@ mod tests {
             service_id: "mysql".to_owned(),
             lang: Language::En,
             display_name: "MySQL".to_owned(),
+            data: dir.join("data"),
             bin_dir: dir.join("bin"),
             client_path: dir.join("bin").join("missing-client"),
             socket: dir.join("mysql.sock"),
             port: 3306,
+            client_port: 3306,
         }
     }
 
@@ -2443,7 +2728,10 @@ mod tests {
         seed_snapshot_dir(&app);
         seed_snapshot_dir(&shop);
         let before = file_names(&shop);
-        assert_eq!(prune_dir(&app, 1, &[]).await.unwrap(), 11);
+        assert_eq!(
+            prune_dir(&app, 1, &[], ArchiveKind::SqlDump).await.unwrap(),
+            11
+        );
         assert_eq!(file_names(&shop), before);
     }
 
@@ -2454,7 +2742,10 @@ mod tests {
         let dir = tmp.path().join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
         std::fs::create_dir(dir.join("20261209T150001000Z.sql.gz")).unwrap();
-        assert_eq!(list_dir(&dir).await.unwrap().len(), 14);
+        assert_eq!(
+            list_dir(&dir, ArchiveKind::SqlDump).await.unwrap().len(),
+            14
+        );
     }
 
     #[cfg(unix)]
@@ -2523,6 +2814,7 @@ mod tests {
                 touched: Arc::new(AtomicBool::new(false)),
                 committed: Arc::new(AtomicBool::new(false)),
                 saved: Arc::new(std::sync::Mutex::new(None)),
+                aside: Arc::new(std::sync::Mutex::new(None)),
             };
             let _ = replay(&ctx, "app", &source, mode, None, Some(&job)).await;
             assert!(job.touched.load(Ordering::Relaxed), "{mode:?}");
@@ -2654,13 +2946,23 @@ mod tests {
 
     #[test]
     fn cancel_warning_names_the_snapshot_only_when_saved() {
-        let plain = cancel_warning(Language::En, "app", None);
+        let plain = cancel_warning(Language::En, "app", None, None);
         assert_eq!(plain, partial_warning(Language::En, "app"));
-        let named = cancel_warning(Language::En, "app", Some("20261209T143005123Z"));
+        let named = cancel_warning(Language::En, "app", Some("20261209T143005123Z"), None);
         assert!(named.starts_with(&plain), "{named}");
         assert!(
             named.ends_with("the previous state is saved as snapshot 20261209T143005123Z"),
             "{named}"
+        );
+        let both = cancel_warning(
+            Language::En,
+            "app",
+            Some("20261209T143005123Z"),
+            Some("app__yerd_old"),
+        );
+        assert_eq!(
+            both,
+            format!("{named}; the previous data may be in the database \"app__yerd_old\"")
         );
     }
 
@@ -2701,6 +3003,39 @@ mod tests {
     }
 
     #[test]
+    fn sweep_part_files_removes_native_parts_and_transfer_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = tmp.path().join("snapshots/clickhouse");
+        let db = engine.join("app");
+        std::fs::create_dir_all(&db).unwrap();
+        for name in [
+            "20261209T143005000Z.yerd-part.zip",
+            "20261209T143005000Z.yerd-part.zip.lock",
+            "20261209T143006000Z.zip",
+            "20261209T143007000Z-kept.zip",
+        ] {
+            std::fs::write(db.join(name), b"x").unwrap();
+        }
+        for name in [
+            ".yerd-transfer-42-0.zip",
+            ".yerd-transfer-42-0.zip.lock",
+            "20261209T143008000Z.yerd-part.zip",
+        ] {
+            std::fs::write(engine.join(name), b"x").unwrap();
+        }
+
+        assert_eq!(sweep_part_files(tmp.path()), 4);
+        assert_eq!(
+            file_names(&db),
+            ["20261209T143006000Z.zip", "20261209T143007000Z-kept.zip"]
+        );
+        assert_eq!(
+            file_names(&engine),
+            ["20261209T143008000Z.yerd-part.zip", "app"]
+        );
+    }
+
+    #[test]
     fn sweep_empty_snapshot_dirs_removes_only_empty_database_dirs() {
         let tmp = tempfile::tempdir().unwrap();
         assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 0);
@@ -2726,18 +3061,32 @@ mod tests {
         let dir = tmp.path().join("snapshots/mysql/app");
         std::fs::create_dir_all(&dir).unwrap();
         for id in ["20261209T143005000Z", "20261209T143006000Z-before"] {
-            std::fs::write(dir.join(snapshot::snapshot_file_name(id)), b"x").unwrap();
+            std::fs::write(
+                dir.join(snapshot::snapshot_file_name(id, ArchiveKind::SqlDump)),
+                b"x",
+            )
+            .unwrap();
         }
 
-        delete_in_dir(&dir, "20261209T143005000Z", Language::En)
-            .await
-            .unwrap();
+        delete_in_dir(
+            &dir,
+            "20261209T143005000Z",
+            Language::En,
+            ArchiveKind::SqlDump,
+        )
+        .await
+        .unwrap();
         assert!(!remove_empty_snapshot_dir(&dir).await);
         assert_eq!(file_names(&dir), ["20261209T143006000Z-before.sql.gz"]);
 
-        delete_in_dir(&dir, "20261209T143006000Z-before", Language::En)
-            .await
-            .unwrap();
+        delete_in_dir(
+            &dir,
+            "20261209T143006000Z-before",
+            Language::En,
+            ArchiveKind::SqlDump,
+        )
+        .await
+        .unwrap();
         assert!(remove_empty_snapshot_dir(&dir).await);
         assert!(!dir.exists());
         assert!(tmp.path().join("snapshots/mysql").exists());
@@ -2771,9 +3120,10 @@ mod tests {
 
         std::fs::remove_file(&part).unwrap();
         assert!(remove_empty_snapshot_dir(&dir).await);
-        let (_, safety_part, _) = open_safety_part(&dir, STAMP_BASE, Language::En)
-            .await
-            .unwrap();
+        let (_, safety_part, _) =
+            open_safety_part(&dir, STAMP_BASE, Language::En, ArchiveKind::SqlDump)
+                .await
+                .unwrap();
         assert!(safety_part.exists());
     }
 
@@ -2798,11 +3148,19 @@ mod tests {
         std::fs::create_dir_all(dir).unwrap();
         for i in 0..12 {
             let id = snapshot::snapshot_id(STAMP_BASE + i * 1000, None);
-            std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"x").unwrap();
+            std::fs::write(
+                dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump)),
+                b"x",
+            )
+            .unwrap();
         }
         for (i, name) in [(0, "before"), (100, "seed")] {
             let id = snapshot::snapshot_id(STAMP_BASE + i * 1000, Some(name));
-            std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"xy").unwrap();
+            std::fs::write(
+                dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump)),
+                b"xy",
+            )
+            .unwrap();
         }
         std::fs::write(dir.join("20261209T150000000Z.sql.gz.yerd-part"), b"p").unwrap();
         std::fs::write(dir.join("notes.txt"), b"n").unwrap();
@@ -2823,7 +3181,7 @@ mod tests {
         let state = state_in(tmp.path());
         let dir = state.dirs.data.join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        let entries = list_dir(&dir).await.unwrap();
+        let entries = list_dir(&dir, ArchiveKind::SqlDump).await.unwrap();
         assert_eq!(entries.len(), 14);
         let ids: Vec<&str> = entries.iter().map(|(e, _)| e.id.as_str()).collect();
         assert_eq!(ids.first().copied(), Some("20261209T143145000Z-seed"));
@@ -2843,7 +3201,12 @@ mod tests {
         let state = state_in(tmp.path());
         let dir = state.dirs.data.join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        assert_eq!(prune_dir(&dir, 10, &[]).await.unwrap(), 2);
+        assert_eq!(
+            prune_dir(&dir, 10, &[], ArchiveKind::SqlDump)
+                .await
+                .unwrap(),
+            2
+        );
         let names = file_names(&dir);
         assert_eq!(names.len(), 14);
         for gone in ["20261209T143005000Z.sql.gz", "20261209T143006000Z.sql.gz"] {
@@ -2859,9 +3222,16 @@ mod tests {
         ] {
             assert!(names.iter().any(|n| n == kept), "{kept} should be kept");
         }
-        assert_eq!(prune_dir(&dir, 10, &[]).await.unwrap(), 0);
         assert_eq!(
-            prune_dir(&dir, 8, &["20261209T143007000Z"]).await.unwrap(),
+            prune_dir(&dir, 10, &[], ArchiveKind::SqlDump)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            prune_dir(&dir, 8, &["20261209T143007000Z"], ArchiveKind::SqlDump)
+                .await
+                .unwrap(),
             1
         );
         let names = file_names(&dir);
@@ -2874,21 +3244,36 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        delete_in_dir(&dir, "20261209T143005000Z-before", Language::En)
-            .await
-            .unwrap();
+        delete_in_dir(
+            &dir,
+            "20261209T143005000Z-before",
+            Language::En,
+            ArchiveKind::SqlDump,
+        )
+        .await
+        .unwrap();
         assert!(!dir.join("20261209T143005000Z-before.sql.gz").exists());
         assert_eq!(
             err_parts(
-                delete_in_dir(&dir, "20261209T143005000Z-before", Language::En)
-                    .await
-                    .unwrap_err()
+                delete_in_dir(
+                    &dir,
+                    "20261209T143005000Z-before",
+                    Language::En,
+                    ArchiveKind::SqlDump
+                )
+                .await
+                .unwrap_err()
             )
             .0,
             ErrorCode::NotFound
         );
         assert_eq!(
-            err_parts(delete_in_dir(&dir, "../x", Language::En).await.unwrap_err()).0,
+            err_parts(
+                delete_in_dir(&dir, "../x", Language::En, ArchiveKind::SqlDump)
+                    .await
+                    .unwrap_err()
+            )
+            .0,
             ErrorCode::InvalidPath
         );
         assert!(tmp.path().join("snapshots/mysql").exists());
@@ -3085,7 +3470,7 @@ mod tests {
             ),
         );
         write_script(
-            &bin.join(SqlEngine::MySql.dump_binary()),
+            &bin.join(SqlEngine::MySql.dump_binary().unwrap()),
             &format!("{}; {on_dump}", log("dump")),
         );
         DbCtx {
@@ -3147,7 +3532,7 @@ mod tests {
         let names = snapshot_files(&dir);
         assert_eq!(names.len(), 1, "{names:?}");
         let name = names.first().unwrap();
-        let id = name.strip_suffix(snapshot::SNAPSHOT_EXT).unwrap();
+        let id = name.strip_suffix(ArchiveKind::SqlDump.ext()).unwrap();
         assert_eq!(snapshot::parse_snapshot_id(id).unwrap().name, None);
         let mut saved = String::new();
         std::io::Read::read_to_string(
@@ -3220,21 +3605,27 @@ mod tests {
             .collect();
         for id in &seeded {
             std::fs::write(
-                dir.join(snapshot::snapshot_file_name(id)),
+                dir.join(snapshot::snapshot_file_name(id, ArchiveKind::SqlDump)),
                 gzip(b"CREATE TABLE t (x INT);\n"),
             )
             .unwrap();
         }
-        let source = dir.join(snapshot::snapshot_file_name(&source_id));
+        let source = dir.join(snapshot::snapshot_file_name(
+            &source_id,
+            ArchiveKind::SqlDump,
+        ));
         let replayed = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None).await;
         assert!(replayed.is_ok());
         let names = snapshot_files(&dir);
         assert_eq!(names.len(), 4, "{names:?}");
         assert!(source.exists());
-        assert!(!names.contains(&snapshot::snapshot_file_name(seeded.get(1).unwrap())));
+        assert!(!names.contains(&snapshot::snapshot_file_name(
+            seeded.get(1).unwrap(),
+            ArchiveKind::SqlDump
+        )));
         for kept in seeded.iter().skip(2) {
             assert!(
-                names.contains(&snapshot::snapshot_file_name(kept)),
+                names.contains(&snapshot::snapshot_file_name(kept, ArchiveKind::SqlDump)),
                 "{kept}"
             );
         }
@@ -3262,24 +3653,29 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let taken = snapshot::snapshot_id(STAMP_BASE, None);
-        std::fs::write(dir.join(snapshot::snapshot_file_name(&taken)), b"x").unwrap();
+        std::fs::write(
+            dir.join(snapshot::snapshot_file_name(&taken, ArchiveKind::SqlDump)),
+            b"x",
+        )
+        .unwrap();
         let next = snapshot::snapshot_id(STAMP_BASE + 1, None);
         std::fs::write(
-            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&next))),
+            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&next, ArchiveKind::SqlDump))),
             b"p",
         )
         .unwrap();
-        let (_, part, reserved) = open_safety_part(dir, STAMP_BASE, Language::En)
-            .await
-            .unwrap();
+        let (_, part, reserved) =
+            open_safety_part(dir, STAMP_BASE, Language::En, ArchiveKind::SqlDump)
+                .await
+                .unwrap();
         assert_eq!(reserved, STAMP_BASE + 2);
         let want = snapshot::snapshot_id(reserved, None);
         assert_eq!(
             part,
-            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&want)))
+            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&want, ArchiveKind::SqlDump)))
         );
 
-        let id = link_safety_part(dir, &part, reserved, Language::En)
+        let id = link_safety_part(dir, &part, reserved, Language::En, ArchiveKind::SqlDump)
             .await
             .unwrap();
         assert_eq!(id, want);
@@ -3292,10 +3688,23 @@ mod tests {
         let part = dir.join("reserved.yerd-part");
         std::fs::write(&part, b"p").unwrap();
         let reserved = snapshot::snapshot_id(STAMP_BASE + 5, None);
-        std::fs::write(dir.join(snapshot::snapshot_file_name(&reserved)), b"x").unwrap();
-        let id = link_safety_part(dir, &part, STAMP_BASE + 5, Language::En)
-            .await
-            .unwrap();
+        std::fs::write(
+            dir.join(snapshot::snapshot_file_name(
+                &reserved,
+                ArchiveKind::SqlDump,
+            )),
+            b"x",
+        )
+        .unwrap();
+        let id = link_safety_part(
+            dir,
+            &part,
+            STAMP_BASE + 5,
+            Language::En,
+            ArchiveKind::SqlDump,
+        )
+        .await
+        .unwrap();
         assert_eq!(id, snapshot::snapshot_id(STAMP_BASE + 6, None));
     }
 
@@ -3305,16 +3714,20 @@ mod tests {
         let dir = tmp.path();
         for i in 0..SAFETY_ID_ATTEMPTS {
             let id = snapshot::snapshot_id(STAMP_BASE + i, None);
-            std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"x").unwrap();
+            std::fs::write(
+                dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump)),
+                b"x",
+            )
+            .unwrap();
         }
-        let err = open_safety_part(dir, STAMP_BASE, Language::En)
+        let err = open_safety_part(dir, STAMP_BASE, Language::En, ArchiveKind::SqlDump)
             .await
             .err()
             .unwrap();
         assert_eq!(err_parts(err).0, ErrorCode::AlreadyExists);
         let part = dir.join("orphan.yerd-part");
         std::fs::write(&part, b"p").unwrap();
-        let err = link_safety_part(dir, &part, STAMP_BASE, Language::En)
+        let err = link_safety_part(dir, &part, STAMP_BASE, Language::En, ArchiveKind::SqlDump)
             .await
             .unwrap_err();
         assert_eq!(err_parts(err).0, ErrorCode::AlreadyExists);
@@ -3340,7 +3753,7 @@ mod tests {
         let names = snapshot_files(&plan.data.join("snapshots/mysql/app"));
         let id = names
             .first()
-            .and_then(|n| n.strip_suffix(snapshot::SNAPSHOT_EXT))
+            .and_then(|n| n.strip_suffix(ArchiveKind::SqlDump.ext()))
             .unwrap()
             .to_owned();
         let (_, msg) = err_parts(err.response);
@@ -3379,14 +3792,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::create_dir_all(&other).unwrap();
         let id = snapshot::snapshot_id(JAN_1_2000_MS, Some("seed"));
-        let own = dir.join(snapshot::snapshot_file_name(&id));
+        let own = dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump));
         let stray = dir.join("notes.sql.gz");
-        let elsewhere = tmp.path().join(snapshot::snapshot_file_name(&id));
-        let other_db = other.join(snapshot::snapshot_file_name(&id));
+        let elsewhere = tmp
+            .path()
+            .join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump));
+        let other_db = other.join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump));
         for path in [&own, &stray, &elsewhere, &other_db] {
             std::fs::write(path, b"x").unwrap();
         }
-        let dotted = dir.join("../app").join(snapshot::snapshot_file_name(&id));
+        let dotted = dir
+            .join("../app")
+            .join(snapshot::snapshot_file_name(&id, ArchiveKind::SqlDump));
         for (path, want) in [
             (&own, Some(id.clone())),
             (&dotted, Some(id.clone())),
@@ -3395,14 +3812,14 @@ mod tests {
             (&other_db, None),
         ] {
             assert_eq!(
-                snapshot_source_id(&data, "mysql", "app", path).await,
+                snapshot_source_id(&data, "mysql", "app", path, ArchiveKind::SqlDump).await,
                 want,
                 "{}",
                 path.display()
             );
         }
         assert_eq!(
-            snapshot_source_id(&data, "mysql", "missing", &own).await,
+            snapshot_source_id(&data, "mysql", "missing", &own, ArchiveKind::SqlDump).await,
             None
         );
     }
@@ -3436,5 +3853,1010 @@ mod tests {
         assert!(msg.contains("\"app\""), "{msg}");
         assert!(msg.contains("nothing was changed"), "{msg}");
         assert!(msg.contains("clash"), "{msg}");
+    }
+
+    /// A fake `clickhouse-client` that appends each `--query` to `queries` and
+    /// every argument list to `args`. `BACKUP` writes a small zip-magic file
+    /// at the `File('...')` path, unless `on_backup` fails first.
+    #[cfg(unix)]
+    fn fake_clickhouse(dir: &Path, on_list: &str, on_backup: &str, on_restore: &str) -> DbCtx {
+        fake_clickhouse_with(dir, on_list, on_backup, on_restore, "")
+    }
+
+    /// [`fake_clickhouse`] with `extra_arms`, more shell `case` arms matched
+    /// against the query text.
+    #[cfg(unix)]
+    fn fake_clickhouse_with(
+        dir: &Path,
+        on_list: &str,
+        on_backup: &str,
+        on_restore: &str,
+        extra_arms: &str,
+    ) -> DbCtx {
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let queries = dir.join("queries");
+        let args = dir.join("args");
+        let fixture = dir.join("backup-fixture.zip");
+        native_archive(&fixture);
+        write_script(
+            &bin.join("clickhouse-client"),
+            &format!(
+                "q=''; prev=''\nfor a in \"$@\"; do [ \"$prev\" = '--query' ] && q=\"$a\"; prev=\"$a\"; done\nprintf '%s\\n' \"$*\" >> '{args}'\nprintf '%s\\n' \"$q\" >> '{queries}'\ncase \"$q\" in\n*system.databases*) {on_list};;\nBACKUP*) {on_backup}; p=$(printf '%s' \"$q\" | sed -n \"s/.*File('\\(.*\\)')$/\\1/p\"); cp '{fixture}' \"$p\";;\nRESTORE*) {on_restore};;\n{extra_arms}\nesac\nexit 0",
+                args = args.display(),
+                queries = queries.display(),
+                fixture = fixture.display(),
+            ),
+        );
+        DbCtx {
+            engine: SqlEngine::ClickHouse,
+            service_id: "clickhouse".to_owned(),
+            display_name: "ClickHouse".to_owned(),
+            client_path: bin.join("clickhouse-client"),
+            port: 8123,
+            client_port: 9000,
+            ..fake_ctx(dir)
+        }
+    }
+
+    #[cfg(unix)]
+    fn lines_of(path: &Path) -> Vec<String> {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[cfg(unix)]
+    fn queries(dir: &Path) -> Vec<String> {
+        lines_of(&dir.join("queries"))
+    }
+
+    const RENAME_ASIDE: &str = "RENAME DATABASE `app` TO `app__yerd_old`;";
+    const RENAME_BACK: &str = "RENAME DATABASE `app__yerd_old` TO `app`;";
+    const DROP_OLD: &str = "DROP DATABASE IF EXISTS `app__yerd_old` SYNC;";
+
+    #[cfg(unix)]
+    fn restore_query(dir: &Path) -> String {
+        queries(dir)
+            .into_iter()
+            .find(|q| q.starts_with("RESTORE"))
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn zip_with(path: &Path, entries: &[(&str, &str)]) {
+        let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, body) in entries {
+            let opts: zip::write::FileOptions<()> = zip::write::FileOptions::default();
+            w.start_file(*name, opts).unwrap();
+            std::io::Write::write_all(&mut w, body.as_bytes()).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    /// A `.backup` manifest shaped like the one `ClickHouse` writes, listing
+    /// `names`.
+    #[cfg(unix)]
+    fn manifest_xml(names: &[&str]) -> String {
+        let files = names
+            .iter()
+            .map(|n| format!("<file><name>{n}</name><size>1</size><checksum>00</checksum></file>"))
+            .collect::<Vec<_>>()
+            .concat();
+        format!(
+            "<config><version>1</version><deduplicate_files>1</deduplicate_files><timestamp>2026-12-28 12:51:28</timestamp><contents>{files}</contents></config>"
+        )
+    }
+
+    #[cfg(unix)]
+    fn native_archive(path: &Path) {
+        let names = ["metadata/yerd_db.sql", "metadata/yerd_db/t.sql"];
+        let manifest = manifest_xml(&names);
+        zip_with(
+            path,
+            &[
+                (".backup", manifest.as_str()),
+                (names[0], "CREATE DATABASE yerd_db"),
+                (names[1], "CREATE TABLE yerd_db.t (x Int8)"),
+            ],
+        );
+    }
+
+    #[cfg(unix)]
+    fn transfer_files(ctx: &DbCtx) -> Vec<String> {
+        let dir = snapshot::engine_snapshot_dir(&ctx.data, &ctx.service_id);
+        if !dir.exists() {
+            return Vec::new();
+        }
+        file_names(&dir)
+            .into_iter()
+            .filter(|n| n.starts_with(".yerd-transfer-"))
+            .collect()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_restore_saves_moves_aside_restores_then_drops_the_old_copy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), EXISTS, "true", "true");
+        let plan = safety_plan(tmp.path(), 10, None);
+        let dir = plan.data.join("snapshots/clickhouse/app");
+        std::fs::create_dir_all(&dir).unwrap();
+        let id = snapshot::snapshot_id(JAN_1_2000_MS, None);
+        let source = dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip));
+        native_archive(&source);
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        let q = queries(tmp.path());
+        assert_eq!(q.len(), 6, "{q:?}");
+        assert!(q[0].contains("system.databases"), "{q:?}");
+        assert!(q[1].contains("system.databases"), "{q:?}");
+        assert!(
+            q[2].starts_with("BACKUP DATABASE `app` AS yerd_db TO File('"),
+            "{q:?}"
+        );
+        assert!(q[2].ends_with(".yerd-part.zip')"), "{q:?}");
+        assert_eq!(q[3], RENAME_ASIDE);
+        assert!(
+            q[4].starts_with(&format!(
+                "RESTORE DATABASE yerd_db AS `app` FROM File('{}/.yerd-transfer-",
+                snapshot::engine_snapshot_dir(&ctx.data, "clickhouse").display()
+            )),
+            "{q:?}"
+        );
+        assert_eq!(q[5], DROP_OLD);
+        assert!(transfer_files(&ctx).is_empty());
+        assert!(source.exists());
+        let names = snapshot_files(&dir);
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(
+            names
+                .iter()
+                .all(|n| n.strip_suffix(".zip").is_some() && !n.contains("yerd-part")),
+            "{names:?}"
+        );
+        assert!(names.iter().all(|n| !n.ends_with(".sql.gz")), "{names:?}");
+        let args = lines_of(&tmp.path().join("args"));
+        for (line, query) in args.iter().zip(&q) {
+            assert!(line.contains("--port=9000"), "{line}");
+            let native = query.starts_with("BACKUP") || query.starts_with("RESTORE");
+            assert_eq!(
+                line.contains(crate::db_native::RECEIVE_TIMEOUT_ARG),
+                native,
+                "{line}"
+            );
+            assert_eq!(
+                line.contains("--query_id=yerd-restore-"),
+                query.starts_with("RESTORE"),
+                "{line}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_restore_of_a_user_file_stages_and_cleans_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), "exit 0", "true", "true");
+        let source = tmp.path().join("x.bak");
+        native_archive(&source);
+        assert!(!ctx.data.join("snapshots").exists());
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        let restore = restore_query(tmp.path());
+        let engine_dir = snapshot::engine_snapshot_dir(&ctx.data, "clickhouse");
+        assert!(
+            restore.starts_with(&format!(
+                "RESTORE DATABASE yerd_db AS `app` FROM File('{}/.yerd-transfer-",
+                engine_dir.display()
+            )),
+            "{restore}"
+        );
+        assert!(engine_dir.is_dir());
+        assert!(transfer_files(&ctx).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_restore_refuses_bad_sources_and_into_existing_before_any_query() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), EXISTS, "true", "true");
+        let not_zip = tmp.path().join("dump.sql");
+        std::fs::write(&not_zip, b"CREATE TABLE t (x INT);\n").unwrap();
+        let zip = tmp.path().join("x.zip");
+        native_archive(&zip);
+
+        let bad = replay(&ctx, "app", &not_zip, ReplayMode::Replace, None, None)
+            .await
+            .err()
+            .unwrap();
+        assert!(!bad.touched);
+        assert!(err_parts(bad.response).1.contains("backup archive"));
+
+        let into = replay(&ctx, "app", &zip, ReplayMode::IntoExisting, None, None)
+            .await
+            .err()
+            .unwrap();
+        assert!(!into.touched);
+        assert!(err_parts(into.response)
+            .1
+            .contains("replaces the whole database"));
+
+        let engine_dir = snapshot::engine_snapshot_dir(&ctx.data, "clickhouse");
+        std::fs::create_dir_all(&engine_dir).unwrap();
+        let misnamed = engine_dir.join("app.bin");
+        native_archive(&misnamed);
+        assert!(
+            replay(&ctx, "app", &misnamed, ReplayMode::Replace, None, None)
+                .await
+                .is_err()
+        );
+
+        assert!(queries(tmp.path()).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_refused_restore_drops_the_partial_copy_and_renames_the_old_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(
+            tmp.path(),
+            EXISTS,
+            "true",
+            "echo 'Received exception from server (version 26.12.1):' >&2; echo 'Code: 1. DB::Exception: boom' >&2; exit 1",
+        );
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(!err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("boom"), "{msg}");
+        assert!(!msg.contains("saved as snapshot"), "{msg}");
+        let q = queries(tmp.path());
+        let tail: Vec<&str> = q.iter().skip(3).map(String::as_str).collect();
+        assert_eq!(tail.len(), 5, "{q:?}");
+        assert_eq!(tail[0], RENAME_ASIDE);
+        assert!(
+            tail[1].starts_with("RESTORE DATABASE yerd_db AS `app`"),
+            "{q:?}"
+        );
+        let args = lines_of(&tmp.path().join("args"));
+        let query_id = args[4]
+            .split(' ')
+            .find_map(|a| a.strip_prefix("--query_id="))
+            .unwrap();
+        assert!(query_id.starts_with("yerd-restore-"), "{query_id}");
+        assert_eq!(
+            tail[2],
+            format!("KILL QUERY WHERE query_id = '{query_id}' SYNC")
+        );
+        assert_eq!(tail[3], "DROP DATABASE IF EXISTS `app` SYNC;");
+        assert_eq!(tail[4], RENAME_BACK);
+        assert!(q.iter().all(|l| l != DROP_OLD), "{q:?}");
+        assert!(transfer_files(&ctx).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_restore_into_a_missing_database_skips_the_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), "exit 0", "true", "true");
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        let q = queries(tmp.path());
+        assert_eq!(q.len(), 2, "{q:?}");
+        assert!(
+            q[1].starts_with("RESTORE DATABASE yerd_db AS `app`"),
+            "{q:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_restore_racing_a_new_database_keeps_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(
+            tmp.path(),
+            EXISTS,
+            "true",
+            "echo 'Code: 82. DB::Exception: Database app already exists. (DATABASE_ALREADY_EXISTS)' >&2; exit 1",
+        );
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("DATABASE_ALREADY_EXISTS"), "{msg}");
+        assert!(
+            msg.contains("could not be moved back and is in the database \"app__yerd_old\""),
+            "{msg}"
+        );
+        let q = queries(tmp.path());
+        assert!(
+            q.iter().all(|l| l != "DROP DATABASE IF EXISTS `app` SYNC;"),
+            "{q:?}"
+        );
+        assert!(q.iter().all(|l| l != RENAME_BACK), "{q:?}");
+        assert!(q.last().unwrap().starts_with("KILL QUERY"), "{q:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_drop_of_a_partial_new_database_is_a_touched_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(
+            tmp.path(),
+            "exit 0",
+            "true",
+            "echo 'Code: 1. DB::Exception: boom' >&2; exit 1",
+            "DROP*) echo 'Code: 1. DB::Exception: drop boom' >&2; exit 1;;",
+        );
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("boom"), "{msg}");
+        assert!(
+            msg.contains("the partially restored database \"app\" could not be dropped"),
+            "{msg}"
+        );
+        let q = queries(tmp.path());
+        assert_eq!(q.last().unwrap(), "DROP DATABASE IF EXISTS `app` SYNC;");
+        assert!(q.iter().all(|l| !l.starts_with("RENAME")), "{q:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_rename_aside_that_errors_after_applying_is_a_touched_error() {
+        let aside_hex = "app__yerd_old"
+            .bytes()
+            .map(|b| format!("{b:02X}"))
+            .collect::<Vec<_>>()
+            .concat();
+        let cases = [
+            (
+                format!("echo {aside_hex}"),
+                "is in the database \"app__yerd_old\"",
+            ),
+            ("true".to_owned(), "check both databases"),
+        ];
+        for (after_rename, expected) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let marker = tmp.path().join("renamed");
+            let on_list = format!(
+                "if [ -f '{}' ]; then {after_rename}; else echo 617070; fi",
+                marker.display()
+            );
+            let on_rename = format!(
+                "RENAME*) touch '{}'; echo 'Code: 999. DB::Exception: keeper timeout' >&2; exit 1;;",
+                marker.display()
+            );
+            let ctx = fake_clickhouse_with(tmp.path(), &on_list, "true", "true", &on_rename);
+            let plan = safety_plan(tmp.path(), 10, None);
+            let source = tmp.path().join("x.zip");
+            native_archive(&source);
+            let state = Arc::new(state_in(tmp.path()));
+            let (id, _cancel) = state.jobs.create().await;
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let job = JobCtx {
+                state,
+                id,
+                tx,
+                touched: Arc::new(AtomicBool::new(false)),
+                committed: Arc::new(AtomicBool::new(false)),
+                saved: Arc::new(std::sync::Mutex::new(None)),
+                aside: Arc::new(std::sync::Mutex::new(None)),
+            };
+
+            let err = replay(
+                &ctx,
+                "app",
+                &source,
+                ReplayMode::Replace,
+                Some(&plan),
+                Some(&job),
+            )
+            .await
+            .err()
+            .unwrap();
+
+            assert!(err.touched, "{expected}");
+            assert!(job.touched.load(Ordering::Relaxed), "{expected}");
+            assert_eq!(
+                job.aside.lock().unwrap().as_deref(),
+                Some("app__yerd_old"),
+                "{expected}"
+            );
+            let (_, msg) = err_parts(err.response);
+            assert!(msg.contains("keeper timeout"), "{msg}");
+            assert!(msg.contains(expected), "{msg}");
+            assert!(
+                msg.contains("the previous state is saved as snapshot"),
+                "{msg}"
+            );
+            assert!(!msg.contains("nothing was changed"), "{msg}");
+            let q = queries(tmp.path());
+            assert!(q.iter().all(|l| !l.starts_with("RESTORE")), "{q:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_rename_back_names_the_old_copy_and_the_safety_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(
+            tmp.path(),
+            EXISTS,
+            "true",
+            "echo 'Code: 1. DB::Exception: boom' >&2; exit 1",
+            "RENAME*'_old` TO'*) echo 'Code: 48. DB::Exception: rename back boom' >&2; exit 1;;",
+        );
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("boom"), "{msg}");
+        assert!(msg.contains("\"app__yerd_old\""), "{msg}");
+        assert!(
+            msg.contains("the previous state is saved as snapshot"),
+            "{msg}"
+        );
+        assert_eq!(queries(tmp.path()).last().unwrap(), RENAME_BACK);
+        assert!(transfer_files(&ctx).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_drop_of_the_old_copy_is_logged_on_the_job() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(
+            tmp.path(),
+            EXISTS,
+            "true",
+            "true",
+            "DROP*) echo 'Code: 1. DB::Exception: drop boom' >&2; exit 1;;",
+        );
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+        let state = Arc::new(state_in(tmp.path()));
+        let (id, _cancel) = state.jobs.create().await;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let job = JobCtx {
+            state,
+            id,
+            tx,
+            touched: Arc::new(AtomicBool::new(false)),
+            committed: Arc::new(AtomicBool::new(false)),
+            saved: Arc::new(std::sync::Mutex::new(None)),
+            aside: Arc::new(std::sync::Mutex::new(None)),
+        };
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, None, Some(&job))
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        assert_eq!(queries(tmp.path()).last().unwrap(), DROP_OLD);
+        std::mem::drop(job);
+        let mut log = Vec::new();
+        while let Some(line) = rx.recv().await {
+            log.push(line);
+        }
+        let warning = log
+            .iter()
+            .find(|l| l.starts_with("warning: "))
+            .unwrap_or_else(|| panic!("{log:?}"));
+        assert!(
+            warning.contains("the previous copy \"app__yerd_old\" could not be dropped"),
+            "{warning}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_cancelled_native_restore_names_the_moved_aside_copy() {
+        for (on_restore, extra, cancel_at) in [
+            ("sleep 30", "", "RESTORE"),
+            ("true", "RENAME*) sleep 30;;", "RENAME"),
+        ] {
+            cancelled_native_restore_names_the_moved_aside_copy(on_restore, extra, cancel_at).await;
+        }
+    }
+
+    #[cfg(unix)]
+    async fn cancelled_native_restore_names_the_moved_aside_copy(
+        on_restore: &str,
+        extra: &str,
+        cancel_at: &str,
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(tmp.path(), EXISTS, "true", on_restore, extra);
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+        let state = Arc::new(state_in(tmp.path()));
+        let guard = state.db_ops.try_acquire("clickhouse", "app").unwrap();
+        let resp = spawn_db_job(
+            state.clone(),
+            guard,
+            "Restoring",
+            OnCancel::WarnPartial("app".to_owned()),
+            move |job| async move {
+                replay(&ctx, "app", &source, ReplayMode::Replace, None, Some(&job))
+                    .await
+                    .map_err(|_| "failed".to_owned())
+            },
+        )
+        .await;
+        let Response::JobStarted { job_id } = resp else {
+            panic!("expected JobStarted, got {resp:?}");
+        };
+        for _ in 0..500 {
+            if queries(tmp.path()).iter().any(|q| q.starts_with(cancel_at)) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        state.jobs.cancel(&job_id).await;
+        let mut log = Vec::new();
+        let mut final_state = JobState::Running;
+        for _ in 0..500 {
+            if let Response::JobProgress {
+                state: s, log: l, ..
+            } = state.jobs.poll(&job_id, 0).await
+            {
+                final_state = s;
+                log = l;
+            }
+            if final_state != JobState::Running {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(final_state, JobState::Cancelled, "{cancel_at}");
+        let warning = log
+            .iter()
+            .find(|l| l.contains("may be partially restored"))
+            .unwrap_or_else(|| panic!("{log:?}"));
+        assert!(
+            warning.ends_with("the previous data may be in the database \"app__yerd_old\""),
+            "{cancel_at}: {warning}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_move_aside_runs_nothing_else() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse_with(
+            tmp.path(),
+            EXISTS,
+            "true",
+            "true",
+            "RENAME*) echo 'Code: 48. DB::Exception: RENAME DATABASE is not supported. (NOT_IMPLEMENTED)' >&2; exit 1;;",
+        );
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+        let state = Arc::new(state_in(tmp.path()));
+        let (id, _cancel) = state.jobs.create().await;
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let job = JobCtx {
+            state,
+            id,
+            tx,
+            touched: Arc::new(AtomicBool::new(false)),
+            committed: Arc::new(AtomicBool::new(false)),
+            saved: Arc::new(std::sync::Mutex::new(None)),
+            aside: Arc::new(std::sync::Mutex::new(None)),
+        };
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, Some(&job))
+            .await
+            .err()
+            .unwrap();
+
+        assert!(!err.touched);
+        assert!(!job.touched.load(Ordering::Relaxed));
+        assert!(job.aside.lock().unwrap().is_none());
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("NOT_IMPLEMENTED"), "{msg}");
+        assert!(msg.contains("nothing was changed"), "{msg}");
+        let q = queries(tmp.path());
+        let rename = q.iter().position(|l| l == RENAME_ASIDE).unwrap();
+        assert_eq!(q.len(), rename + 3, "{q:?}");
+        assert!(
+            q.iter()
+                .skip(rename + 1)
+                .all(|l| l.contains("system.databases")),
+            "{q:?}"
+        );
+        assert!(
+            q.iter()
+                .all(|l| !l.starts_with("RESTORE") && !l.starts_with("DROP")),
+            "{q:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_leftover_old_copy_refuses_the_restore_before_any_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        let both = format!(
+            "echo 617070; echo {}",
+            "app__yerd_old"
+                .bytes()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .concat()
+        );
+        let ctx = fake_clickhouse(tmp.path(), &both, "true", "true");
+        let plan = safety_plan(tmp.path(), 10, None);
+        let dir = plan.data.join("snapshots/clickhouse/app");
+        let source = tmp.path().join("x.zip");
+        native_archive(&source);
+
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(!err.touched);
+        let (code, msg) = err_parts(err.response);
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(msg.contains("\"app__yerd_old\" already exists"), "{msg}");
+        let q = queries(tmp.path());
+        assert_eq!(q.len(), 2, "{q:?}");
+        assert!(q.iter().all(|l| l.contains("system.databases")), "{q:?}");
+        assert!(!dir.exists() || snapshot_files(&dir).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_safety_snapshot_is_a_zip_that_restore_snapshot_finds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), EXISTS, "true", "true");
+        let plan = safety_plan(tmp.path(), 10, None);
+
+        let id = take_safety_snapshot(&ctx, "app", &plan, None)
+            .await
+            .unwrap();
+
+        let dir = plan.data.join("snapshots/clickhouse/app");
+        assert_eq!(
+            snapshot_files(&dir),
+            vec![snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip)]
+        );
+        let listed = list_dir(&dir, ArchiveKind::NativeZip).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].0.id, id);
+        let source = dir.join(snapshot::snapshot_file_name(&id, ctx.engine.archive()));
+        assert!(
+            replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_snapshot_job_finalises_the_zip_and_prunes_old_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        state.config.lock().await.db_snapshot_keep = Some(2);
+        let ctx = DbCtx {
+            data: state.dirs.data.clone(),
+            ..fake_clickhouse(tmp.path(), EXISTS, "true", "true")
+        };
+        let dir = prepare_snapshot_dirs(&ctx.data, "clickhouse", "app").unwrap();
+        for i in 0..3 {
+            let old = snapshot::snapshot_id(JAN_1_2000_MS + i * 60_000, None);
+            native_archive(&dir.join(snapshot::snapshot_file_name(&old, ArchiveKind::NativeZip)));
+        }
+        std::fs::write(dir.join("stray.yerd-part.zip"), b"p").unwrap();
+        let id = snapshot::snapshot_id(unix_now_ms(), None);
+        let final_path = dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip));
+        let guard = state.db_ops.try_acquire("clickhouse", "app").unwrap();
+
+        let resp = create_native_snapshot(
+            ctx,
+            guard,
+            "app",
+            dir.clone(),
+            id.clone(),
+            final_path.clone(),
+            state.clone(),
+        )
+        .await;
+        let Response::JobStarted { job_id } = resp else {
+            panic!("expected JobStarted, got {resp:?}");
+        };
+        let mut final_state = JobState::Running;
+        for _ in 0..300 {
+            if let Response::JobProgress { state: s, .. } = state.jobs.poll(&job_id, 0).await {
+                final_state = s;
+            }
+            if final_state != JobState::Running {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(final_state, JobState::Succeeded);
+
+        let q = queries(tmp.path());
+        assert_eq!(
+            q,
+            vec![format!(
+                "BACKUP DATABASE `app` AS yerd_db TO File('{}')",
+                crate::db_native::part_path(&dir, &id).display()
+            )]
+        );
+        assert!(final_path.is_file());
+        let listed: Vec<String> = list_dir(&dir, ArchiveKind::NativeZip)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(e, _)| e.id)
+            .collect();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert_eq!(listed[0], id);
+        assert!(dir.join("stray.yerd-part.zip").exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_backup_writes_only_the_final_file_and_restores_from_any_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), "exit 0", "true", "true");
+        for name in ["x.zip", "x.bak"] {
+            let target = tmp.path().join("out").join(name);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+
+            assert!(matches!(
+                backup_native(&ctx, "app", &target).await,
+                Response::Ok
+            ));
+
+            assert_eq!(file_names(target.parent().unwrap()), vec![name.to_owned()]);
+            assert_eq!(&std::fs::read(&target).unwrap()[..4], b"PK\x03\x04");
+            assert!(transfer_files(&ctx).is_empty());
+            std::fs::remove_file(&target).ok();
+        }
+        let bak = tmp.path().join("y.bak");
+        native_archive(&bak);
+        assert!(replay(&ctx, "app", &bak, ReplayMode::Replace, None, None)
+            .await
+            .is_ok());
+    }
+
+    #[test]
+    fn clickhouse_refusals_name_the_engine() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = DbCtx {
+            engine: SqlEngine::ClickHouse,
+            display_name: "ClickHouse".to_owned(),
+            ..fake_ctx(tmp.path())
+        };
+        let (code, msg) = err_parts(refuse_reserved(&ctx, "app__yerd_old"));
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(
+            msg.contains("\"app__yerd_old\"") && msg.contains("ClickHouse"),
+            "{msg}"
+        );
+        let (code, msg) = err_parts(refuse_default(&ctx, "default"));
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(
+            msg.contains("\"default\"") && msg.contains("ClickHouse"),
+            "{msg}"
+        );
+        let (code, msg) = err_parts(dump_tool(&ctx).unwrap_err());
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(msg.contains(".zip"), "{msg}");
+        assert!(database::is_protected_database(ctx.engine, "default"));
+        assert!(!database::is_protected_database(
+            SqlEngine::MySql,
+            "default"
+        ));
+    }
+
+    #[test]
+    fn map_stderr_picks_the_clickhouse_exception_line() {
+        let cases: &[(&str, ErrorCode, &str)] = &[
+            (
+                "Received exception from server (version 26.8.78):\nCode: 82. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Database app already exists. (DATABASE_ALREADY_EXISTS)\n(query: CREATE DATABASE `app`;)\n",
+                ErrorCode::AlreadyExists,
+                "Code: 82. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Database app already exists. (DATABASE_ALREADY_EXISTS)",
+            ),
+            (
+                "Received exception from server (version 26.8.78):\nCode: 81. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Database app does not exist. (UNKNOWN_DATABASE)\n(query: DROP DATABASE `app` SYNC;)\n",
+                ErrorCode::NotFound,
+                "Code: 81. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Database app does not exist. (UNKNOWN_DATABASE)",
+            ),
+            (
+                "Error on processing query: RESTORE DATABASE yerd_db AS `app` FROM File('/x.zip')\nCode: 598. DB::Exception: Backup File('/x.zip') not found. (BACKUP_NOT_FOUND)\n",
+                ErrorCode::Internal,
+                "Code: 598. DB::Exception: Backup File('/x.zip') not found. (BACKUP_NOT_FOUND)",
+            ),
+            (
+                "Received exception from server (version 26.8.78):\nCode: 81. (UNKNOWN_DATABASE)\n",
+                ErrorCode::NotFound,
+                "Code: 81. (UNKNOWN_DATABASE)",
+            ),
+            (
+                "ERROR 1007 (HY000): Can't create database 'app'; database exists\nCode: none here\n",
+                ErrorCode::AlreadyExists,
+                "ERROR 1007 (HY000): Can't create database 'app'; database exists",
+            ),
+        ];
+        for (stderr, code, detail) in cases {
+            let (got_code, msg) = err_parts(map_stderr(Language::En, stderr.as_bytes()));
+            assert_eq!(msg, *detail);
+            assert_eq!(got_code, *code, "{msg}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_restore_refuses_zips_that_are_not_yerd_backups_before_any_query() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), EXISTS, "true", "true");
+        let plan = safety_plan(tmp.path(), 10, None);
+        let unrelated = tmp.path().join("photos.zip");
+        zip_with(&unrelated, &[("img/cat.jpg", "x"), ("readme.txt", "x")]);
+        let other_db = tmp.path().join("other.zip");
+        let shop_manifest = manifest_xml(&["metadata/shop.sql"]);
+        zip_with(
+            &other_db,
+            &[(".backup", &shop_manifest), ("metadata/shop.sql", "x")],
+        );
+        let no_manifest = tmp.path().join("no-manifest.zip");
+        zip_with(&no_manifest, &[("metadata/yerd_db.sql", "x")]);
+        let junk_manifest = tmp.path().join("junk-manifest.zip");
+        zip_with(
+            &junk_manifest,
+            &[(".backup", "junk"), ("metadata/yerd_db.sql", "x")],
+        );
+        let unlisted = tmp.path().join("unlisted.zip");
+        let unlisted_manifest = manifest_xml(&["metadata/yerd_db/t.sql"]);
+        zip_with(
+            &unlisted,
+            &[
+                (".backup", &unlisted_manifest),
+                ("metadata/yerd_db.sql", "x"),
+            ],
+        );
+        let corrupt = tmp.path().join("corrupt.zip");
+        std::fs::write(&corrupt, b"PK\x03\x04not really a zip").unwrap();
+
+        for source in [
+            &unrelated,
+            &other_db,
+            &no_manifest,
+            &junk_manifest,
+            &unlisted,
+            &corrupt,
+        ] {
+            let err = replay(&ctx, "app", source, ReplayMode::Replace, Some(&plan), None)
+                .await
+                .err()
+                .unwrap();
+            assert!(!err.touched, "{}", source.display());
+            let (code, msg) = err_parts(err.response);
+            assert_eq!(code, ErrorCode::InvalidPath);
+            assert!(msg.contains("is not a ClickHouse backup archive"), "{msg}");
+        }
+        assert!(queries(tmp.path()).is_empty());
+        assert!(transfer_files(&ctx).is_empty());
+
+        let valid = tmp.path().join("valid.zip");
+        native_archive(&valid);
+        replay(&ctx, "app", &valid, ReplayMode::Replace, None, None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+        assert_eq!(queries(tmp.path()).last().unwrap(), DROP_OLD);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn native_restore_through_a_symlink_names_the_allowed_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_clickhouse(tmp.path(), "exit 0", "true", "true");
+        let engine_dir = snapshot::engine_snapshot_dir(&ctx.data, "clickhouse");
+        let app_dir = engine_dir.join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        let id = snapshot::snapshot_id(JAN_1_2000_MS, None);
+        let name = snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip);
+        native_archive(&app_dir.join(&name));
+        let link = tmp.path().join("linked");
+        std::os::unix::fs::symlink(&app_dir, &link).unwrap();
+
+        replay(
+            &ctx,
+            "app",
+            &link.join(&name),
+            ReplayMode::Replace,
+            None,
+            None,
+        )
+        .await
+        .map_err(|e| e.response)
+        .unwrap();
+
+        let restore = restore_query(tmp.path());
+        assert!(
+            restore.starts_with(&format!(
+                "RESTORE DATABASE yerd_db AS `app` FROM File('{}/.yerd-transfer-",
+                engine_dir.display()
+            )),
+            "{restore}"
+        );
+        assert!(transfer_files(&ctx).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_snapshot_deleted_mid_restore_still_restores() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let app_dir = snapshot::engine_snapshot_dir(&data, "clickhouse").join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        let id = snapshot::snapshot_id(JAN_1_2000_MS, None);
+        let source = app_dir.join(snapshot::snapshot_file_name(&id, ArchiveKind::NativeZip));
+        native_archive(&source);
+        let delete_source = format!("{EXISTS}; rm -f '{}'", source.display());
+        let restore_needs_file = r#"r=$(printf '%s' "$q" | sed -n "s/.*File('\([^']*\)').*/\1/p"); [ -f "$r" ] || { echo 'Code: 598. DB::Exception: Backup not found. (BACKUP_NOT_FOUND)' >&2; exit 1; }"#;
+        let ctx = fake_clickhouse(tmp.path(), &delete_source, "true", restore_needs_file);
+        let plan = safety_plan(tmp.path(), 10, None);
+
+        replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .map_err(|e| e.response)
+            .unwrap();
+
+        assert!(!source.exists());
+        let q = queries(tmp.path());
+        assert!(q.iter().any(|l| l.starts_with("RESTORE")), "{q:?}");
+        assert_eq!(q.last().unwrap(), DROP_OLD);
+        assert!(transfer_files(&ctx).is_empty());
     }
 }

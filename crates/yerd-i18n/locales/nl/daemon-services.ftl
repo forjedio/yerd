@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = kan de servicedistributie niet bereiken: { $error }
 daemon-services-mongodb-feed-unreachable = kan de downloadfeed van MongoDB niet bereiken: { $error }
 daemon-services-mongodb-feed-timeout = kan de downloadfeed van MongoDB niet bereiken: geen antwoord binnen { $seconds } s
+daemon-services-clickhouse-feed-rate-limited = kan de ClickHouse-versies niet ophalen: GitHub weigerde het verzoek omdat dit netwerk zijn 60 niet-geauthenticeerde verzoeken per uur heeft opgebruikt; probeer het later opnieuw
+daemon-services-clickhouse-feed-unreachable = kan de ClickHouse-versies op GitHub niet bereiken: { $error }
+daemon-services-clickhouse-feed-timeout = kan de ClickHouse-versies op GitHub niet bereiken: geen antwoord binnen { $seconds } s
 daemon-services-not-versioned = service { $id } wordt niet per versie geïnstalleerd
 daemon-services-no-versions = service { $id } heeft geen versies om te wijzigen
 daemon-services-not-per-site = service { $id } is geen service per site
@@ -19,6 +22,8 @@ daemon-services-no-free-port = geen vrije poort beschikbaar
 daemon-services-relink-persist-failed = opslaan van de configuratie na opnieuw koppelen is mislukt
 daemon-services-no-linked-site = instantie per site heeft geen gekoppelde site
 daemon-services-port-in-use = poort { $port } is al in gebruik
+daemon-services-no-secondary-port = service { $id } heeft geen native poort om in te stellen
+daemon-services-native-port-zero = de native poort mag niet 0 zijn
 daemon-services-managed-directive = { $key } wordt beheerd door Yerd: { $hint }
 daemon-services-read-log-failed = log van { $id } lezen: { $error }
 daemon-services-exited-unexpectedly = de service is onverwacht gestopt; bekijk de logs voor details
@@ -86,6 +91,20 @@ daemon-db-snapshot-dir-failed = { $path } aanmaken: { $error }
 daemon-db-snapshot-list-failed = { $path } lezen: { $error }
 daemon-db-snapshot-delete-failed = { $path } verwijderen: { $error }
 daemon-db-snapshot-keep-invalid = het aantal te bewaren snapshots moet minstens 1 zijn
+daemon-db-no-import = back-ups van { $service } zijn native .zip-archieven: SQL-dumps kunnen er niet voor worden geïmporteerd of geschreven
+daemon-db-native-restore-replaces = een { $service }-archief vervangt de hele database; zet het terug met vervangen
+daemon-db-refuse-default = { $name }, de standaarddatabase van { $service }, wordt niet verwijderd of overschreven
+daemon-db-reserved-name = { $name } eindigt op "__yerd_old", dat { $service }-herstelacties gebruiken voor de database die ze vervangen; kies een andere naam
+daemon-db-restore-old-exists = er bestaat al een database met de naam { $name }, achtergelaten door een eerdere herstelactie; controleer de inhoud en verwijder hem, en herstel daarna opnieuw
+daemon-db-restore-rollback-failed = de vorige gegevens konden niet worden teruggezet en staan in de database { $name }
+daemon-db-restore-move-aside-failed = kon { $name } niet opzij zetten voor het herstellen; er is niets gewijzigd
+daemon-db-restore-moved-despite-error = de server meldde een fout, maar de gegevens zijn verplaatst en staan in de database { $name }
+daemon-db-restore-move-aside-unknown = kon niet vaststellen of { $db } naar { $name } is verplaatst; controleer beide databases
+daemon-db-restore-partial-drop-failed = de gedeeltelijk herstelde database { $name } kon niet worden verwijderd
+daemon-db-restore-old-kept = de vorige gegevens staan mogelijk nog in de database { $name }
+daemon-db-restore-old-drop-failed = het herstellen is klaar, maar de vorige kopie { $name } kon niet worden verwijderd; verwijder hem zodra je hem hebt gecontroleerd
+daemon-db-source-not-archive = { $path } is geen { $service }-back-uparchief (.zip)
+daemon-db-path-not-utf8 = { $path } is geen geldig UTF-8-pad
 
 ## S3 buckets (s3_admin.rs)
 

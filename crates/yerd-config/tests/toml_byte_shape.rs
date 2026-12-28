@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 43\n"),
-        "expected first line `version = 43`; got: {s}"
+        s.starts_with("version = 44\n"),
+        "expected first line `version = 44`; got: {s}"
     );
 }
 

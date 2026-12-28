@@ -23,6 +23,7 @@ use crate::ConfigError;
 /// Duplicated here rather than read from the `yerd-services` registry: this crate
 /// sits *below* `yerd-services` in the dependency order and must not depend on it.
 pub(crate) const KNOWN_SINGLE_SERVICES: &[&str] = &[
+    "clickhouse",
     "mysql",
     "mariadb",
     "meilisearch",
@@ -715,6 +716,9 @@ struct ServiceInstanceWire {
     version: Option<String>,
     #[serde(default)]
     port: Option<u16>,
+    /// The optional second port (v44), absent for every older file.
+    #[serde(default)]
+    secondary_port: Option<u16>,
     #[serde(default)]
     site: Option<String>,
     /// `None` when the key is absent: the per-type default is applied during
@@ -915,6 +919,7 @@ impl TryFrom<Wire> for Config {
                         ServiceInstance {
                             version: inst.version,
                             port: inst.port,
+                            secondary_port: inst.secondary_port,
                             site: inst.site,
                             enabled,
                             overrides,
@@ -1981,6 +1986,20 @@ fn validate_ports(c: &Config) -> Result<(), ConfigError> {
     if c.db_snapshot_keep == Some(0) {
         return Err(ve(ValidateErrorReason::DbSnapshotKeepZero));
     }
+    if c.services
+        .instances
+        .values()
+        .any(|i| i.secondary_port == Some(0))
+    {
+        return Err(ve(ValidateErrorReason::ServiceSecondaryPortZero));
+    }
+    if c.services
+        .instances
+        .values()
+        .any(|i| i.secondary_port.is_some() && i.secondary_port == i.port)
+    {
+        return Err(ve(ValidateErrorReason::ServiceSecondaryPortEqualsPort));
+    }
     // dns_port == 0 is allowed: 0 means ephemeral and must round-trip
     // (toml_byte_shape::dns_port_zero_round_trips); the zero-port guard
     // lives in the daemon's set_dns_port handler.
@@ -2158,7 +2177,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 43,
+                current: 44,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }
@@ -3650,6 +3669,11 @@ target = \"../../etc/passwd\"\n";
                 .insert((*s).to_string(), ServiceInstance::default());
             c.validate().unwrap_or_else(|e| panic!("rejected {s}: {e}"));
         }
+    }
+
+    #[test]
+    fn clickhouse_is_a_known_single_service() {
+        assert!(KNOWN_SINGLE_SERVICES.contains(&"clickhouse"));
     }
 
     #[test]

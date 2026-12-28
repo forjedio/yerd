@@ -1119,6 +1119,9 @@ pub struct ServiceInstance {
     pub version: Option<String>,
     /// Port override. `None` = the type's default port.
     pub port: Option<u16>,
+    /// A second loopback port, for engines that bind two (`ClickHouse`'s
+    /// native protocol port). `None` = the type's default second port.
+    pub secondary_port: Option<u16>,
     /// The linked site name, for a per-site instance (`Some("blog")` for a
     /// `"reverb:blog"` key); `None` for a single-instance engine.
     pub site: Option<String>,
@@ -1140,6 +1143,7 @@ impl Default for ServiceInstance {
         Self {
             version: None,
             port: None,
+            secondary_port: None,
             site: None,
             enabled: true,
             overrides: BTreeMap::new(),

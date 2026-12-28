@@ -7,7 +7,7 @@ même [démon `yerdd`](./daemon) qui fait déjà tourner vos sites, PHP, HTTPS e
 DNS. Pas de Docker, pas de conteneurs, pas de VM. Un seul `yerd status` affiche
 toute la pile.
 
-Les sept moteurs :
+Les huit moteurs :
 
 | Service | `id` | Type | Port par défaut |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Les sept moteurs :
 | MariaDB | `mariadb` | Base de données SQL | 3306 |
 | PostgreSQL | `postgres` | Base de données SQL | 5432 |
 | MongoDB | `mongodb` | Base de données orientée documents | 27017 |
+| ClickHouse | `clickhouse` | Base de données analytique (orientée colonnes) | 8123 (HTTP), 9000 (natif) |
 | Meilisearch | `meilisearch` | Index de recherche | 7700 |
 | S3 (versitygw) | `versitygw` | Stockage d'objets compatible S3 | 7070 |
 
@@ -27,10 +28,11 @@ modification. Yerd l'affiche comme `Redis (Valkey)`.
 :::
 
 ::: tip Disponibilité des moteurs
-Les sept moteurs sont entièrement implémentés. Qu'un moteur ou une version
+Les huit moteurs sont entièrement implémentés. Qu'un moteur ou une version
 précis s'installe dépend de la publication d'un build précompilé pour votre
 plateforme dans la distribution hébergée par Yerd (ou, pour MongoDB, dans
-[les téléchargements de MongoDB](#mongodb)) - exécutez `yerd service available`
+[les téléchargements de MongoDB](#mongodb), et pour ClickHouse, dans
+[les versions publiées de ClickHouse sur GitHub](#clickhouse)) - exécutez `yerd service available`
 pour voir ce que vous pouvez installer dès maintenant. MySQL et MariaDB
 partagent le port 3306, donc un seul des deux peut y être activé à la fois.
 :::
@@ -42,9 +44,10 @@ La prise en charge des services suit le même modèle que les
 
 - **Des processus natifs, pas Docker.** Des binaires précompilés sont
   téléchargés à la demande depuis la distribution hébergée par Yerd, puis
-  exécutés sous votre utilisateur sur l'interface de bouclage. MongoDB est
-  l'exception : Yerd télécharge les builds officiels de MongoDB directement
-  depuis MongoDB (voir [MongoDB](#mongodb)).
+  exécutés sous votre utilisateur sur l'interface de bouclage. MongoDB et
+  ClickHouse sont les exceptions : Yerd télécharge leurs builds officiels
+  directement depuis MongoDB (voir [MongoDB](#mongodb)) et depuis les versions
+  publiées de ClickHouse sur GitHub (voir [ClickHouse](#clickhouse)).
 - **Supervisés.** `yerdd` exécute un processus par service activé, le redémarre
   en cas de plantage avec un délai progressif et remonte son état de santé - la
   même base de supervision que les pools PHP
@@ -92,7 +95,8 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   disque en vue d'une réinstallation), ou **Supprimer cette instance** pour un
   Reverb par site.
 - La bande d'informations affiche l'**Adresse** avec **Modifier le port**
-  (appliqué au prochain démarrage), la **Version** avec **Changer** ou, pour
+  (appliqué au prochain démarrage ; pour ClickHouse, la boîte de dialogue
+  contient aussi le port natif), la **Version** avec **Changer** ou, pour
   Reverb, le **Site** avec **Ouvrir**, et l'interrupteur **Démarrer avec Yerd**.
   **Changer** installe la version choisie, redémarre le moteur sur celle-ci et
   supprime les anciens binaires. Les correctifs dépassés ne figurent pas dans
@@ -109,6 +113,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   répertoire de données (vide la première fois que vous utilisez cette
   branche), et les données de l'ancienne branche reviennent si vous y repassez ;
   **Changer** peut donc aussi faire passer MongoDB à une branche plus ancienne.
+  ClickHouse fait de même par branche de versions (`26.3`, `26.8`, ...).
   Les index Meilisearch ne sont pas conservés ; reconstruisez-les avec Laravel
   Scout.
 
@@ -140,6 +145,9 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   nombre d'instantanés sans nom à conserver. Les imports et les instantanés
   affichent leur progression avec un bouton **Annuler**, et les autres actions
   sur les bases attendent qu'ils se terminent.
+  ClickHouse n'a ni bouton **Importer** ni élément **Ouvrir dans Adminer**, ses
+  sauvegardes sont des archives `.zip`, et sa base `default` ne peut être ni
+  supprimée ni écrasée par une restauration (voir [ClickHouse](#clickhouse-databases)).
 
   <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion, Ouvrir dans Adminer et Supprimer la base de données" />
 
@@ -148,7 +156,8 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
 - **Connecter une app Laravel** : le bloc `.env` prêt à l'emploi pour le moteur,
   avec un sélecteur de base de données qui renseigne `DB_DATABASE` pour les
   moteurs SQL, et **Copier pour .env**. MongoDB affiche un bloc fixe (voir
-  [MongoDB](#mongodb)). Une instance Reverb affiche côte à côte sa partie
+  [MongoDB](#mongodb)), et ClickHouse un bloc générique `CLICKHOUSE_*` (voir
+  [ClickHouse](#clickhouse-laravel)). Une instance Reverb affiche côte à côte sa partie
   serveur et sa partie navigateur (Echo).
 
   <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="Une instance Reverb par site dans l'inspecteur Services, avec ses blocs .env serveur et navigateur côte à côte" />
@@ -216,7 +225,8 @@ une build PostgreSQL `full` reste une build `full`.
 
 Yerd recherche de nouveaux correctifs toutes les 12 heures, en même temps que ses
 vérifications PHP, Node et outils, et ne les installe jamais de lui-même. Les
-correctifs MongoDB proviennent du flux de téléchargements de MongoDB. Aucune mise
+correctifs MongoDB proviennent du flux de téléchargements de MongoDB, et les
+correctifs ClickHouse des versions publiées de ClickHouse sur GitHub. Aucune mise
 à jour n'est proposée pour Meilisearch, car chaque version de Meilisearch garde
 son propre répertoire de données : utilisez `change-version` et reconstruisez les
 index.
@@ -226,6 +236,8 @@ index.
 Pour les moteurs SQL (`mysql`, `mariadb`, `postgres`), Yerd peut créer,
 supprimer, lister, sauvegarder, restaurer, importer des bases de données et en
 prendre des instantanés sans que vous ayez besoin d'un client séparé. Le moteur doit être en cours d'exécution.
+ClickHouse (`clickhouse`) prend en charge les mêmes commandes sauf `import`, avec
+des archives `.zip` au lieu de dumps SQL (voir [ClickHouse](#clickhouse-databases)).
 
 ```sh
 yerd db create mysql my_app
@@ -390,6 +402,7 @@ gérées `php` et `composer` :
 | PostgreSQL | `psql`, `pg_dump`, `pg_dumpall`, `pg_restore`, `createdb` |
 | Redis (Valkey) | `valkey-cli` |
 | MongoDB | `mongosh` |
+| ClickHouse | `clickhouse-client` |
 
 Chaque commande exécute le client de la version que Yerd fait tourner : la
 version configurée si elle est installée, sinon la version installée la plus
@@ -419,6 +432,11 @@ Par défaut, les clients se connectent à l'instance de Yerd :
   `--nodb` désactive aussi le port. Il reçoit également les réglages du
   [proxy sortant](./corporate-networks) de Yerd, puisqu'il peut joindre des
   serveurs distants.
+- **clickhouse-client** reçoit `--host 127.0.0.1 --port <port natif>` (9000 par
+  défaut), sauf si vous indiquez vous-même un serveur avec `--host`, `-h`,
+  `--port` ou `--connection`. Le texte qui suit `--query` ou `-q` n'est jamais lu
+  comme une option, donc `clickhouse-client --query 'SELECT 1'` atteint toujours
+  l'instance de Yerd.
 
 Vos propres réglages l'emportent toujours : une option `-h`, `-S` ou
 `--protocol` explicite, un `host` ou un `socket` dans la section `[client]` de
@@ -439,6 +457,7 @@ mysqldump -u root my_app > my_app.sql
 psql my_app
 valkey-cli ping
 mongosh --eval 'db.runCommand({ ping: 1 })'
+clickhouse-client --query 'SELECT version()'
 ```
 
 Si vous avez créé un rôle Postgres correspondant à votre nom d'utilisateur
@@ -516,8 +535,8 @@ et tous deux sont lus **après** les réglages de Yerd :
 ```
 
 `<state>` vaut `~/Library/Application Support/io.yerd.Yerd` sur macOS et
-`~/.local/state/yerd` sur Linux. L'extension est `.cnf` pour MySQL/MariaDB et
-`.conf` pour PostgreSQL et Redis, car la directive d'inclusion de MySQL ne lit
+`~/.local/state/yerd` sur Linux. L'extension est `.cnf` pour MySQL/MariaDB,
+`.xml` pour ClickHouse et `.conf` pour PostgreSQL et Redis, car la directive d'inclusion de MySQL ne lit
 que les fichiers `*.cnf`.
 
 La configuration générée se termine par l'inclusion native du moteur :
@@ -525,13 +544,16 @@ La configuration générée se termine par l'inclusion native du moteur :
 Redis/Valkey n'a pas de forme répertoire - deux lignes `include` explicites
 qui nomment les deux fichiers dans l'ordre. Chacune de ces inclusions lit ses
 fichiers en dernier et dans l'ordre des noms, d'où vient la priorité.
+ClickHouse n'a besoin d'aucune ligne d'inclusion : il fusionne de lui-même chaque
+`conf.d/*.xml` situé à côté de sa configuration, dans l'ordre des noms.
 
 **Priorité :** `50-local` l'emporte sur `10-yerd`, qui l'emporte sur les valeurs
 par défaut de Yerd.
 
 ::: info Moteurs pris en charge
-`mysql`, `mariadb`, `postgres` et `redis`. Meilisearch, MongoDB et S3
-(versitygw) prennent leurs réglages dans des options de ligne de commande et des
+`mysql`, `mariadb`, `postgres`, `redis` et `clickhouse` (ClickHouse n'accepte
+que des réglages serveur de premier niveau ; voir [ClickHouse](#clickhouse-overrides)).
+Meilisearch, MongoDB et S3 (versitygw) prennent leurs réglages dans des options de ligne de commande et des
 variables d'environnement plutôt que dans un fichier de configuration, ils
 refusent donc avec `does not support configuration overrides` (il en va de même
 pour les serveurs d'application par site comme Reverb). Dans l'application de
@@ -808,6 +830,233 @@ MONGODB_DATABASE=your_database
 ```
 
 <ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="MongoDB 8.0.38 sélectionné sur la page Services, son inspecteur affichant l'adresse 127.0.0.1:27017 et la carte Connecter avec le bloc .env de laravel-mongodb" />
+
+## ClickHouse {#clickhouse}
+
+Le service `clickhouse` exécute le serveur **ClickHouse**, une base de données
+orientée colonnes pour l'analytique, sur `127.0.0.1` : son interface HTTP sur le
+port `8123` et son protocole natif sur le port `9000`. L'installation place
+`clickhouse-client` dans votre PATH.
+
+```sh
+yerd service available                     # every LTS line plus the newest stable line
+yerd service install clickhouse 26.8.78.4  # download, verify, install and start
+clickhouse-client --query 'SELECT version()'
+```
+
+::: info Téléchargé depuis les versions publiées de ClickHouse sur GitHub
+Yerd n'héberge rien pour ClickHouse. Chaque installation télécharge la build
+officielle et non modifiée de ClickHouse directement depuis ses versions publiées
+sur GitHub (`api.github.com` pour la liste des versions, `github.com` et
+`release-assets.githubusercontent.com` pour le téléchargement), en passant par
+les réglages du [proxy sortant](./corporate-networks) de Yerd, et la vérifie
+avec l'empreinte SHA-256 que GitHub publie pour elle avant de l'installer. Une
+build qui échoue à cette vérification interrompt l'installation.
+:::
+
+### Versions {#clickhouse-versions}
+
+La liste des versions propose **chaque branche LTS ainsi que la branche stable
+la plus récente**, chacune à son dernier correctif (par exemple `26.3` et `26.8`
+LTS et `26.12` stable). Yerd la lit sur la première page des versions publiées
+de ClickHouse sur GitHub et la met en cache pendant 15 minutes. GitHub autorise
+60 requêtes non authentifiées par heure depuis un même réseau ; une fois cette
+limite atteinte, Yerd continue d'afficher la dernière liste mise en cache, même
+si elle a plus de 15 minutes, et ne signale la limite que s'il n'a aucune liste
+en cache. La première page couvre à peu près les dernières semaines de
+publications : une branche sans nouveau correctif pendant cette période
+disparaît donc de la liste jusqu'à son prochain correctif. Une version que vous
+avez déjà continue de tourner, et ses données ne sont pas touchées.
+
+En CLI, `install`, `change-version` et `add` prennent une version exacte issue de
+`yerd service available`. Dans [`.yerd.toml`](./project-file), épinglez plutôt
+une branche :
+
+```toml
+[services]
+clickhouse = "26.8"
+```
+
+Chaque version installée occupe environ **770 Mo** sur macOS et **550 Mo** sur
+Linux. Sur macOS, le binaire téléchargé se décompresse lui-même à sa première
+exécution : Yerd l'exécute donc une fois pendant l'installation, qui a besoin
+brièvement d'environ **1,7 Go** pendant ce temps.
+
+### Ports {#clickhouse-ports}
+
+ClickHouse écoute sur deux ports de bouclage, chacun avec son propre réglage :
+
+- **HTTP** (`8123`) : le port du service, modifié avec
+  `yerd service set-port clickhouse <port>`. Les apps Laravel et la plupart des
+  bibliothèques clientes HTTP utilisent celui-ci.
+- **Natif** (`9000`) : le port qu'utilisent `clickhouse-client` et les commandes
+  `yerd db`, modifié avec `yerd service set-port clickhouse <port> --native`. Il
+  est stocké sous `secondary_port` dans le
+  [fichier de configuration](../reference/configuration#services-id).
+
+Quand vous ajoutez ClickHouse et que `9000` est déjà occupé, Yerd choisit à la
+place le prochain port libre, comme pour le port HTTP. Dans l'application de
+bureau, **Modifier le port** affiche les deux. Comme tout changement de port, un
+nouveau port s'applique au prochain démarrage. `yerd services` affiche les deux
+ports sous la forme `8123/9000`. Les ports des protocoles MySQL et PostgreSQL de
+ClickHouse ne sont jamais ouverts.
+
+### Données et changements de version {#clickhouse-data}
+
+Les données se trouvent dans un répertoire par branche (`data-26.3`,
+`data-26.8`, ... sous `<data>/services/clickhouse/`). Passer à une autre branche,
+plus récente ou plus ancienne, utilise le répertoire de données propre à cette
+branche, vide sauf si vous l'avez déjà utilisée ; les données de l'ancienne
+branche restent sur le disque et reviennent si vous y repassez. Yerd ne migre pas
+les données d'une branche à l'autre. Un correctif plus récent de la même branche
+conserve les données.
+
+`yerd service uninstall clickhouse <version>` conserve le répertoire de données ;
+`--purge` supprime le répertoire de données de cette branche.
+
+### Mémoire {#clickhouse-memory}
+
+Par défaut, ClickHouse se dimensionne pour un serveur ; Yerd le plafonne donc pour
+un ordinateur portable :
+
+| Réglage | Valeur par défaut de Yerd |
+|---|---|
+| `max_server_memory_usage` | 2 Gio (`2147483648`) |
+| `mark_cache_size` | 256 Mio (`268435456`) |
+| `index_mark_cache_size` | 64 Mio (`67108864`) |
+| `uncompressed_cache_size` | 16 Mio (`16777216`) |
+
+Pour lui donner plus de marge, définissez une valeur en octets et redémarrez :
+
+```sh
+yerd service set clickhouse max_server_memory_usage 4294967296
+yerd service restart clickhouse
+```
+
+### Surcharges de configuration {#clickhouse-overrides}
+
+ClickHouse accepte les [surcharges de configuration](#service-configuration-overrides)
+en XML : `yerd service set` les rend dans `conf.d/10-yerd.xml`, et vos propres
+modifications manuelles vont dans `conf.d/50-local.xml`. ClickHouse fusionne
+lui-même les deux, dans cet ordre, après la configuration de Yerd.
+
+`yerd service set` n'accepte que des **réglages serveur de premier niveau**,
+chacun rendu sous la forme d'un élément `<name>value</name>`. Un nom à points est
+refusé : `logger.level` (et tout ce qui se trouve sous `logger`) parce que Yerd
+gère le journal, et tout autre, comme `merge_tree.parts_to_throw_insert`, avec
+une indication de le placer plutôt dans `50-local.xml` sous forme de XML
+imbriqué :
+
+```xml
+<clickhouse>
+    <merge_tree>
+        <parts_to_throw_insert>500</parts_to_throw_insert>
+    </merge_tree>
+    <profiles>
+        <default>
+            <max_threads>2</max_threads>
+        </default>
+    </profiles>
+</clickhouse>
+```
+
+Les réglages de requête et d'utilisateur (`max_memory_usage`, `max_threads`, ...)
+vont sous `<profiles><default>` dans `50-local.xml`, comme ci-dessus : définis au
+premier niveau, ils empêchent ClickHouse de démarrer.
+
+Yerd gère ces noms de premier niveau : `yerd service set` les refuse donc, et
+`yerd doctor` avertit quand `50-local.xml` en définit un : `http_port`,
+`tcp_port`, `https_port`, `tcp_port_secure`, `mysql_port`, `postgresql_port`,
+`interserver_http_port`, `interserver_https_port`, `grpc_port`, `prometheus`,
+`keeper_server`, `listen_host`, `interserver_listen_host`, `path`, `tmp_path`,
+`user_files_path`, `format_schema_path`, `logger`, `users`, `users_config`,
+`user_directories`, `include_from` et `backups`. `yerd doctor` avertit aussi
+quand l'imbrication de `50-local.xml` n'est pas équilibrée.
+
+### Bases de données et sauvegardes {#clickhouse-databases}
+
+ClickHouse n'a ni utilisateur ni mot de passe à configurer : l'instance de Yerd a
+l'utilisateur `default` avec un mot de passe vide, joignable uniquement depuis
+`127.0.0.1`.
+
+::: warning Tout programme de cette machine peut l'interroger
+Le port HTTP (`8123`) est lié à `127.0.0.1` et l'utilisateur `default` n'a pas
+de mot de passe : n'importe quel processus local peut donc y exécuter des
+requêtes. Une page web ouverte dans votre navigateur peut aussi lui envoyer des
+requêtes, car ClickHouse accepte du SQL dans le corps d'un simple POST. Ne
+chargez pas de données de production ni de secrets que vous ne pouvez pas vous
+permettre de perdre, et laissez ClickHouse arrêté quand vous ne l'utilisez pas.
+:::
+
+Les commandes [`yerd db`](../reference/cli/db) et la carte **Bases de données**
+de l'application de bureau listent, créent et suppriment les bases ClickHouse.
+`system`, `information_schema` et `INFORMATION_SCHEMA` sont masquées. `default`
+est listée, mais ne peut être ni supprimée ni écrasée par une restauration (vous
+pouvez en prendre un instantané ou la sauvegarder). Les noms qui se terminent
+par `__yerd_old` sont réservés aux restaurations et refusés à la création comme
+à la restauration ; une `<name>__yerd_old` laissée par une restauration
+interrompue est listée comme n'importe quelle autre base et peut être supprimée
+normalement.
+
+Les instantanés, les sauvegardes dans un fichier et les restaurations depuis un
+fichier utilisent les commandes `BACKUP` et `RESTORE` propres à ClickHouse : ce
+sont donc des archives `.zip` plutôt que des dumps SQL :
+
+```sh
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # any Yerd archive restores under any name
+```
+
+Une restauration remplace la base après avoir enregistré un instantané de son
+état actuel, comme pour les moteurs SQL. Yerd renomme la base existante en
+`<name>__yerd_old`, restaure l'archive sous le vrai nom, puis supprime
+l'ancienne copie. Si ClickHouse refuse l'archive ou si la restauration échoue,
+Yerd supprime la copie partielle et redonne son nom à l'ancienne base. Si ce
+renommage échoue (par exemple parce qu'une base nommée `<name>` existe de
+nouveau), l'ancienne base reste sous le nom `<name>__yerd_old` et l'erreur la
+nomme. Une restauration refuse de réutiliser une base `<name>` existante : une
+base qui existe déjà sous ce nom au moment où la restauration la crée n'est pas
+touchée, mais une base créée par un autre client juste entre une restauration
+échouée et le nettoyage de Yerd peut encore être supprimée ; ne créez donc pas
+`<name>` pendant sa restauration. Une restauration d'instantané (depuis
+l'application de bureau ou avec `yerd db snapshot restore`) s'exécute comme un
+job, et si la suppression de `<name>__yerd_old` échoue, le journal du job
+affiche un avertissement. Une restauration depuis un fichier
+(**Restaurer depuis un fichier…** dans l'application de bureau ou
+`yerd db restore`) n'a pas de journal de job : elle signale quand même un succès
+et l'échec n'apparaît que dans le journal du daemon. Après une restauration
+depuis un fichier, vérifiez donc dans la liste des bases (ou avec
+`yerd db list`) qu'il ne reste pas de `<name>__yerd_old`. Si une
+`<name>__yerd_old` existe déjà (une restauration annulée la nomme dans son
+avertissement), la restauration suivante de `<name>` est refusée avant tout
+instantané ; sauvegardez-la avec `yerd db backup` si vous avez besoin de ses
+données, puis supprimez-la avec `yerd db drop` avant de réessayer. Une base dont
+le moteur ne peut pas être renommé (comme `Memory`) ne peut pas être écrasée par
+une restauration, et rien n'est modifié. Une restauration n'accepte que les
+archives `.zip` produites par la sauvegarde ou l'instantané ClickHouse de Yerd :
+toute autre archive zip, comme un `BACKUP` ClickHouse fait en dehors de Yerd,
+est refusée avant que la base ne soit touchée. Il n'y a pas d'import `.sql`
+(`yerd db import` refuse ClickHouse), et [Adminer](./tooling#adminer) n'ouvre
+pas les bases ClickHouse.
+
+### Connecter une app Laravel {#clickhouse-laravel}
+
+Laravel n'a pas de pilote ClickHouse intégré : vous communiquez donc avec lui via
+le paquet client ClickHouse de votre choix. La carte **Connecter** de
+l'application de bureau affiche un bloc générique pour l'interface HTTP, avec la
+base de données que vous choisissez :
+
+```ini
+CLICKHOUSE_HOST=127.0.0.1
+CLICKHOUSE_PORT=8123
+CLICKHOUSE_USERNAME=default
+CLICKHOUSE_PASSWORD=
+CLICKHOUSE_DATABASE=default
+```
+
+Consultez la documentation de votre paquet pour connaître les noms de variables
+qu'il lit.
 
 ## PostgreSQL : builds de base et PostGIS (`full`) {#postgresql-base-and-postgis-full-builds}
 

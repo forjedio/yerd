@@ -54,6 +54,10 @@ pub enum OverrideDialect {
     PostgresConf,
     /// Redis / Valkey config: bare `name value` lines.
     RedisConf,
+    /// `ClickHouse` XML config: each override is a top-level element of the
+    /// `<clickhouse>` root, in a file `ClickHouse` merges itself from the
+    /// `conf.d` directory beside its main config.
+    ClickHouseXml,
 }
 
 /// The dialect a service type accepts overrides in, or `None` when it accepts
@@ -70,19 +74,22 @@ pub fn dialect_for(type_id: &str) -> Option<OverrideDialect> {
         "mysql" | "mariadb" => Some(OverrideDialect::MyCnf),
         "postgres" => Some(OverrideDialect::PostgresConf),
         "redis" => Some(OverrideDialect::RedisConf),
+        "clickhouse" => Some(OverrideDialect::ClickHouseXml),
         _ => None,
     }
 }
 
 /// File extension for a dialect's sidecar override files.
 ///
-/// `MyCnf` is `cnf` because `!includedir` reads only `*.cnf` on Unix; the
-/// other two are plain `conf`.
+/// `MyCnf` is `cnf` because `!includedir` reads only `*.cnf` on Unix, and
+/// `ClickHouseXml` is `xml` because `ClickHouse` reads a `.conf` file in its
+/// `conf.d` as YAML unless it starts with `<`; the other two are plain `conf`.
 #[must_use]
 pub const fn file_ext(dialect: OverrideDialect) -> &'static str {
     match dialect {
         OverrideDialect::MyCnf => "cnf",
         OverrideDialect::PostgresConf | OverrideDialect::RedisConf => "conf",
+        OverrideDialect::ClickHouseXml => "xml",
     }
 }
 
@@ -165,6 +172,60 @@ const RESERVED_REDIS_CONF: &[(&str, &str)] = &[
     ("unixsocket", "Yerd owns this service's socket path"),
 ];
 
+/// `ClickHouse` top-level server settings Yerd owns, paired with a hint naming
+/// the typed path that manages each. Matched case-insensitively.
+const RESERVED_CLICKHOUSE_XML: &[(&str, &str)] = &[
+    (
+        "http_port",
+        "the port is managed with `yerd service set-port <service>`",
+    ),
+    (
+        "tcp_port",
+        "the native port is managed with `yerd service set-port <service> <port> --native`",
+    ),
+    ("https_port", CLICKHOUSE_LISTENER_HINT),
+    ("tcp_port_secure", CLICKHOUSE_LISTENER_HINT),
+    ("mysql_port", CLICKHOUSE_LISTENER_HINT),
+    ("postgresql_port", CLICKHOUSE_LISTENER_HINT),
+    ("interserver_http_port", CLICKHOUSE_LISTENER_HINT),
+    ("interserver_https_port", CLICKHOUSE_LISTENER_HINT),
+    ("grpc_port", CLICKHOUSE_LISTENER_HINT),
+    ("prometheus", CLICKHOUSE_LISTENER_HINT),
+    (
+        "keeper_server",
+        "Yerd runs a single ClickHouse server without Keeper",
+    ),
+    ("listen_host", "Yerd pins this service to loopback"),
+    ("interserver_listen_host", "Yerd pins this service to loopback"),
+    ("path", "Yerd owns this service's data directory"),
+    ("tmp_path", "Yerd owns this service's data directory"),
+    ("user_files_path", "Yerd owns this service's data directory"),
+    ("format_schema_path", "Yerd owns this service's data directory"),
+    (
+        "logger",
+        "Yerd owns the log path: read it with `yerd service logs <service>`",
+    ),
+    ("users", CLICKHOUSE_USERS_HINT),
+    ("users_config", CLICKHOUSE_USERS_HINT),
+    ("user_directories", CLICKHOUSE_USERS_HINT),
+    ("include_from", INCLUDE_HINT),
+    (
+        "backups",
+        "Yerd points backups at its snapshots directory for `yerd db snapshot` and `yerd db backup`",
+    ),
+];
+
+/// Shared hint for the `ClickHouse` listeners Yerd leaves closed.
+const CLICKHOUSE_LISTENER_HINT: &str = "Yerd opens only the HTTP and native ports, on loopback";
+
+/// Shared hint for the `ClickHouse` user and access settings.
+const CLICKHOUSE_USERS_HINT: &str =
+    "Yerd configures the passwordless default user, reachable over loopback only";
+
+/// Hint for a dotted `ClickHouse` override name whose first segment is not
+/// itself reserved: managed overrides render top-level elements only.
+const CLICKHOUSE_NESTED_HINT: &str = "Yerd's override file sets top-level server settings only; put nested settings such as merge_tree.parts_to_throw_insert, and query settings such as max_memory_usage under <profiles><default>, in 50-local.xml";
+
 /// Shared hint for the include directives: chain-loading further files from a
 /// managed override would reopen the injection boundary this module closes.
 const INCLUDE_HINT: &str =
@@ -190,25 +251,36 @@ const INCLUDE_HINT: &str =
 /// loopback-only binding. `mysqld` matches option names case-sensitively, so
 /// there the folding only turns a would-be "unknown variable" start failure into
 /// a refusal at set time.
+///
+/// `ClickHouseXml` overrides render as top-level elements of `<clickhouse>`, so
+/// a dotted name is always refused: when its first segment is reserved (such as
+/// `logger.level`) the hint is that entry's, otherwise it points nested settings
+/// at the hand-edited `50-local.xml`.
 #[must_use]
 pub fn reserved(dialect: OverrideDialect, name: &str) -> Option<&'static str> {
-    let table = match dialect {
-        OverrideDialect::MyCnf => RESERVED_MY_CNF,
-        OverrideDialect::PostgresConf => RESERVED_POSTGRES_CONF,
-        OverrideDialect::RedisConf => RESERVED_REDIS_CONF,
-    };
-    let needle = match dialect {
-        OverrideDialect::MyCnf => name.replace('-', "_"),
-        OverrideDialect::PostgresConf | OverrideDialect::RedisConf => name.to_owned(),
-    };
+    match dialect {
+        OverrideDialect::MyCnf => {
+            let needle = name.replace('-', "_");
+            RESERVED_MY_CNF
+                .iter()
+                .find(|(n, _)| n.replace('-', "_").eq_ignore_ascii_case(&needle))
+                .map(|(_, hint)| *hint)
+        }
+        OverrideDialect::PostgresConf => lookup(RESERVED_POSTGRES_CONF, name),
+        OverrideDialect::RedisConf => lookup(RESERVED_REDIS_CONF, name),
+        OverrideDialect::ClickHouseXml => match name.split_once('.') {
+            Some((first, _)) => {
+                Some(lookup(RESERVED_CLICKHOUSE_XML, first).unwrap_or(CLICKHOUSE_NESTED_HINT))
+            }
+            None => lookup(RESERVED_CLICKHOUSE_XML, name),
+        },
+    }
+}
+
+fn lookup(table: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
     table
         .iter()
-        .find(|(n, _)| match dialect {
-            OverrideDialect::MyCnf => n.replace('-', "_").eq_ignore_ascii_case(&needle),
-            OverrideDialect::PostgresConf | OverrideDialect::RedisConf => {
-                n.eq_ignore_ascii_case(&needle)
-            }
-        })
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
         .map(|(_, hint)| *hint)
 }
 
@@ -256,7 +328,8 @@ pub fn validate_name(name: &str) -> Result<(), OverrideError> {
 /// bare, and Valkey's argument splitter aborts the *entire* config load on an
 /// unbalanced quote, so both `'` and `"` are refused there rather than risk a
 /// service that will not start. `PostgresConf` values always render
-/// single-quoted with `''` escaping, so a quote stays inert and is accepted.
+/// single-quoted with `''` escaping, and `ClickHouseXml` values are
+/// XML-escaped element text, so a quote stays inert there and is accepted.
 ///
 /// # Errors
 /// [`OverrideError::Value`] with the specific [`OverrideValueErrorReason`].
@@ -274,16 +347,26 @@ pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), Overr
     {
         return err(OverrideValueErrorReason::IllegalCharacter);
     }
+    if dialect == OverrideDialect::ClickHouseXml && value.chars().any(is_xml_noncharacter) {
+        return err(OverrideValueErrorReason::IllegalCharacter);
+    }
     let quoted = match dialect {
         OverrideDialect::MyCnf | OverrideDialect::RedisConf => {
             value.chars().any(|c| matches!(c, '\'' | '"'))
         }
-        OverrideDialect::PostgresConf => false,
+        OverrideDialect::PostgresConf | OverrideDialect::ClickHouseXml => false,
     };
     if quoted {
         return err(OverrideValueErrorReason::Quote);
     }
     Ok(())
+}
+
+/// U+FFFE and U+FFFF, which XML 1.0 forbids anywhere in a document. Its other
+/// forbidden characters are C0 controls, refused for every dialect, and lone
+/// surrogates, which a `str` cannot hold.
+fn is_xml_noncharacter(c: char) -> bool {
+    matches!(c, '\u{FFFE}' | '\u{FFFF}')
 }
 
 /// Render the managed sidecar (`10-yerd.<ext>`) body for a dialect: a header
@@ -295,14 +378,27 @@ pub fn validate_value(dialect: OverrideDialect, value: &str) -> Result<(), Overr
 /// [`reserved`] directive are skipped defensively - this renderer runs after
 /// the set-time and load-time checks, so nothing malformed can reach a
 /// generated file even if a bad entry slips through. Values are trimmed.
+///
+/// `ClickHouseXml` renders an XML comment header and one escaped
+/// `<name>value</name>` element per override inside a `<clickhouse>` root.
 #[must_use]
 pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, String>) -> String {
     let ext = file_ext(dialect);
-    let mut out = format!(
-        "# Managed by Yerd — regenerated on every start; do not edit by hand.\n\
-         # Set these with `yerd service set <service> <key> <value>`.\n\
-         # Your own edits belong in 50-local.{ext} beside this file.\n"
-    );
+    let mut out = match dialect {
+        OverrideDialect::ClickHouseXml => String::from(
+            "<!-- Managed by Yerd: regenerated on every start; do not edit by hand.\n     \
+             Set these with `yerd service set <service> <key> <value>`.\n     \
+             Your own edits belong in 50-local.xml beside this file. -->\n\
+             <clickhouse>\n",
+        ),
+        OverrideDialect::MyCnf | OverrideDialect::PostgresConf | OverrideDialect::RedisConf => {
+            format!(
+                "# Managed by Yerd — regenerated on every start; do not edit by hand.\n\
+                 # Set these with `yerd service set <service> <key> <value>`.\n\
+                 # Your own edits belong in 50-local.{ext} beside this file.\n"
+            )
+        }
+    };
     if dialect == OverrideDialect::MyCnf {
         out.push_str("[mysqld]\n");
     }
@@ -314,23 +410,52 @@ pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, Str
             continue;
         }
         let value = value.trim();
-        out.push_str(name);
         match dialect {
             OverrideDialect::MyCnf => {
+                out.push_str(name);
                 out.push_str(" = ");
                 out.push_str(value);
             }
             OverrideDialect::PostgresConf => {
+                out.push_str(name);
                 out.push_str(" = '");
                 out.push_str(&value.replace('\'', "''"));
                 out.push('\'');
             }
             OverrideDialect::RedisConf => {
+                out.push_str(name);
                 out.push(' ');
                 out.push_str(value);
             }
+            OverrideDialect::ClickHouseXml => {
+                out.push_str("    <");
+                out.push_str(name);
+                out.push('>');
+                out.push_str(&xml_escape(value));
+                out.push_str("</");
+                out.push_str(name);
+                out.push('>');
+            }
         }
         out.push('\n');
+    }
+    if dialect == OverrideDialect::ClickHouseXml {
+        out.push_str("</clickhouse>\n");
+    }
+    out
+}
+
+/// Escape text for use as XML element content: `&`, `<` and `>`.
+#[must_use]
+pub fn xml_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            other => out.push(other),
+        }
     }
     out
 }
@@ -345,10 +470,15 @@ pub fn render_managed(dialect: OverrideDialect, overrides: &BTreeMap<String, Str
 /// include ordering cannot deliver: last-wins holds for scalar directives, but
 /// `plugin-load-add` and Redis' `save` accumulate instead of replacing, and for
 /// `PostgresConf` an `ALTER SYSTEM` write outranks every included file.
+///
+/// `ClickHouseXml` gets the explanation as an XML comment plus an empty
+/// `<clickhouse>` root, because `ClickHouse` refuses to start on an empty or
+/// rootless file in `conf.d`.
 #[must_use]
 pub fn render_local_stub(dialect: OverrideDialect) -> String {
     let ext = file_ext(dialect);
     let (syntax, notes) = match dialect {
+        OverrideDialect::ClickHouseXml => return CLICKHOUSE_LOCAL_STUB.to_owned(),
         OverrideDialect::MyCnf => (
             "name = value",
             "# Accumulating directives (plugin-load-add) append rather than replace,\n\
@@ -383,6 +513,26 @@ pub fn render_local_stub(dialect: OverrideDialect) -> String {
     )
 }
 
+/// The hand-edit sidecar for `ClickHouseXml`. The comment must never contain
+/// `--`, which XML forbids inside a comment.
+const CLICKHOUSE_LOCAL_STUB: &str = "<!--
+  Your own overrides. This file belongs to you: Yerd created it once and
+  never rewrites it, so hand edits survive restarts.
+
+  ClickHouse merges it after its main config and after 10-yerd.xml, so a
+  setting here wins. Put server settings as elements inside the clickhouse
+  root below. Query and user settings (max_memory_usage, max_threads) belong
+  under profiles, then default, inside that root.
+
+  Restart the service to apply: `yerd service restart <service>`
+
+  Settings Yerd manages itself (the ports, data paths, logging, users,
+  backups, loopback binding) are still refused here: `yerd doctor` flags them.
+-->
+<clickhouse>
+</clickhouse>
+";
+
 /// Scan a hand-edited `50-local.<ext>` file for entries `yerd doctor` should
 /// flag: a directive Yerd manages itself, or a line that is not a directive at
 /// all for this dialect.
@@ -390,8 +540,15 @@ pub fn render_local_stub(dialect: OverrideDialect) -> String {
 /// Blank lines, comments (`#`, plus `;` for `MyCnf`), and `MyCnf` group
 /// headers and `!include` lines are skipped. Semantic validity is still the
 /// engine's problem: this reports shape, not meaning.
+///
+/// `ClickHouseXml` files are scanned as XML instead: a reserved element that
+/// is a direct child of the root is flagged at its line, and unbalanced
+/// nesting is reported once as malformed.
 #[must_use]
 pub fn scan_local(dialect: OverrideDialect, content: &str) -> Vec<LocalOverrideIssue> {
+    if dialect == OverrideDialect::ClickHouseXml {
+        return scan_local_xml(content);
+    }
     let mut issues = Vec::new();
     for (index, raw) in content.lines().enumerate() {
         let line = raw.trim();
@@ -444,6 +601,7 @@ fn local_line_key(dialect: OverrideDialect, line: &str) -> Option<&str> {
             let (key, value) = line.split_once(char::is_whitespace)?;
             (key.trim(), value.trim())
         }
+        OverrideDialect::ClickHouseXml => return None,
     };
     if validate_name(key).is_err() {
         return None;
@@ -452,6 +610,93 @@ fn local_line_key(dialect: OverrideDialect, line: &str) -> Option<&str> {
         return None;
     }
     Some(key)
+}
+
+/// A minimal tag scan of a hand-edited `50-local.xml`: comments, `<?...?>`
+/// and other `<!...>` markup are skipped, a self-closing tag never changes the
+/// depth, and a reserved element opened as a direct child of the root is
+/// flagged. There is no CDATA handling or close-tag matching: one `Malformed`
+/// is reported when the nesting does not balance.
+fn scan_local_xml(content: &str) -> Vec<LocalOverrideIssue> {
+    let mut issues = Vec::new();
+    let mut depth: usize = 0;
+    let mut underflow_line = None;
+    let mut line = 1;
+    let mut rest = content;
+    while let Some(open) = rest.find('<') {
+        let (before, tag_start) = rest.split_at(open);
+        line += before.matches('\n').count();
+        let (skipped, after) = match markup_end(tag_start) {
+            Some(end) => tag_start.split_at(end),
+            None => (tag_start, ""),
+        };
+        let tag_line = line;
+        line += skipped.matches('\n').count();
+        rest = after;
+        if skipped.starts_with("<!") || skipped.starts_with("<?") {
+            continue;
+        }
+        if let Some(closing) = skipped.strip_prefix("</") {
+            if closing.is_empty() {
+                continue;
+            }
+            match depth.checked_sub(1) {
+                Some(next) => depth = next,
+                None => {
+                    underflow_line.get_or_insert(tag_line);
+                }
+            }
+            continue;
+        }
+        let body = skipped.trim_start_matches('<').trim_end_matches('>');
+        let name: String = body
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != '/')
+            .collect();
+        if name.is_empty() {
+            continue;
+        }
+        if depth == 1 {
+            if let Some(hint) = reserved(OverrideDialect::ClickHouseXml, &name) {
+                issues.push(LocalOverrideIssue {
+                    line: tag_line,
+                    key: Some(name),
+                    problem: LocalOverrideProblem::Reserved { hint },
+                });
+            }
+        }
+        if !body.ends_with('/') {
+            depth += 1;
+        }
+    }
+    let malformed_line = match underflow_line {
+        Some(at) => Some(at),
+        None if depth != 0 => Some(content.lines().count().max(1)),
+        None => None,
+    };
+    if let Some(line) = malformed_line {
+        issues.push(LocalOverrideIssue {
+            line,
+            key: None,
+            problem: LocalOverrideProblem::Malformed,
+        });
+    }
+    issues
+}
+
+/// Byte length of the markup starting at `tag` (which begins with `<`),
+/// through its terminator, or `None` when it never ends.
+fn markup_end(tag: &str) -> Option<usize> {
+    let terminator = if tag.starts_with("<!--") {
+        "-->"
+    } else if tag.starts_with("<?") {
+        "?>"
+    } else {
+        ">"
+    };
+    tag.get(1..)
+        .and_then(|t| t.find(terminator))
+        .map(|at| at + 1 + terminator.len())
 }
 
 /// One thing wrong with a line of a hand-edited `50-local.<ext>` file.
@@ -1005,6 +1250,188 @@ mod tests {
                 LocalOverrideProblem::Malformed,
                 "{content:?}"
             );
+        }
+    }
+
+    #[test]
+    fn clickhouse_xml_dialect_facts() {
+        assert_eq!(
+            dialect_for("clickhouse"),
+            Some(OverrideDialect::ClickHouseXml)
+        );
+        assert_eq!(dialect_for("ClickHouse"), None);
+        assert_eq!(file_ext(OverrideDialect::ClickHouseXml), "xml");
+    }
+
+    #[test]
+    fn clickhouse_xml_reservations() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("http_port", Some("set-port <service>`")),
+            ("HTTP_PORT", Some("set-port <service>`")),
+            ("tcp_port", Some("--native")),
+            ("mysql_port", Some("only the HTTP and native ports")),
+            ("Listen_Host", Some("loopback")),
+            ("path", Some("data directory")),
+            ("logger", Some("yerd service logs")),
+            ("logger.level", Some("yerd service logs")),
+            ("LOGGER.level", Some("yerd service logs")),
+            ("users", Some("default user")),
+            ("user_directories", Some("default user")),
+            ("include_from", Some("50-local file")),
+            ("backups", Some("snapshots directory")),
+            ("merge_tree.parts_to_throw_insert", Some("50-local.xml")),
+            ("profiles.default", Some("50-local.xml")),
+            ("max_server_memory_usage", None),
+            ("mark_cache_size", None),
+            ("max_concurrent_queries", None),
+        ];
+        for (name, want) in cases {
+            let got = reserved(OverrideDialect::ClickHouseXml, name);
+            match want {
+                Some(fragment) => assert!(
+                    got.is_some_and(|hint| hint.contains(fragment)),
+                    "{name}: {got:?}"
+                ),
+                None => assert!(got.is_none(), "{name}: {got:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn clickhouse_xml_values_accept_quotes() {
+        for value in ["it's", "\"quoted\"", "a<b&c>d"] {
+            assert!(
+                validate_value(OverrideDialect::ClickHouseXml, value).is_ok(),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn clickhouse_xml_values_refuse_xml_forbidden_characters() {
+        for value in ["a\u{FFFE}b", "\u{FFFF}", "a\u{1}b", "a\u{85}b"] {
+            assert_eq!(
+                validate_value(OverrideDialect::ClickHouseXml, value),
+                Err(OverrideError::Value {
+                    reason: OverrideValueErrorReason::IllegalCharacter
+                }),
+                "{value:?}"
+            );
+        }
+        assert!(validate_value(OverrideDialect::PostgresConf, "a\u{FFFE}b").is_ok());
+        assert!(validate_value(OverrideDialect::ClickHouseXml, "caf\u{e9} \u{FFFD}").is_ok());
+    }
+
+    #[test]
+    fn xml_escape_escapes_markup_characters() {
+        let cases: &[(&str, &str)] = &[
+            ("plain", "plain"),
+            ("a<b", "a&lt;b"),
+            ("a>b", "a&gt;b"),
+            ("a&b", "a&amp;b"),
+            ("&lt;", "&amp;lt;"),
+            ("'\"", "'\""),
+        ];
+        for (input, want) in cases {
+            assert_eq!(xml_escape(input), *want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn render_managed_clickhouse_xml_escapes_and_skips() {
+        let overrides = BTreeMap::from([
+            (
+                "max_server_memory_usage".to_owned(),
+                " 3000000000 ".to_owned(),
+            ),
+            ("display_name".to_owned(), "a<b&c>".to_owned()),
+            ("http_port".to_owned(), "9999".to_owned()),
+            ("logger.level".to_owned(), "debug".to_owned()),
+            (
+                "merge_tree.parts_to_throw_insert".to_owned(),
+                "500".to_owned(),
+            ),
+        ]);
+        let xml = render_managed(OverrideDialect::ClickHouseXml, &overrides);
+        assert!(xml.starts_with("<!--"), "{xml}");
+        assert!(
+            xml.contains(
+                "<clickhouse>\n    <display_name>a&lt;b&amp;c&gt;</display_name>\n    <max_server_memory_usage>3000000000</max_server_memory_usage>\n</clickhouse>\n"
+            ),
+            "{xml}"
+        );
+        assert!(!xml.contains("http_port"), "{xml}");
+        assert!(!xml.contains("logger"), "{xml}");
+        assert!(!xml.contains("merge_tree"), "{xml}");
+    }
+
+    #[test]
+    fn render_managed_clickhouse_xml_of_an_empty_map() {
+        let xml = render_managed(OverrideDialect::ClickHouseXml, &BTreeMap::new());
+        assert!(xml.contains("<clickhouse>\n</clickhouse>"), "{xml}");
+        let comment = xml.split("-->").next().unwrap().trim_start_matches("<!--");
+        assert!(!comment.contains("--"), "{xml}");
+    }
+
+    #[test]
+    fn clickhouse_local_stub_is_valid_xml_with_an_empty_root() {
+        let stub = render_local_stub(OverrideDialect::ClickHouseXml);
+        assert!(stub.starts_with("<!--"), "{stub}");
+        assert!(stub.ends_with("<clickhouse>\n</clickhouse>\n"), "{stub}");
+        let (comment, _) = stub.trim_start_matches("<!--").split_once("-->").unwrap();
+        assert!(!comment.contains("--"), "{stub}");
+        assert!(stub.contains("yerd service restart"));
+        assert!(stub.contains("never rewrites it"));
+        assert!(scan_local(OverrideDialect::ClickHouseXml, &stub).is_empty());
+    }
+
+    #[test]
+    fn scan_local_xml_flags_reserved_children_and_bad_nesting() {
+        type Case<'a> = (&'a str, &'a [(usize, Option<&'a str>)]);
+        let cases: &[Case] = &[
+            ("<clickhouse>\n</clickhouse>\n", &[]),
+            ("", &[]),
+            (
+                "<clickhouse>\n  <http_port>1</http_port>\n</clickhouse>\n",
+                &[(2, Some("http_port"))],
+            ),
+            (
+                "<clickhouse>\n  <logger>\n    <level>debug</level>\n  </logger>\n</clickhouse>\n",
+                &[(2, Some("logger"))],
+            ),
+            (
+                "<clickhouse>\n  <merge_tree>\n    <path>x</path>\n  </merge_tree>\n</clickhouse>\n",
+                &[],
+            ),
+            (
+                "<clickhouse>\n  <!-- <http_port>1</http_port>\n  -->\n</clickhouse>\n",
+                &[],
+            ),
+            (
+                "<?xml version=\"1.0\"?>\n<clickhouse>\n  <tcp_port>9001</tcp_port>\n</clickhouse>\n",
+                &[(3, Some("tcp_port"))],
+            ),
+            (
+                "<clickhouse>\n  <remote_servers/>\n  <listen_host />\n  <max_threads>2</max_threads>\n</clickhouse>\n",
+                &[(3, Some("listen_host"))],
+            ),
+            (
+                "<clickhouse>\n  <max_threads>2</max_threads>\n",
+                &[(2, None)],
+            ),
+            ("</clickhouse>\n", &[(1, None)]),
+        ];
+        for (content, want) in cases {
+            let issues = scan_local(OverrideDialect::ClickHouseXml, content);
+            let got: Vec<(usize, Option<&str>)> = issues
+                .iter()
+                .map(|issue| (issue.line, issue.key.as_deref()))
+                .collect();
+            assert_eq!(got, *want, "{content:?}");
+            for issue in &issues {
+                let reserved_with_hint = matches!(issue.problem, LocalOverrideProblem::Reserved { hint } if !hint.is_empty());
+                assert_eq!(reserved_with_hint, issue.key.is_some(), "{content:?}");
+            }
         }
     }
 

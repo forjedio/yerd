@@ -1,22 +1,24 @@
 //! Local database / cache service supervision and version management for Yerd.
 //!
 //! Installs prebuilt service binaries (from yerd's own hosted distribution, or
-//! for `MongoDB` straight from `MongoDB`'s own release feeds),
+//! for `MongoDB` and `ClickHouse` straight from their own upstream releases),
 //! supervises one instance per engine via the shared `yerd-supervise` state
 //! machine (under the database [`yerd_supervise::supervisor::SupervisorPolicy`]),
 //! and reports their live state. Mirrors `yerd-php` in structure.
 //!
 //! The engines - **Redis (Valkey)**, `MySQL`, `MariaDB`, Postgres, `MongoDB`,
-//! Meilisearch, and the versitygw S3 gateway - are
+//! `ClickHouse`, Meilisearch, and the versitygw S3 gateway - are
 //! implemented end-to-end (supervision, datadir init, config rendering, health
 //! probing, and SQL database administration for the three SQL engines). Whether a
 //! given engine/version installs depends only on whether a prebuilt build is
 //! published in the hosted listing for the platform. `MongoDB` is the exception:
 //! its versions and archives come from `MongoDB`'s downloads feed (see
-//! [`mongodb`]), never the hosted listing.
+//! [`mongodb`]), never the hosted listing, and `ClickHouse` comes from its
+//! official GitHub Releases (see [`clickhouse`]).
 
 #![forbid(unsafe_code)]
 
+pub mod clickhouse;
 pub mod client;
 pub mod config_render;
 pub mod credentials;
@@ -47,9 +49,9 @@ pub use release::{
     resolve_from_listing, Arch, Artifact, Os, LISTING_SCHEMA, SERVICES_BASE_URL,
 };
 pub use service::{
-    DatadirScope, LaunchContext, LaunchPlan, MariaDb, Meilisearch, MongoDb, Multiplicity, MySql,
-    Postgres, ReadinessKind, Redis, ReleaseSource, Reverb, ServiceDefinition, ServiceKind,
-    ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
+    ClickHouse, DatadirScope, LaunchContext, LaunchPlan, MariaDb, Meilisearch, MongoDb,
+    Multiplicity, MySql, Postgres, ReadinessKind, Redis, ReleaseSource, Reverb, ServiceDefinition,
+    ServiceKind, ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
 };
 pub use snapshot::SnapshotError;
 pub use update::{latest_patches, newer_patch, patch_line};

@@ -9,9 +9,10 @@
 //! written through a symlink, symlinks must point inside the tree, hard links
 //! must name a regular file already inside it, and setuid/setgid bits and
 //! group/other write bits are stripped. Integrity is TLS-only (no sha pinning), as for
-//! PHP. `MongoDB` is the exception: it comes from `MongoDB`'s own feed via
-//! [`crate::mongodb_install`], which verifies each archive's SHA-256 and reuses
-//! [`place_install`] and [`extract_tar_gz`] here.
+//! PHP. `MongoDB` and `ClickHouse` are the exceptions: they come from the
+//! vendor's own downloads via [`crate::mongodb_install`] and
+//! [`crate::clickhouse_install`], which verify each download's SHA-256 and
+//! reuse [`place_install`] and [`extract_tar_gz`] here.
 
 use std::path::{Path, PathBuf};
 
@@ -55,7 +56,9 @@ pub(crate) async fn install_lock() -> InstallGuard {
 /// versioned type that reaches install always has one, so `None` is rejected.
 ///
 /// A type whose [`ReleaseSource`] is `MongoDbFeed` is installed from
-/// `MongoDB`'s own feed by [`crate::mongodb_install::install`] instead.
+/// `MongoDB`'s own feed by [`crate::mongodb_install::install`] instead, and
+/// one whose source is `ClickHouseReleases` from `ClickHouse`'s GitHub
+/// releases by [`crate::clickhouse_install::install`].
 pub async fn install(
     service_id: &str,
     server_binary: Option<&str>,
@@ -83,6 +86,16 @@ pub(crate) async fn install_holding_lock(
     if source == Some(ReleaseSource::MongoDbFeed) {
         let host = crate::mongodb_install::host()?;
         return crate::mongodb_install::install(version, dirs, dl, &host).await;
+    }
+    if source == Some(ReleaseSource::ClickHouseReleases) {
+        return crate::clickhouse_install::install(
+            version,
+            dirs,
+            dl,
+            current_os_arch()?,
+            &crate::clickhouse_install::RunVersion,
+        )
+        .await;
     }
 
     let server_binary = server_binary.ok_or_else(|| ServiceError::Unsupported {

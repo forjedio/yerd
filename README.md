@@ -95,7 +95,7 @@ installer, WP-CLI, rustup and Go, installed on demand as standalone binaries.
 <td valign="top">
 
 **🗄️ Native services**<br />
-MySQL, MariaDB, PostgreSQL, MongoDB, Redis (Valkey), Meilisearch, S3-compatible
+MySQL, MariaDB, PostgreSQL, MongoDB, ClickHouse, Redis (Valkey), Meilisearch, S3-compatible
 storage and Laravel Reverb. Create databases, back them up, and snapshot them
 before a risky migration.
 

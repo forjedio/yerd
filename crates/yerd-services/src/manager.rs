@@ -32,6 +32,7 @@ use crate::credentials;
 use crate::error::ServiceError;
 use crate::health::ReadinessProbe;
 use crate::service::{LaunchContext, ReadinessKind, ServiceDefinition};
+use crate::snapshot;
 use crate::version::{self, ServiceVersion};
 
 /// Per-attempt readiness-probe timeout.
@@ -142,6 +143,12 @@ where
     /// to the sidecar file on every start (see [`write_service_config`]); pass an
     /// empty map for a type that accepts none.
     ///
+    /// `secondary_port` is the instance's effective second port for a type
+    /// with one (`ClickHouse`'s native port), `None` otherwise. It is
+    /// preflighted after `port` and handed to the launch plan; the reported
+    /// [`Listen`] stays the primary port. Equal to `port`, it is refused with
+    /// [`ServiceError::PortsEqual`] before anything is spawned.
+    ///
     /// A type that [`uses_root_credentials`](ServiceDefinition::uses_root_credentials)
     /// gets its stored pair loaded (or generated on first start) here, so every
     /// bring-up path (start, restart, change-version, autostart) launches with
@@ -153,12 +160,19 @@ where
         wire_id: &str,
         version: Option<ServiceVersion>,
         port: u16,
+        secondary_port: Option<u16>,
         program_override: Option<PathBuf>,
         cwd: Option<PathBuf>,
         overrides: BTreeMap<String, String>,
     ) -> Result<Listen, ServiceError> {
         if let Some(listen) = self.running_listen(wire_id)? {
             return Ok(listen);
+        }
+        if secondary_port == Some(port) {
+            return Err(ServiceError::PortsEqual {
+                service: wire_id.to_owned(),
+                port,
+            });
         }
 
         let id = def.id();
@@ -172,6 +186,9 @@ where
         }
 
         self.preflight_port(wire_id, port)?;
+        if let Some(secondary) = secondary_port {
+            self.preflight_port(wire_id, secondary)?;
+        }
         let listen = Listen::TcpLoopback(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port));
 
         self.write_launch_files(
@@ -201,6 +218,7 @@ where
             .as_ref()
             .map(|(_, d)| d.clone())
             .unwrap_or_default();
+        let snapshots_root = snapshot::engine_snapshot_dir(&self.dirs.data, id);
         let cmd_builder = || -> Result<StdCommand, ServiceError> {
             let ctx = LaunchContext {
                 port,
@@ -211,6 +229,8 @@ where
                 geo_env: &geo_env,
                 cwd: cwd.as_deref(),
                 credentials: credentials.as_ref(),
+                secondary_port,
+                snapshots_root: &snapshots_root,
             };
             let mut plan = def.plan_launch(&ctx)?;
             set_own_process_group(&mut plan.command);
@@ -347,6 +367,7 @@ where
             &paths.log_path,
             &paths.init_file,
             &preload,
+            &snapshot::engine_snapshot_dir(&self.dirs.data, def.id()),
         ) {
             write_service_config(
                 def,
@@ -456,6 +477,7 @@ where
         wire_id: &str,
         version: Option<ServiceVersion>,
         port: u16,
+        secondary_port: Option<u16>,
         program_override: Option<PathBuf>,
         cwd: Option<PathBuf>,
         overrides: BTreeMap<String, String>,
@@ -466,6 +488,7 @@ where
             wire_id,
             version,
             port,
+            secondary_port,
             program_override,
             cwd,
             overrides,

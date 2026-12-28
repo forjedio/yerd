@@ -25,6 +25,7 @@ use crate::config_render;
 use crate::credentials::RootCredentials;
 use crate::error::ServiceError;
 use crate::mongodb;
+use crate::snapshot::ArchiveKind;
 
 /// The path versitygw answers its health check on (`--health`).
 ///
@@ -65,6 +66,9 @@ pub enum ReleaseSource {
     /// `MongoDB`'s official downloads feeds, read by [`crate::mongodb`]; nothing
     /// is re-hosted by Yerd.
     MongoDbFeed,
+    /// `ClickHouse`'s official GitHub Releases, read by [`crate::clickhouse`];
+    /// nothing is re-hosted by Yerd.
+    ClickHouseReleases,
 }
 
 /// How a service's mutable data is isolated from installed binary versions.
@@ -113,7 +117,7 @@ pub enum ReadinessKind {
 /// The SQL dialect of a database-capable service, returned by
 /// [`ServiceDefinition::as_database`]. A small closed set: the create/drop/list
 /// SQL, identifier quoting, and client/dump/restore argv differ only along these
-/// three engines. Caches and app servers return `None`.
+/// engines. Caches and app servers return `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SqlEngine {
     /// Oracle `MySQL`.
@@ -122,6 +126,8 @@ pub enum SqlEngine {
     MariaDb,
     /// `PostgreSQL`.
     Postgres,
+    /// `ClickHouse`: no dump tool; backups are native `BACKUP`/`RESTORE` zips.
+    ClickHouse,
 }
 
 impl SqlEngine {
@@ -133,16 +139,28 @@ impl SqlEngine {
             SqlEngine::MySql => "mysql",
             SqlEngine::MariaDb => "mariadb",
             SqlEngine::Postgres => "psql",
+            SqlEngine::ClickHouse => "clickhouse-client",
         }
     }
 
-    /// The `bin/` tool that dumps a database to plain SQL on stdout.
+    /// The `bin/` tool that dumps a database to plain SQL on stdout, or `None`
+    /// for an engine without one (`ClickHouse`).
     #[must_use]
-    pub const fn dump_binary(self) -> &'static str {
+    pub const fn dump_binary(self) -> Option<&'static str> {
         match self {
-            SqlEngine::MySql => "mysqldump",
-            SqlEngine::MariaDb => "mariadb-dump",
-            SqlEngine::Postgres => "pg_dump",
+            SqlEngine::MySql => Some("mysqldump"),
+            SqlEngine::MariaDb => Some("mariadb-dump"),
+            SqlEngine::Postgres => Some("pg_dump"),
+            SqlEngine::ClickHouse => None,
+        }
+    }
+
+    /// The archive format of this engine's snapshots and backups.
+    #[must_use]
+    pub const fn archive(self) -> ArchiveKind {
+        match self {
+            SqlEngine::ClickHouse => ArchiveKind::NativeZip,
+            SqlEngine::MySql | SqlEngine::MariaDb | SqlEngine::Postgres => ArchiveKind::SqlDump,
         }
     }
 }
@@ -170,6 +188,12 @@ pub struct LaunchContext<'a> {
     /// [`ServiceDefinition::uses_root_credentials`] is true. Handed to the server
     /// as environment only, never argv, so they stay out of `ps` output.
     pub credentials: Option<&'a RootCredentials>,
+    /// The instance's effective second port, for types with a
+    /// [`ServiceDefinition::default_secondary_port`]; `None` otherwise.
+    pub secondary_port: Option<u16>,
+    /// The engine's snapshot directory (`<data>/snapshots/<id>`), where a
+    /// native-backup engine may write archives.
+    pub snapshots_root: &'a std::path::Path,
 }
 
 /// The concrete launch recipe a [`ServiceDefinition`] produces. The manager
@@ -219,6 +243,12 @@ pub trait ServiceDefinition: Send + Sync + 'static {
 
     /// The default loopback port when the user does not choose one.
     fn default_port(&self) -> u16;
+
+    /// The default of a second loopback port the server binds, or `None` for a
+    /// type that binds one port. The instance's `secondary_port` overrides it.
+    fn default_secondary_port(&self) -> Option<u16> {
+        None
+    }
 
     /// Whether this type installs a downloadable version (DB/cache: yes;
     /// app servers run against a site's PHP: no).
@@ -316,7 +346,10 @@ pub trait ServiceDefinition: Send + Sync + 'static {
     /// Render this type's server config text, or `None` for a type with no config
     /// file (app servers). `preload_libraries` is the manager-resolved
     /// `shared_preload_libraries` list (empty except for a Postgres install that
-    /// ships a preload-required extension).
+    /// ships a preload-required extension). `snapshots_root` is the engine's
+    /// snapshot directory, which `ClickHouse` names as its backups
+    /// `allowed_path`.
+    #[allow(clippy::too_many_arguments)]
     fn render_config(
         &self,
         port: u16,
@@ -325,6 +358,7 @@ pub trait ServiceDefinition: Send + Sync + 'static {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         preload_libraries: &[&str],
+        snapshots_root: &std::path::Path,
     ) -> Option<String> {
         let _ = (
             port,
@@ -333,6 +367,7 @@ pub trait ServiceDefinition: Send + Sync + 'static {
             log_path,
             init_file,
             preload_libraries,
+            snapshots_root,
         );
         None
     }
@@ -395,8 +430,9 @@ pub struct ServiceRegistry {
 }
 
 impl ServiceRegistry {
-    /// The built-in registry: the database/cache/search engines, `MongoDB`, the
-    /// versitygw S3 gateway, and the Reverb per-site app server.
+    /// The built-in registry: the database/cache/search engines, `MongoDB`,
+    /// `ClickHouse`, the versitygw S3 gateway, and the Reverb per-site app
+    /// server.
     #[must_use]
     pub fn builtin() -> Self {
         Self {
@@ -406,6 +442,7 @@ impl ServiceRegistry {
                 Arc::new(MariaDb),
                 Arc::new(Postgres),
                 Arc::new(MongoDb),
+                Arc::new(ClickHouse),
                 Arc::new(Meilisearch),
                 Arc::new(VersityGw),
                 Arc::new(Reverb),
@@ -504,6 +541,7 @@ impl ServiceDefinition for Redis {
         log_path: &std::path::Path,
         _init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_redis_conf(port, datadir, log_path))
     }
@@ -592,6 +630,7 @@ impl ServiceDefinition for MySql {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_my_cnf(
             port, datadir, socket, log_path, init_file,
@@ -673,6 +712,7 @@ impl ServiceDefinition for MariaDb {
         log_path: &std::path::Path,
         init_file: &std::path::Path,
         _preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_my_cnf(
             port, datadir, socket, log_path, init_file,
@@ -760,6 +800,7 @@ impl ServiceDefinition for Postgres {
         _log_path: &std::path::Path,
         _init_file: &std::path::Path,
         preload_libraries: &[&str],
+        _snapshots_root: &std::path::Path,
     ) -> Option<String> {
         Some(config_render::render_postgresql_conf(
             port,
@@ -909,6 +950,108 @@ impl ServiceDefinition for MongoDb {
             .arg("--port")
             .arg(ctx.port.to_string())
             .arg("--nounixsocket");
+        Ok(LaunchPlan {
+            command,
+            capture_output_to_log: true,
+        })
+    }
+}
+
+/// `ClickHouse`, installed from its official, unmodified builds (Apache-2.0,
+/// never re-hosted by Yerd).
+///
+/// The datadir is [`DatadirScope::ReleaseLine`], so each release line keeps its
+/// own data. The HTTP port is the instance port; the native protocol port is
+/// the instance's secondary port ([`ServiceDefinition::default_secondary_port`]),
+/// handed to the server, with the backups directory, through environment the
+/// rendered config reads with `from_env`.
+pub struct ClickHouse;
+
+impl ServiceDefinition for ClickHouse {
+    fn id(&self) -> &'static str {
+        "clickhouse"
+    }
+    fn display_name(&self) -> &'static str {
+        "ClickHouse"
+    }
+    fn kind(&self) -> ServiceKind {
+        ServiceKind::Database
+    }
+    fn multiplicity(&self) -> Multiplicity {
+        Multiplicity::Single
+    }
+    fn default_autostart(&self) -> bool {
+        true
+    }
+    fn default_port(&self) -> u16 {
+        8123
+    }
+    fn default_secondary_port(&self) -> Option<u16> {
+        Some(9000)
+    }
+    fn requires_version(&self) -> bool {
+        true
+    }
+    fn server_binary(&self) -> Option<&'static str> {
+        Some("clickhouse")
+    }
+    fn datadir_scope(&self) -> DatadirScope {
+        DatadirScope::ReleaseLine
+    }
+    fn supervisor_policy(&self) -> SupervisorPolicy {
+        SupervisorPolicy::database()
+    }
+    fn readiness(&self) -> ReadinessKind {
+        ReadinessKind::TcpConnect
+    }
+    fn as_database(&self) -> Option<SqlEngine> {
+        Some(SqlEngine::ClickHouse)
+    }
+    fn render_config(
+        &self,
+        port: u16,
+        datadir: &std::path::Path,
+        _socket: &std::path::Path,
+        log_path: &std::path::Path,
+        _init_file: &std::path::Path,
+        _preload_libraries: &[&str],
+        snapshots_root: &std::path::Path,
+    ) -> Option<String> {
+        Some(config_render::render_clickhouse_config(
+            port,
+            datadir,
+            log_path,
+            snapshots_root,
+        ))
+    }
+    fn client_tools(&self) -> Option<ClientTools> {
+        Some(ClientTools {
+            binaries: &["clickhouse-client"],
+            defaults: ClientDefaults::ClickHouse,
+        })
+    }
+    fn release_source(&self) -> ReleaseSource {
+        ReleaseSource::ClickHouseReleases
+    }
+    /// Runs the multi-call binary as `clickhouse server` with the watchdog off,
+    /// so the supervised process is the server itself. Output is captured
+    /// because a config parse error prints to stderr before the logger opens.
+    fn plan_launch(&self, ctx: &LaunchContext<'_>) -> Result<LaunchPlan, ServiceError> {
+        let Some(native_port) = ctx.secondary_port else {
+            return Err(ServiceError::Unsupported {
+                service: "clickhouse".to_owned(),
+                detail: "ClickHouse needs a native port".to_owned(),
+            });
+        };
+        let mut command = base_command(ctx);
+        command
+            .env("CLICKHOUSE_WATCHDOG_ENABLE", "0")
+            .env(
+                config_render::CLICKHOUSE_TCP_PORT_ENV,
+                native_port.to_string(),
+            )
+            .arg("server")
+            .arg(format!("--config-file={}", ctx.config_path.display()));
         Ok(LaunchPlan {
             command,
             capture_output_to_log: true,
@@ -1119,6 +1262,7 @@ mod tests {
             "mariadb",
             "postgres",
             "mongodb",
+            "clickhouse",
             "meilisearch",
             "versitygw",
             "reverb",
@@ -1129,16 +1273,17 @@ mod tests {
     }
 
     #[test]
-    fn registry_has_seven_single_and_one_per_site() {
+    fn registry_has_eight_single_and_one_per_site() {
         let r = reg();
-        assert_eq!(r.iter().count(), 8);
-        assert_eq!(r.single_instance().count(), 7);
+        assert_eq!(r.iter().count(), 9);
+        assert_eq!(r.single_instance().count(), 8);
         for id in [
             "redis",
             "mysql",
             "mariadb",
             "postgres",
             "mongodb",
+            "clickhouse",
             "meilisearch",
             "versitygw",
         ] {
@@ -1185,8 +1330,121 @@ mod tests {
             };
             let tools = d.client_tools().unwrap();
             assert!(tools.binaries.contains(&sql.client_binary()), "{}", d.id());
-            assert!(tools.binaries.contains(&sql.dump_binary()), "{}", d.id());
+            if let Some(dump) = sql.dump_binary() {
+                assert!(tools.binaries.contains(&dump), "{}", d.id());
+            }
         }
+    }
+
+    #[test]
+    fn only_clickhouse_uses_native_archives_and_has_no_dump_tool() {
+        for d in reg().iter() {
+            let Some(sql) = d.as_database() else {
+                continue;
+            };
+            let native = d.id() == "clickhouse";
+            assert_eq!(
+                sql.archive() == ArchiveKind::NativeZip,
+                native,
+                "{}",
+                d.id()
+            );
+            assert_eq!(sql.dump_binary().is_none(), native, "{}", d.id());
+        }
+    }
+
+    #[test]
+    fn only_clickhouse_has_a_default_secondary_port() {
+        let primaries: Vec<u16> = reg().iter().map(|d| d.default_port()).collect();
+        for d in reg().iter() {
+            match d.id() {
+                "clickhouse" => {
+                    assert_eq!(d.default_secondary_port(), Some(9000));
+                    assert!(!primaries.contains(&9000));
+                }
+                id => assert_eq!(d.default_secondary_port(), None, "{id}"),
+            }
+        }
+    }
+
+    #[test]
+    fn clickhouse_metadata() {
+        let d = reg().get("clickhouse").unwrap();
+        assert_eq!(d.display_name(), "ClickHouse");
+        assert_eq!(d.kind(), ServiceKind::Database);
+        assert!(matches!(d.multiplicity(), Multiplicity::Single));
+        assert!(d.default_autostart());
+        assert_eq!(d.default_port(), 8123);
+        assert!(d.requires_version());
+        assert_eq!(d.server_binary(), Some("clickhouse"));
+        assert_eq!(d.init_binary(), None);
+        assert_eq!(d.datadir_scope(), DatadirScope::ReleaseLine);
+        assert_eq!(d.readiness(), ReadinessKind::TcpConnect);
+        assert_eq!(d.as_database(), Some(SqlEngine::ClickHouse));
+        assert_eq!(
+            d.client_tools(),
+            Some(ClientTools {
+                binaries: &["clickhouse-client"],
+                defaults: ClientDefaults::ClickHouse,
+            })
+        );
+        assert_eq!(d.release_source(), ReleaseSource::ClickHouseReleases);
+        assert_eq!(d.license_notice_id(), None);
+        assert_eq!(d.stop_protocol(), StopProtocol::GroupTerm);
+        assert!(!d.uses_unix_socket());
+        assert!(!d.uses_root_credentials());
+        assert_eq!(SqlEngine::ClickHouse.client_binary(), "clickhouse-client");
+    }
+
+    #[test]
+    fn clickhouse_launch_runs_server_with_config_file() {
+        let program = std::path::Path::new("/b/clickhouse");
+        let mut ctx = LaunchContext {
+            port: 8123,
+            program,
+            config_path: std::path::Path::new("/c/clickhouse.conf"),
+            datadir: std::path::Path::new("/d"),
+            log_path: std::path::Path::new("/l/clickhouse.log"),
+            geo_env: &[],
+            cwd: None,
+            credentials: None,
+            secondary_port: Some(9000),
+            snapshots_root: std::path::Path::new("/data/snapshots/clickhouse"),
+        };
+        let plan = ClickHouse.plan_launch(&ctx).unwrap();
+        assert_eq!(plan.command.get_program(), program.as_os_str());
+        let args: Vec<_> = plan.command.get_args().collect();
+        assert_eq!(args, vec!["server", "--config-file=/c/clickhouse.conf"]);
+        let env: Vec<(String, Option<String>)> = plan
+            .command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        for (key, value) in [
+            ("CLICKHOUSE_WATCHDOG_ENABLE", "0"),
+            ("YERD_CLICKHOUSE_TCP_PORT", "9000"),
+        ] {
+            assert!(
+                env.contains(&(key.to_owned(), Some(value.to_owned()))),
+                "{key}: {env:?}"
+            );
+        }
+        assert!(
+            env.iter().all(|(k, _)| k != "YERD_CLICKHOUSE_BACKUPS_DIR"),
+            "{env:?}"
+        );
+        assert!(plan.capture_output_to_log);
+
+        ctx.secondary_port = None;
+        assert!(matches!(
+            ClickHouse.plan_launch(&ctx),
+            Err(ServiceError::Unsupported { .. })
+        ));
     }
 
     #[test]
@@ -1224,6 +1482,8 @@ mod tests {
             geo_env: &[],
             cwd: Some(docroot),
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = Reverb.plan_launch(&ctx).unwrap();
         assert_eq!(plan.command.get_program(), php.as_os_str());
@@ -1272,6 +1532,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = d.plan_launch(&ctx).unwrap();
         let args: Vec<_> = plan
@@ -1311,6 +1573,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = reg().get("meilisearch").unwrap().plan_launch(&ctx).unwrap();
         let args: Vec<_> = plan
@@ -1340,6 +1604,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: creds,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         }
     }
 
@@ -1511,6 +1777,10 @@ mod tests {
             reg().get("meilisearch").unwrap().datadir_scope(),
             DatadirScope::Version
         );
+        assert_eq!(
+            reg().get("clickhouse").unwrap().datadir_scope(),
+            DatadirScope::ReleaseLine
+        );
         for id in ["redis", "mysql", "mariadb", "versitygw"] {
             assert_eq!(reg().get(id).unwrap().datadir_scope(), DatadirScope::Shared);
         }
@@ -1557,7 +1827,8 @@ mod tests {
                 std::path::Path::new("/s"),
                 std::path::Path::new("/l"),
                 std::path::Path::new("/i"),
-                &[]
+                &[],
+                std::path::Path::new("/snapshots")
             )
             .is_none());
     }
@@ -1573,6 +1844,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = MongoDb.plan_launch(&ctx).unwrap();
         assert_eq!(plan.command.get_program(), "/b/mongod");
@@ -1610,12 +1883,12 @@ mod tests {
     }
 
     #[test]
-    fn only_mongodb_uses_the_mongodb_feed() {
+    fn release_sources_per_engine() {
         for d in reg().iter() {
-            let want = if d.id() == "mongodb" {
-                ReleaseSource::MongoDbFeed
-            } else {
-                ReleaseSource::YerdListing
+            let want = match d.id() {
+                "mongodb" => ReleaseSource::MongoDbFeed,
+                "clickhouse" => ReleaseSource::ClickHouseReleases,
+                _ => ReleaseSource::YerdListing,
             };
             assert_eq!(d.release_source(), want, "{}", d.id());
         }
@@ -1652,6 +1925,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = Redis.plan_launch(&ctx).unwrap();
         assert_eq!(plan.command.get_program(), program.as_os_str());
@@ -1676,6 +1951,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         for id in ["redis", "mysql", "mariadb", "postgres"] {
             let def = reg().get(id).unwrap();
@@ -1698,6 +1975,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = MySql.plan_launch(&ctx).unwrap();
         let args: Vec<_> = plan
@@ -1721,6 +2000,8 @@ mod tests {
             geo_env: &[],
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = Postgres.plan_launch(&ctx).unwrap();
         let args: Vec<_> = plan
@@ -1751,6 +2032,8 @@ mod tests {
             geo_env: &env,
             cwd: None,
             credentials: None,
+            secondary_port: None,
+            snapshots_root: std::path::Path::new("/snapshots"),
         };
         let plan = Postgres.plan_launch(&ctx).unwrap();
         let got: std::collections::BTreeMap<_, _> = plan
@@ -1810,10 +2093,11 @@ mod tests {
         let socket = std::path::Path::new("/s/x.sock");
         let log = std::path::Path::new("/l/x.log");
         let init = std::path::Path::new("/i/x-init.sql");
+        let snaps = std::path::Path::new("/snapshots");
         for id in ["redis", "mysql", "mariadb", "postgres"] {
             let d = reg().get(id).unwrap();
             let rendered = d
-                .render_config(6543, datadir, socket, log, init, &[])
+                .render_config(6543, datadir, socket, log, init, &[], snaps)
                 .unwrap();
             assert!(rendered.contains("6543"), "{id} config missing port");
         }
@@ -1825,16 +2109,17 @@ mod tests {
     /// overrides.
     #[test]
     fn override_capability_is_some_exactly_for_the_config_backed_types() {
-        let capable = ["redis", "mysql", "mariadb", "postgres"];
+        let capable = ["redis", "mysql", "mariadb", "postgres", "clickhouse"];
         let datadir = std::path::Path::new("/d");
         let socket = std::path::Path::new("/s/x.sock");
         let log = std::path::Path::new("/l/x.log");
         let init = std::path::Path::new("/i/x-init.sql");
+        let snaps = std::path::Path::new("/snapshots");
         for d in reg().iter() {
             let want = capable.contains(&d.id());
             assert_eq!(d.override_capability().is_some(), want, "{}", d.id());
             assert_eq!(
-                d.render_config(6543, datadir, socket, log, init, &[])
+                d.render_config(6543, datadir, socket, log, init, &[], snaps)
                     .is_some(),
                 want,
                 "{}",
@@ -1850,6 +2135,7 @@ mod tests {
             ("mariadb", OverrideDialect::MyCnf),
             ("postgres", OverrideDialect::PostgresConf),
             ("redis", OverrideDialect::RedisConf),
+            ("clickhouse", OverrideDialect::ClickHouseXml),
         ];
         for (id, dialect) in cases {
             assert_eq!(

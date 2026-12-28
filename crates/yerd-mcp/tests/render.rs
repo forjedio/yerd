@@ -121,6 +121,7 @@ fn sample_report() -> yerd_ipc::StatusReport {
             supports_overrides: true,
             update_available: None,
             stale_entry: false,
+            secondary_port: None,
         }],
         mail: Some(yerd_ipc::MailStatus {
             enabled: true,

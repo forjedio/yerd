@@ -33,6 +33,7 @@ export const UNTRANSLATED_TOKENS: ReadonlySet<string> = new Set([
   "Redis",
   "Valkey",
   "MongoDB",
+  "ClickHouse",
   "Mailpit",
   "Xdebug",
   "Cloudflare",

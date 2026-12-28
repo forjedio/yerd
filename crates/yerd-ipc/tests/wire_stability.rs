@@ -1482,6 +1482,7 @@ fn status_services_appear_only_when_non_empty() {
         supports_overrides: false,
         update_available: None,
         stale_entry: false,
+        secondary_port: None,
     }];
     let s = serde_json::to_string(&report).unwrap();
     assert!(
@@ -1869,11 +1870,28 @@ fn request_set_service_port_byte_shape() {
     let r = Request::SetServicePort {
         service: "redis".into(),
         port: 6380,
+        secondary: false,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
         s,
         r#"{"type":"set_service_port","service":"redis","port":6380}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+/// `secondary` is additive: emitted last only when `true`.
+#[test]
+fn request_set_service_port_secondary_byte_shape() {
+    let r = Request::SetServicePort {
+        service: "clickhouse".into(),
+        port: 9001,
+        secondary: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"set_service_port","service":"clickhouse","port":9001,"secondary":true}"#
     );
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
 }
@@ -2116,6 +2134,7 @@ fn response_services_per_site_instance_byte_shape() {
             supports_overrides: false,
             update_available: None,
             stale_entry: false,
+            secondary_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2497,6 +2516,7 @@ fn response_services_byte_shape() {
             supports_overrides: false,
             update_available: None,
             stale_entry: false,
+            secondary_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2527,6 +2547,7 @@ fn response_services_supports_overrides_byte_shape() {
             supports_overrides: true,
             update_available: None,
             stale_entry: false,
+            secondary_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2567,6 +2588,7 @@ fn response_services_stale_entry_byte_shape() {
         supports_overrides: false,
         update_available: None,
         stale_entry: false,
+        secondary_port: None,
     };
     let r = Response::Services {
         services: vec![status.clone()],
@@ -2584,6 +2606,40 @@ fn response_services_stale_entry_byte_shape() {
     assert_eq!(
         s,
         r#"{"type":"services","services":[{"service":"mariadb","display_name":"MariaDB","installed_versions":[],"selected_version":null,"state":"stopped","pid":null,"listen":null,"port":3306,"enabled":true,"supports_databases":true,"type_id":"mariadb","stale_entry":true}]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+/// `secondary_port` is additive: omitted when `None` and emitted last when
+/// set.
+#[test]
+fn response_services_secondary_port_byte_shape() {
+    let status = ServiceStatus {
+        service: "clickhouse".into(),
+        display_name: "ClickHouse".into(),
+        installed_versions: vec![],
+        selected_version: None,
+        state: ServiceRunState::Stopped,
+        pid: None,
+        listen: None,
+        port: 8123,
+        enabled: true,
+        supports_databases: true,
+        type_id: "clickhouse".into(),
+        site: None,
+        error: None,
+        supports_overrides: true,
+        update_available: None,
+        stale_entry: false,
+        secondary_port: Some(9000),
+    };
+    let r = Response::Services {
+        services: vec![status],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"services","services":[{"service":"clickhouse","display_name":"ClickHouse","installed_versions":[],"selected_version":null,"state":"stopped","pid":null,"listen":null,"port":8123,"enabled":true,"supports_databases":true,"type_id":"clickhouse","supports_overrides":true,"secondary_port":9000}]}"#
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
 }
@@ -2618,6 +2674,7 @@ fn service_status_update_available_skipped_when_none() {
         supports_overrides: true,
         update_available: None,
         stale_entry: false,
+        secondary_port: None,
     };
     let s = serde_json::to_string(&status).unwrap();
     assert!(!s.contains("update_available"), "{s}");

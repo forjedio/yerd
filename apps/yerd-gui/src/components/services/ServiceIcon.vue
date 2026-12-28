@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, type Component } from "vue";
-import { Database, HardDrive, Leaf, Radio, Search, Server, Zap } from "lucide-vue-next";
+import { ChartColumn, Database, HardDrive, Leaf, Radio, Search, Server, Zap } from "lucide-vue-next";
 
 /** The draft's icon for a service type: a database for SQL engines, a leaf for
- *  MongoDB, a bolt for Redis, a magnifier for Meilisearch, a hard drive for S3
+ *  MongoDB, a column chart for ClickHouse, a bolt for Redis, a magnifier for Meilisearch, a hard drive for S3
  *  storage, a radio for Reverb, else a server. */
 const props = defineProps<{ typeId: string }>();
 
@@ -12,6 +12,7 @@ const ICONS: Record<string, Component> = {
   mariadb: Database,
   postgres: Database,
   mongodb: Leaf,
+  clickhouse: ChartColumn,
   redis: Zap,
   meilisearch: Search,
   versitygw: HardDrive,

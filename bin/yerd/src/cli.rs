@@ -150,13 +150,14 @@ pub enum Command {
         #[command(subcommand)]
         action: NodeAction,
     },
-    /// Manage a local service (redis, mysql, mariadb, postgres, mongodb, meilisearch, versitygw).
+    /// Manage a local service (redis, mysql, mariadb, postgres, mongodb, clickhouse, meilisearch,
+    /// versitygw).
     Service {
         /// What to do.
         #[command(subcommand)]
         action: ServiceAction,
     },
-    /// Manage databases inside a running SQL service (mysql, mariadb, postgres).
+    /// Manage databases inside a running SQL service (mysql, mariadb, postgres, clickhouse).
     Db {
         /// What to do.
         #[command(subcommand)]
@@ -1142,8 +1143,8 @@ pub enum ServiceAction {
     Available,
     /// Install a service version (downloads a prebuilt build).
     Install {
-        /// Service id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, or
-        /// `versitygw`.
+        /// Service id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
+        /// `meilisearch`, or `versitygw`.
         service: String,
         /// Version to install, e.g. `8` (see `yerd service available`).
         version: String,
@@ -1195,6 +1196,10 @@ pub enum ServiceAction {
         service: String,
         /// Loopback port.
         port: u16,
+        /// Set the native-protocol port of a service that has one (`ClickHouse`)
+        /// instead of its HTTP port.
+        #[arg(long)]
+        native: bool,
     },
     /// Set a service configuration override (applies on the next restart).
     ///
@@ -1232,8 +1237,8 @@ pub enum ServiceAction {
     /// Add a new service instance (a DB/cache/search engine, or a per-site app
     /// server like `reverb`).
     Add {
-        /// Service type id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`,
-        /// `versitygw`, or `reverb`.
+        /// Service type id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`,
+        /// `meilisearch`, `versitygw`, or `reverb`.
         #[arg(long = "type")]
         type_id: String,
         /// Linked site name (required for a per-site type like `reverb`).
@@ -1468,7 +1473,7 @@ pub enum AdminerAction {
 pub enum DbAction {
     /// List the databases in a running SQL service.
     List {
-        /// Service id: `mysql`, `mariadb`, or `postgres`.
+        /// Service id: `mysql`, `mariadb`, `postgres`, or `clickhouse`.
         service: String,
     },
     /// Create a database.
@@ -1490,24 +1495,26 @@ pub enum DbAction {
         yes: bool,
     },
     /// Back a database up to a SQL file (gzip-compressed when the file name ends in `.gz`).
+    /// `ClickHouse` writes its own `.zip` archive instead.
     Backup {
         /// Service id.
         service: String,
         /// Database name to dump.
         name: String,
-        /// Destination `.sql` or `.sql.gz` file (relative paths resolve against your
-        /// current directory).
+        /// Destination `.sql` or `.sql.gz` file, or a `.zip` archive for `ClickHouse`
+        /// (relative paths resolve against your current directory).
         path: PathBuf,
     },
-    /// Replace a database with a `.sql` or `.sql.gz` file (saves a snapshot of the
-    /// current state, then drops and recreates the database).
+    /// Replace a database with a `.sql` or `.sql.gz` file, or a `ClickHouse` `.zip`
+    /// archive (saves a snapshot of the current state, then drops and recreates the
+    /// database).
     Restore {
         /// Service id.
         service: String,
         /// Database name to restore into.
         name: String,
-        /// Source `.sql` or `.sql.gz` file to replay (relative paths resolve against your
-        /// current directory).
+        /// Source `.sql` or `.sql.gz` file to replay, or a `ClickHouse` `.zip` archive
+        /// (relative paths resolve against your current directory).
         path: PathBuf,
         /// Skip the confirmation prompt.
         #[arg(short = 'y', long)]
@@ -1517,6 +1524,7 @@ pub enum DbAction {
         no_snapshot: bool,
     },
     /// Import a `.sql` or `.sql.gz` file into a database, creating it when missing.
+    /// Not available for `ClickHouse`, whose backups are `.zip` archives.
     Import {
         /// Service id.
         service: String,

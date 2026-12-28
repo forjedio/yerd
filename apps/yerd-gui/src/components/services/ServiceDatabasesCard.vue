@@ -53,7 +53,10 @@ import {
   dbNameHint,
   fileName,
   groupDatabases,
+  backupExtension,
+  isProtectedDatabase,
   isValidDbName,
+  supportsSqlImport,
 } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
@@ -63,8 +66,9 @@ import { cn } from "@/lib/utils";
  * row menu to back up, restore, open its Snapshots dialog (with the database's
  * snapshot count, fetched when the menu opens), use in Connect, open in Adminer
  * (when Adminer is installed, from the Tooling list it shares) or delete, plus
- * an Import action in the header. Delete and restore confirm in place, in
- * the row itself. The view owns the list (so the list row's count, the Connect
+ * an Import action in the header. ClickHouse has no Import or Adminer, backs
+ * up to `.zip`, and its `default` database can't be deleted or restored into.
+ * Delete and restore confirm in place, in the row itself. The view owns the list (so the list row's count, the Connect
  * picker and this card agree); this card runs the mutations and emits
  * `changed` for the view to re-list.
  *
@@ -119,7 +123,7 @@ const cancelButton = ref<HTMLButtonElement | null>(null);
 const createInput = ref<HTMLInputElement | null>(null);
 /** The database whose Snapshots dialog is open, with the service it was opened
  *  for, so a running job and its reloads keep targeting that engine. */
-const snapshotsFor = ref<{ service: string; db: string } | null>(null);
+const snapshotsFor = ref<{ service: string; db: string; restoreBlocked: boolean } | null>(null);
 /** The service the card's pending inputs (confirm, create, import, dialog)
  *  belong to; they are reset once the inspector has switched service and no
  *  job runs. */
@@ -147,6 +151,7 @@ const footer = computed(() => databasesFooter(grouped.value.counts, hideCopies.v
 const trimmedName = computed(() => newName.value.trim());
 const nameInvalid = computed(() => trimmedName.value !== "" && !isValidDbName(trimmedName.value));
 const locked = computed(() => busy.value || jobRunning.value);
+const importable = computed(() => supportsSqlImport(props.service));
 const adminerReady = computed(() =>
   (tools.value ?? []).some((tool) => tool.id === "adminer" && tool.installed),
 );
@@ -253,7 +258,7 @@ async function doDropDb(name: string): Promise<void> {
 }
 
 async function doBackupDb(name: string): Promise<void> {
-  const path = await pickSaveFile(databaseExportFilename(name));
+  const path = await pickSaveFile(databaseExportFilename(name, backupExtension(props.service)));
   if (!path) return;
   busy.value = true;
   try {
@@ -360,7 +365,11 @@ async function cancelJob(): Promise<void> {
 
 function openSnapshots(name: string): void {
   later(() => {
-    snapshotsFor.value = { service: props.service.service, db: name };
+    snapshotsFor.value = {
+      service: props.service.service,
+      db: name,
+      restoreBlocked: isProtectedDatabase(props.service, name),
+    };
   });
 }
 
@@ -477,6 +486,7 @@ async function doImport(): Promise<void> {
         {{ all.length }}
       </span>
       <button
+        v-if="importable"
         type="button"
         class="ml-auto inline-flex size-[30px] shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         :aria-label="$t('services.databases.import.button')"
@@ -707,7 +717,12 @@ async function doImport(): Promise<void> {
                 <DropdownMenuItem :disabled="locked" data-action="backup" @select="doBackupDb(row.name)">
                   <Download class="size-4" /> {{ $t("services.databases.backup") }}
                 </DropdownMenuItem>
-                <DropdownMenuItem :disabled="locked" data-action="restore" @select="startRestoreDb(row.name)">
+                <DropdownMenuItem
+                  :disabled="locked || isProtectedDatabase(service, row.name)"
+                  :title="isProtectedDatabase(service, row.name) ? $t('services.databases.defaultProtected') : undefined"
+                  data-action="restore"
+                  @select="startRestoreDb(row.name)"
+                >
                   <Upload class="size-4" /> {{ $t("services.databases.restoreFrom") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem :disabled="locked" data-action="snapshots" @select="openSnapshots(row.name)">
@@ -728,7 +743,7 @@ async function doImport(): Promise<void> {
                   <Plug class="size-4" /> {{ $t("services.databases.useInConnect") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  v-if="adminerReady"
+                  v-if="adminerReady && importable"
                   :disabled="busy"
                   data-action="adminer"
                   @select="doOpenAdminer(row.name)"
@@ -737,7 +752,8 @@ async function doImport(): Promise<void> {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  :disabled="locked"
+                  :disabled="locked || isProtectedDatabase(service, row.name)"
+                  :title="isProtectedDatabase(service, row.name) ? $t('services.databases.defaultProtected') : undefined"
                   class="text-destructive focus:bg-destructive/10 focus:text-destructive"
                   data-action="drop"
                   @select="askDrop(row.name)"
@@ -763,6 +779,7 @@ async function doImport(): Promise<void> {
       v-if="snapshotsFor !== null"
       :service="snapshotsFor.service"
       :db="snapshotsFor.db"
+      :restore-blocked="snapshotsFor.restoreBlocked"
       :job-running="jobRunning"
       :locked="locked"
       :job-detail="jobDetail"

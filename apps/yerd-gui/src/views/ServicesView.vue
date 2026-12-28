@@ -453,25 +453,46 @@ async function confirmChange(close: () => void): Promise<void> {
 const portOpen = ref(false);
 const portTarget = ref<ServiceStatus | null>(null);
 const portValue = ref("");
+const nativeValue = ref("");
 
 function openPort(s: ServiceStatus): void {
   portTarget.value = s;
   portValue.value = String(s.port);
+  nativeValue.value = s.secondary_port != null ? String(s.secondary_port) : "";
   portOpen.value = true;
+}
+
+function validPort(port: number): boolean {
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
 }
 
 async function confirmPort(close: () => void): Promise<void> {
   const s = portTarget.value;
   const port = Number(portValue.value);
-  if (!s || !Number.isInteger(port) || port < 1 || port > 65535) {
+  const hasNative = s?.secondary_port != null;
+  const native = Number(nativeValue.value);
+  if (!s || !validPort(port) || (hasNative && !validPort(native))) {
     toast.error(t("services.port.invalid"), t("services.port.invalidDetail"));
+    return;
+  }
+  if (hasNative && native === port) {
+    toast.error(t("services.port.invalid"), t("services.port.nativeHint"));
     return;
   }
   const end = beginBusy(`port:${s.service}`);
   close();
   try {
-    await setServicePort(s.service, port);
-    toast.success(t("services.port.set", { name: s.display_name, port: String(port) }), t("services.port.restartToApply"));
+    const changes: { value: number; secondary: boolean }[] = [];
+    if (port !== s.port) changes.push({ value: port, secondary: false });
+    if (hasNative && native !== s.secondary_port) changes.push({ value: native, secondary: true });
+    if (port === s.secondary_port) changes.reverse();
+    for (const change of changes) {
+      await setServicePort(s.service, change.value, change.secondary);
+      toast.success(
+        t("services.port.set", { name: s.display_name, port: String(change.value) }),
+        t("services.port.restartToApply"),
+      );
+    }
     await load({ force: true });
   } catch (e) {
     toast.error(t("services.port.setFailed", { name: s.display_name }), (e as IpcError).message);
@@ -679,6 +700,21 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
       <p class="mt-2 text-xs text-muted-foreground">
         {{ $t("services.port.hint") }}
       </p>
+      <template v-if="portTarget?.secondary_port != null">
+        <span class="mt-4 block text-sm font-medium">{{ $t("services.port.nativeLabel") }}</span>
+        <Input
+          v-model="nativeValue"
+          type="number"
+          min="1"
+          max="65535"
+          class="mt-2"
+          :aria-label="$t('services.port.nativeLabel')"
+          data-testid="native-port"
+        />
+        <p class="mt-2 text-xs text-muted-foreground">
+          {{ $t("services.port.nativeHint") }}
+        </p>
+      </template>
       <template #footer="{ close }">
         <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
         <Button @click="confirmPort(close)">{{ $t("common.save") }}</Button>

@@ -137,6 +137,15 @@ pub enum ServiceError {
         port: u16,
     },
 
+    /// A service with a second port was asked to use one port for both.
+    #[error("{service} cannot use port {port} for both its port and its secondary port")]
+    PortsEqual {
+        /// The service.
+        service: String,
+        /// The port given twice.
+        port: u16,
+    },
+
     /// Binding / pre-flighting the listen port failed for a non-conflict reason.
     #[error("bind {service} port {port}: {source}")]
     Bind {

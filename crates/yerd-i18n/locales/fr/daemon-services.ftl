@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = impossible de joindre la distribution des services : { $error }
 daemon-services-mongodb-feed-unreachable = impossible de joindre le flux de téléchargements de MongoDB : { $error }
 daemon-services-mongodb-feed-timeout = impossible de joindre le flux de téléchargements de MongoDB : aucune réponse en { $seconds } s
+daemon-services-clickhouse-feed-rate-limited = impossible de lister les versions de ClickHouse : GitHub a refusé la requête, car ce réseau a épuisé ses 60 requêtes non authentifiées par heure ; réessayez plus tard
+daemon-services-clickhouse-feed-unreachable = impossible de joindre les versions de ClickHouse sur GitHub : { $error }
+daemon-services-clickhouse-feed-timeout = impossible de joindre les versions de ClickHouse sur GitHub : aucune réponse en { $seconds } s
 daemon-services-not-versioned = le service { $id } ne s'installe pas par version
 daemon-services-no-versions = le service { $id } n'a pas de version à changer
 daemon-services-not-per-site = le service { $id } n'est pas un service par site
@@ -19,6 +22,8 @@ daemon-services-no-free-port = aucun port libre disponible
 daemon-services-relink-persist-failed = échec de l'enregistrement de la configuration après la nouvelle liaison
 daemon-services-no-linked-site = l'instance par site n'a pas de site lié
 daemon-services-port-in-use = le port { $port } est déjà utilisé
+daemon-services-no-secondary-port = le service { $id } n'a pas de port natif à définir
+daemon-services-native-port-zero = le port natif ne peut pas être 0
 daemon-services-managed-directive = { $key } est géré par Yerd : { $hint }
 daemon-services-read-log-failed = lecture du journal de { $id } : { $error }
 daemon-services-exited-unexpectedly = le service s'est arrêté de manière inattendue ; consultez ses journaux pour plus de détails
@@ -86,6 +91,20 @@ daemon-db-snapshot-dir-failed = création de { $path } : { $error }
 daemon-db-snapshot-list-failed = lecture de { $path } : { $error }
 daemon-db-snapshot-delete-failed = suppression de { $path } : { $error }
 daemon-db-snapshot-keep-invalid = le nombre d'instantanés à conserver doit être d'au moins 1
+daemon-db-no-import = les sauvegardes de { $service } sont des archives .zip natives : impossible d'importer ou d'écrire des dumps SQL pour ce service
+daemon-db-native-restore-replaces = une archive { $service } remplace toute la base de données ; restaurez-la avec le remplacement
+daemon-db-refuse-default = refus de supprimer ou d'écraser { $name }, la base de données par défaut de { $service }
+daemon-db-reserved-name = { $name } se termine par « __yerd_old », que les restaurations { $service } réservent à la base qu'elles remplacent ; choisissez un autre nom
+daemon-db-restore-old-exists = une base de données nommée { $name } existe déjà, laissée par une restauration précédente ; vérifiez son contenu et supprimez-la, puis relancez la restauration
+daemon-db-restore-rollback-failed = les données précédentes n'ont pas pu être remises en place et se trouvent dans la base de données { $name }
+daemon-db-restore-move-aside-failed = impossible de mettre { $name } de côté avant la restauration ; rien n'a été modifié
+daemon-db-restore-moved-despite-error = le serveur a signalé une erreur, mais les données ont été déplacées et se trouvent dans la base de données { $name }
+daemon-db-restore-move-aside-unknown = impossible de savoir si { $db } a été déplacée vers { $name } ; vérifiez les deux bases de données
+daemon-db-restore-partial-drop-failed = la base de données partiellement restaurée { $name } n'a pas pu être supprimée
+daemon-db-restore-old-kept = les données précédentes sont peut-être dans la base de données { $name }
+daemon-db-restore-old-drop-failed = la restauration est terminée, mais la copie précédente { $name } n'a pas pu être supprimée ; supprimez-la après l'avoir vérifiée
+daemon-db-source-not-archive = { $path } n'est pas une archive de sauvegarde { $service } (.zip)
+daemon-db-path-not-utf8 = { $path } n'est pas un chemin UTF-8 valide
 
 ## S3 buckets (s3_admin.rs)
 

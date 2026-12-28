@@ -123,17 +123,29 @@ pub fn is_system_database(service: SqlEngine, name: &str) -> bool {
             &["information_schema", "performance_schema", "mysql", "sys"]
         }
         SqlEngine::Postgres => &["postgres", "template0", "template1"],
+        SqlEngine::ClickHouse => &["system", "information_schema"],
     };
     systems.contains(&lower.as_str())
 }
 
+/// Whether `name` is listed but may never be dropped or restored into
+/// (a restore replaces its target): `ClickHouse`'s `default` database.
+#[must_use]
+pub fn is_protected_database(service: SqlEngine, name: &str) -> bool {
+    service == SqlEngine::ClickHouse && name == "default"
+}
+
 /// Quote an identifier for `service`: backticks for `MySQL`/`MariaDB`, double
-/// quotes for `PostgreSQL`, each doubling an embedded delimiter.
+/// quotes for `PostgreSQL`, each doubling an embedded delimiter, and backticks
+/// with `\` and `` ` `` backslash-escaped for `ClickHouse`.
 #[must_use]
 pub fn quote_ident(service: SqlEngine, name: &str) -> String {
     match service {
         SqlEngine::MySql | SqlEngine::MariaDb => format!("`{}`", name.replace('`', "``")),
         SqlEngine::Postgres => format!("\"{}\"", name.replace('"', "\"\"")),
+        SqlEngine::ClickHouse => {
+            format!("`{}`", name.replace('\\', "\\\\").replace('`', "\\`"))
+        }
     }
 }
 
@@ -145,14 +157,99 @@ pub fn create_sql(service: SqlEngine, name: &str) -> String {
 
 /// `DROP DATABASE` statement for `name` on `service`. Postgres uses
 /// `WITH (FORCE)` (PG13+) so an open session doesn't block the drop; `MySQL`/
-/// `MariaDB` have no such clause.
+/// `MariaDB` have no such clause. `ClickHouse` adds `SYNC`, since an Atomic
+/// database drop is otherwise deferred and a same-name re-create would fail.
 #[must_use]
 pub fn drop_sql(service: SqlEngine, name: &str) -> String {
     let ident = quote_ident(service, name);
     match service {
         SqlEngine::Postgres => format!("DROP DATABASE {ident} WITH (FORCE);"),
         SqlEngine::MySql | SqlEngine::MariaDb => format!("DROP DATABASE {ident};"),
+        SqlEngine::ClickHouse => format!("DROP DATABASE {ident} SYNC;"),
     }
+}
+
+/// [`drop_sql`] with `IF EXISTS`, so a missing database is not an error.
+#[must_use]
+pub fn drop_if_exists_sql(service: SqlEngine, name: &str) -> String {
+    let ident = quote_ident(service, name);
+    match service {
+        SqlEngine::Postgres => format!("DROP DATABASE IF EXISTS {ident} WITH (FORCE);"),
+        SqlEngine::MySql | SqlEngine::MariaDb => format!("DROP DATABASE IF EXISTS {ident};"),
+        SqlEngine::ClickHouse => format!("DROP DATABASE IF EXISTS {ident} SYNC;"),
+    }
+}
+
+/// The database name a Yerd `ClickHouse` archive stores its database under, so
+/// any archive restores into any target name.
+pub const NATIVE_ARCHIVE_DB: &str = "yerd_db";
+
+/// `ClickHouse`'s `BACKUP` of `db` into the zip at `path`, stored under
+/// [`NATIVE_ARCHIVE_DB`]. `None` when `path` is not valid UTF-8.
+#[must_use]
+pub fn native_backup_sql(db: &str, path: &Path) -> Option<String> {
+    let file = sql_string_literal(path.to_str()?);
+    Some(format!(
+        "BACKUP DATABASE {} AS {NATIVE_ARCHIVE_DB} TO File({file})",
+        quote_ident(SqlEngine::ClickHouse, db)
+    ))
+}
+
+/// `ClickHouse`'s `RESTORE` of a Yerd archive at `path` into `target`. `None`
+/// when `path` is not valid UTF-8. `create_database='create'` makes the server
+/// refuse with `DATABASE_ALREADY_EXISTS` whenever `target` exists, even empty,
+/// so any `target` left after another failure was created by this restore.
+#[must_use]
+pub fn native_restore_sql(target: &str, path: &Path) -> Option<String> {
+    let file = sql_string_literal(path.to_str()?);
+    Some(format!(
+        "RESTORE DATABASE {NATIVE_ARCHIVE_DB} AS {} FROM File({file}) SETTINGS create_database='create'",
+        quote_ident(SqlEngine::ClickHouse, target)
+    ))
+}
+
+/// The suffix of the name a native restore moves its existing target to while
+/// the archive is restored, and back from if the restore fails. `ClickHouse`
+/// database names ending in it are reserved: they cannot be created or
+/// restored into. They are still listed, so a leftover can be dropped.
+pub const REPLACED_SUFFIX: &str = "__yerd_old";
+
+/// The name a native restore moves an existing `target` aside to: `target`
+/// with [`REPLACED_SUFFIX`].
+#[must_use]
+pub fn replaced_aside_name(target: &str) -> String {
+    format!("{target}{REPLACED_SUFFIX}")
+}
+
+/// Whether `name` is reserved for a native restore's moved-aside database.
+#[must_use]
+pub fn is_reserved_database(service: SqlEngine, name: &str) -> bool {
+    service == SqlEngine::ClickHouse && name.ends_with(REPLACED_SUFFIX)
+}
+
+/// `ClickHouse`'s rename of database `from` to `to`.
+#[must_use]
+pub fn rename_database_sql(from: &str, to: &str) -> String {
+    format!(
+        "RENAME DATABASE {} TO {};",
+        quote_ident(SqlEngine::ClickHouse, from),
+        quote_ident(SqlEngine::ClickHouse, to)
+    )
+}
+
+/// `ClickHouse`'s statement that stops the query started with `query_id` and
+/// waits until it has stopped.
+#[must_use]
+pub fn kill_query_sql(query_id: &str) -> String {
+    format!(
+        "KILL QUERY WHERE query_id = {} SYNC",
+        sql_string_literal(query_id)
+    )
+}
+
+/// A single-quoted `ClickHouse` string literal with `\` and `'` escaped.
+fn sql_string_literal(text: &str) -> String {
+    format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 
 /// The statement that lists databases as one hexadecimal UTF-8 name per row.
@@ -167,6 +264,7 @@ pub fn list_sql(service: SqlEngine) -> &'static str {
         SqlEngine::Postgres => {
             "SELECT encode(convert_to(datname, 'UTF8'), 'hex') FROM pg_database WHERE datistemplate = false;"
         }
+        SqlEngine::ClickHouse => "SELECT hex(name) FROM system.databases;",
     }
 }
 
@@ -175,7 +273,9 @@ pub fn list_sql(service: SqlEngine) -> &'static str {
 /// `MySQL`/`MariaDB` connect over the Unix `socket` (passwordless `root@localhost`,
 /// since a TCP login would fail under `skip-name-resolve`); `PostgreSQL` connects
 /// over TCP loopback on `port` (its Unix socket is disabled), authenticated by
-/// the `trust` line `initdb` wrote for `127.0.0.1/32`.
+/// the `trust` line `initdb` wrote for `127.0.0.1/32`. `ClickHouse` connects
+/// over TCP loopback on `port`, which the caller sets to its native port, as
+/// the passwordless `default` user.
 #[must_use]
 pub fn client_args(service: SqlEngine, socket: &Path, port: u16, sql: &str) -> Vec<String> {
     match service {
@@ -196,6 +296,13 @@ pub fn client_args(service: SqlEngine, socket: &Path, port: u16, sql: &str) -> V
             "--tuples-only".to_owned(),
             "--no-align".to_owned(),
             "-c".to_owned(),
+            sql.to_owned(),
+        ],
+        SqlEngine::ClickHouse => vec![
+            "--host=127.0.0.1".to_owned(),
+            format!("--port={port}"),
+            "--user=default".to_owned(),
+            "--query".to_owned(),
             sql.to_owned(),
         ],
     }
@@ -231,9 +338,11 @@ fn pg_dbname_conninfo(db: &str) -> String {
 ///   (so `OWNER`/`GRANT` lines can't fail when the restoring role differs).
 ///
 /// The output file is never named here - the daemon captures stdout and writes it.
+/// `None` for `ClickHouse`, which has no dump tool.
 #[must_use]
-pub fn dump_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Vec<String> {
-    match service {
+pub fn dump_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Option<Vec<String>> {
+    let args = match service {
+        SqlEngine::ClickHouse => return None,
         SqlEngine::MySql => vec![
             format!("--socket={}", socket.display()),
             "--user=root".to_owned(),
@@ -264,7 +373,8 @@ pub fn dump_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Vec<
             "--no-privileges".to_owned(),
             format!("--dbname={}", pg_dbname_conninfo(db)),
         ],
-    }
+    };
+    Some(args)
 }
 
 /// Build the restore-client argv to replay a plain-SQL stream from **stdin** into `db`.
@@ -275,10 +385,11 @@ pub fn dump_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Vec<
 /// [`pg_dbname_conninfo`], not the `postgres` maintenance db) and
 /// `--set=ON_ERROR_STOP=1` so a failed statement aborts with a non-zero exit instead
 /// of silently partially restoring. The input file is never named here - the daemon
-/// feeds it on stdin.
+/// feeds it on stdin. `None` for `ClickHouse`, which restores natively.
 #[must_use]
-pub fn restore_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Vec<String> {
-    match service {
+pub fn restore_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> Option<Vec<String>> {
+    let args = match service {
+        SqlEngine::ClickHouse => return None,
         SqlEngine::MySql | SqlEngine::MariaDb => vec![
             format!("--socket={}", socket.display()),
             "--user=root".to_owned(),
@@ -293,7 +404,8 @@ pub fn restore_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> V
             "--set=ON_ERROR_STOP=1".to_owned(),
             format!("--dbname={}", pg_dbname_conninfo(db)),
         ],
-    }
+    };
+    Some(args)
 }
 
 /// On-disk encoding of a SQL dump file, chosen from its extension.
@@ -551,7 +663,7 @@ mod tests {
     fn dump_args_are_complete_and_engine_specific() {
         let sock = PathBuf::from("/run/yerd/mysql.sock");
 
-        let my = dump_args(SqlEngine::MySql, &sock, 3306, "app");
+        let my = dump_args(SqlEngine::MySql, &sock, 3306, "app").unwrap();
         assert!(my.contains(&"--socket=/run/yerd/mysql.sock".to_owned()));
         assert!(my.contains(&"--user=root".to_owned()));
         for flag in ["--routines", "--events", "--triggers"] {
@@ -561,7 +673,7 @@ mod tests {
         assert!(my.iter().all(|a| a != "--databases"));
         assert_eq!(my.last().unwrap(), "app");
 
-        let maria = dump_args(SqlEngine::MariaDb, &sock, 3306, "app");
+        let maria = dump_args(SqlEngine::MariaDb, &sock, 3306, "app").unwrap();
         for flag in ["--routines", "--events", "--triggers"] {
             assert!(
                 maria.contains(&flag.to_owned()),
@@ -571,7 +683,7 @@ mod tests {
         assert!(maria.iter().all(|a| !a.starts_with("--set-gtid-purged")));
         assert_eq!(maria.last().unwrap(), "app");
 
-        let pg = dump_args(SqlEngine::Postgres, &sock, 5432, "app");
+        let pg = dump_args(SqlEngine::Postgres, &sock, 5432, "app").unwrap();
         assert!(pg.contains(&"--host=127.0.0.1".to_owned()));
         assert!(pg.contains(&"--port=5432".to_owned()));
         for flag in ["--clean", "--if-exists", "--no-owner", "--no-privileges"] {
@@ -585,13 +697,13 @@ mod tests {
     fn restore_args_target_the_requested_db() {
         let sock = PathBuf::from("/run/yerd/mysql.sock");
 
-        let my = restore_args(SqlEngine::MySql, &sock, 3306, "app");
+        let my = restore_args(SqlEngine::MySql, &sock, 3306, "app").unwrap();
         assert!(my.contains(&"--socket=/run/yerd/mysql.sock".to_owned()));
         assert!(my.contains(&"--user=root".to_owned()));
         assert_eq!(my[my.len() - 2], "--");
         assert_eq!(my.last().unwrap(), "app");
 
-        let pg = restore_args(SqlEngine::Postgres, &sock, 5432, "app");
+        let pg = restore_args(SqlEngine::Postgres, &sock, 5432, "app").unwrap();
         assert!(pg.contains(&"--host=127.0.0.1".to_owned()));
         assert!(pg.contains(&"--set=ON_ERROR_STOP=1".to_owned()));
         assert!(pg.contains(&"--dbname=dbname='app'".to_owned()));
@@ -617,6 +729,153 @@ mod tests {
     }
 
     #[test]
+    fn clickhouse_sql_arms() {
+        assert!(is_system_database(SqlEngine::ClickHouse, "system"));
+        assert!(is_system_database(
+            SqlEngine::ClickHouse,
+            "information_schema"
+        ));
+        assert!(is_system_database(
+            SqlEngine::ClickHouse,
+            "INFORMATION_SCHEMA"
+        ));
+        assert!(!is_system_database(SqlEngine::ClickHouse, "default"));
+        assert!(!is_system_database(SqlEngine::ClickHouse, "app"));
+        let idents: &[(&str, &str)] = &[("app", "`app`"), ("a`b", "`a\\`b`"), ("a\\b", "`a\\\\b`")];
+        for (name, want) in idents {
+            assert_eq!(quote_ident(SqlEngine::ClickHouse, name), *want, "{name}");
+        }
+        assert_eq!(
+            drop_sql(SqlEngine::ClickHouse, "app"),
+            "DROP DATABASE `app` SYNC;"
+        );
+        assert_eq!(
+            drop_if_exists_sql(SqlEngine::ClickHouse, "a`b"),
+            "DROP DATABASE IF EXISTS `a\\`b` SYNC;"
+        );
+        assert_eq!(
+            create_sql(SqlEngine::ClickHouse, "app"),
+            "CREATE DATABASE `app`;"
+        );
+        assert_eq!(
+            list_sql(SqlEngine::ClickHouse),
+            "SELECT hex(name) FROM system.databases;"
+        );
+        let sock = PathBuf::from("/unused.sock");
+        assert_eq!(
+            client_args(SqlEngine::ClickHouse, &sock, 9100, "SELECT 1"),
+            vec![
+                "--host=127.0.0.1",
+                "--port=9100",
+                "--user=default",
+                "--query",
+                "SELECT 1"
+            ]
+        );
+        assert_eq!(dump_args(SqlEngine::ClickHouse, &sock, 9000, "app"), None);
+        assert_eq!(
+            restore_args(SqlEngine::ClickHouse, &sock, 9000, "app"),
+            None
+        );
+        for engine in [SqlEngine::MySql, SqlEngine::MariaDb, SqlEngine::Postgres] {
+            assert!(dump_args(engine, &sock, 1, "app").is_some(), "{engine:?}");
+            assert!(
+                restore_args(engine, &sock, 1, "app").is_some(),
+                "{engine:?}"
+            );
+        }
+        let out = "64656661756C74\n73797374656D\n494E464F524D4154494F4E5F534348454D41\n696E666F726D6174696F6E5F736368656D61\n617070\n";
+        assert_eq!(
+            parse_db_list(SqlEngine::ClickHouse, out).unwrap(),
+            vec!["app".to_owned(), "default".to_owned()]
+        );
+        assert_eq!(
+            parse_db_list(SqlEngine::ClickHouse, "6170705F5F796572645F6F6C64\n").unwrap(),
+            vec!["app__yerd_old".to_owned()]
+        );
+    }
+
+    #[test]
+    fn only_clickhouse_default_is_protected() {
+        let cases: &[(SqlEngine, &str, bool)] = &[
+            (SqlEngine::ClickHouse, "default", true),
+            (SqlEngine::ClickHouse, "Default", false),
+            (SqlEngine::ClickHouse, "app", false),
+            (SqlEngine::MySql, "default", false),
+            (SqlEngine::Postgres, "default", false),
+        ];
+        for (engine, name, want) in cases {
+            assert_eq!(
+                is_protected_database(*engine, name),
+                *want,
+                "{engine:?} {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_backup_and_restore_sql_escape_names_and_paths() {
+        let path = PathBuf::from("/Users/a b/o'brien\\x/20261209T143005000Z.zip");
+        assert_eq!(
+            native_backup_sql("a`pp", &path).unwrap(),
+            "BACKUP DATABASE `a\\`pp` AS yerd_db TO File('/Users/a b/o\\'brien\\\\x/20261209T143005000Z.zip')"
+        );
+        assert_eq!(
+            native_restore_sql("a`pp", &path).unwrap(),
+            "RESTORE DATABASE yerd_db AS `a\\`pp` FROM File('/Users/a b/o\\'brien\\\\x/20261209T143005000Z.zip') SETTINGS create_database='create'"
+        );
+    }
+
+    #[test]
+    fn kill_query_sql_quotes_the_id() {
+        assert_eq!(
+            kill_query_sql("yerd-restore-1-0"),
+            "KILL QUERY WHERE query_id = 'yerd-restore-1-0' SYNC"
+        );
+        assert_eq!(
+            kill_query_sql("a'b"),
+            "KILL QUERY WHERE query_id = 'a\\'b' SYNC"
+        );
+    }
+
+    #[test]
+    fn replaced_aside_names_and_rename_sql() {
+        assert_eq!(replaced_aside_name("app"), "app__yerd_old");
+        assert_eq!(
+            rename_database_sql("a`pp", "a`pp__yerd_old"),
+            "RENAME DATABASE `a\\`pp` TO `a\\`pp__yerd_old`;"
+        );
+    }
+
+    #[test]
+    fn only_clickhouse_reserves_the_replaced_suffix() {
+        let cases: &[(SqlEngine, &str, bool)] = &[
+            (SqlEngine::ClickHouse, "app__yerd_old", true),
+            (SqlEngine::ClickHouse, "__yerd_old", true),
+            (SqlEngine::ClickHouse, "app__yerd_old_2", false),
+            (SqlEngine::ClickHouse, "app", false),
+            (SqlEngine::MySql, "app__yerd_old", false),
+            (SqlEngine::Postgres, "app__yerd_old", false),
+        ];
+        for (engine, name, want) in cases {
+            assert_eq!(
+                is_reserved_database(*engine, name),
+                *want,
+                "{engine:?} {name}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_sql_refuses_a_non_utf8_path() {
+        use std::os::unix::ffi::OsStrExt;
+        let path = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/\xff.zip"));
+        assert_eq!(native_backup_sql("app", &path), None);
+        assert_eq!(native_restore_sql("app", &path), None);
+    }
+
+    #[test]
     fn parse_rejects_malformed_encoded_output() {
         assert!(parse_db_list(SqlEngine::Postgres, "abc\n").is_err());
         assert!(parse_db_list(SqlEngine::MySql, "zz\n").is_err());
@@ -628,17 +887,21 @@ mod tests {
         let sock = PathBuf::from("/run/yerd/mysql.sock");
         let name = "- odd ` \" 日本語";
         for engine in [SqlEngine::MySql, SqlEngine::MariaDb] {
-            let dump = dump_args(engine, &sock, 3306, name);
+            let dump = dump_args(engine, &sock, 3306, name).unwrap();
             assert_eq!(&dump[dump.len() - 2..], &["--", name]);
-            let restore = restore_args(engine, &sock, 3306, name);
+            let restore = restore_args(engine, &sock, 3306, name).unwrap();
             assert_eq!(&restore[restore.len() - 2..], &["--", name]);
         }
         assert_eq!(
-            dump_args(SqlEngine::Postgres, &sock, 5432, name).last(),
+            dump_args(SqlEngine::Postgres, &sock, 5432, name)
+                .unwrap()
+                .last(),
             Some(&format!("--dbname=dbname='{name}'"))
         );
         assert_eq!(
-            restore_args(SqlEngine::Postgres, &sock, 5432, name).last(),
+            restore_args(SqlEngine::Postgres, &sock, 5432, name)
+                .unwrap()
+                .last(),
             Some(&format!("--dbname=dbname='{name}'"))
         );
     }

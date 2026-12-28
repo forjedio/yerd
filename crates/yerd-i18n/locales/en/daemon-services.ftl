@@ -5,6 +5,9 @@
 daemon-services-listing-unreachable = couldn't reach the services distribution: { $error }
 daemon-services-mongodb-feed-unreachable = couldn't reach MongoDB's downloads feed: { $error }
 daemon-services-mongodb-feed-timeout = couldn't reach MongoDB's downloads feed: no answer within { $seconds }s
+daemon-services-clickhouse-feed-rate-limited = couldn't list ClickHouse releases: GitHub refused the request because this network has used up its 60 unauthenticated requests an hour; try again later
+daemon-services-clickhouse-feed-unreachable = couldn't reach ClickHouse's releases on GitHub: { $error }
+daemon-services-clickhouse-feed-timeout = couldn't reach ClickHouse's releases on GitHub: no answer within { $seconds }s
 daemon-services-not-versioned = service { $id } is not installed by version
 daemon-services-no-versions = service { $id } has no versions to change
 daemon-services-not-per-site = service { $id } is not a per-site service
@@ -19,6 +22,8 @@ daemon-services-no-free-port = no free port available
 daemon-services-relink-persist-failed = persist config after re-link
 daemon-services-no-linked-site = per-site instance has no linked site
 daemon-services-port-in-use = port { $port } is already in use
+daemon-services-no-secondary-port = service { $id } has no native port to set
+daemon-services-native-port-zero = the native port must be non-zero
 daemon-services-managed-directive = { $key } is managed by Yerd: { $hint }
 daemon-services-read-log-failed = read { $id } log: { $error }
 daemon-services-exited-unexpectedly = the service exited unexpectedly; view its logs for details
@@ -86,6 +91,20 @@ daemon-db-snapshot-dir-failed = create { $path }: { $error }
 daemon-db-snapshot-list-failed = list { $path }: { $error }
 daemon-db-snapshot-delete-failed = delete { $path }: { $error }
 daemon-db-snapshot-keep-invalid = the snapshot keep-count must be 1 or higher
+daemon-db-no-import = { $service } backups are native .zip archives: SQL dumps can't be imported or written for it
+daemon-db-native-restore-replaces = a { $service } archive replaces the whole database; restore it with replace
+daemon-db-refuse-default = refusing to drop or restore over { $name }, the { $service } default database
+daemon-db-reserved-name = { $name } ends in "__yerd_old", which { $service } restores keep for the database they replace; choose another name
+daemon-db-restore-old-exists = a database named { $name } already exists, left by an earlier restore; check what it holds and drop it, then restore again
+daemon-db-restore-rollback-failed = the previous data could not be moved back and is in the database { $name }
+daemon-db-restore-move-aside-failed = couldn't move { $name } aside before restoring; nothing was changed
+daemon-db-restore-moved-despite-error = the server reported an error, but the data was moved and is in the database { $name }
+daemon-db-restore-move-aside-unknown = couldn't tell whether { $db } was moved to { $name }; check both databases
+daemon-db-restore-partial-drop-failed = the partially restored database { $name } could not be dropped
+daemon-db-restore-old-kept = the previous data may be in the database { $name }
+daemon-db-restore-old-drop-failed = the restore finished, but the previous copy { $name } could not be dropped; drop it once you have checked it
+daemon-db-source-not-archive = { $path } is not a { $service } backup archive (.zip)
+daemon-db-path-not-utf8 = { $path } is not a valid UTF-8 path
 
 ## S3 buckets (s3_admin.rs)
 

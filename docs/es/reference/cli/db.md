@@ -1,8 +1,9 @@
 # Bases de datos {#databases}
 
 Los comandos `yerd db` gestionan las bases de datos *dentro* de un servicio SQL en
-ejecución. Solo se aplican a los motores SQL: `mysql`, `mariadb` y `postgres`.
-(Redis es una caché y no tiene bases de datos SQL). Para instalar, iniciar o
+ejecución. Se aplican a los motores SQL (`mysql`, `mariadb` y `postgres`) y a
+`clickhouse`, que admite todos los comandos salvo `import` (consulta
+[ClickHouse](#clickhouse)). (Redis es una caché y no tiene bases de datos SQL). Para instalar, iniciar o
 detener los propios motores, consulta [Servicios](./services).
 
 ::: tip El motor debe estar en ejecución
@@ -60,9 +61,13 @@ nuevo debe cumplir las reglas de creación anteriores.
 
 ::: warning Las bases de datos del sistema están protegidas
 Las bases de datos internas del motor (`mysql`, `information_schema`,
-`performance_schema`, `sys`, `postgres`, `template0`, `template1`) se filtran de
-`db list` y no se pueden eliminar, sobrescribir con una restauración ni usar como
-destino de una importación.
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`, y `system` e
+`information_schema` / `INFORMATION_SCHEMA` de ClickHouse) se filtran de
+`db list` y no se pueden eliminar, sobrescribir con una restauración ni usar
+como destino de una importación. La base de datos `default` de ClickHouse
+aparece en la lista, pero tampoco se puede eliminar ni sobrescribir con una
+restauración. Los nombres de ClickHouse que terminan en `__yerd_old` están
+reservados para las restauraciones y se rechazan en `create` y `restore`.
 :::
 
 ## Copia de seguridad y restauración {#backup-restore}
@@ -193,6 +198,61 @@ yerd db snapshot keep 20
 En la aplicación de escritorio, abre el menú `···` de una base de datos en la tarjeta
 Bases de datos y elige **Instantáneas…** para crear, restaurar y eliminar instantáneas
 y cambiar el número a conservar.
+
+## ClickHouse {#clickhouse}
+
+ClickHouse no tiene herramienta de volcado, así que sus instantáneas, copias de seguridad y
+restauraciones usan los propios `BACKUP` y `RESTORE` de ClickHouse, y cada archivo es un
+`.zip` en lugar de SQL:
+
+```sh
+yerd db create clickhouse app
+yerd db list clickhouse                     # app and default
+yerd db snapshot create clickhouse app before-upgrade
+yerd db backup clickhouse app ./app.zip
+yerd db restore clickhouse app2 ./app.zip   # restores under a new name
+```
+
+- **Archivos.** Las instantáneas se guardan como
+  `<data>/snapshots/clickhouse/<database>/<id>.zip`. `backup` escribe un archivo
+  `.zip`, y `restore` lee uno. Cualquier archivo que haya escrito Yerd se restaura en cualquier
+  nombre de base de datos, así que puedes restaurar una copia de seguridad como copia con un nombre nuevo.
+  Los archivos creados fuera de Yerd (con tu propia sentencia `BACKUP`, por ejemplo)
+  no se admiten.
+- **Restaurar** guarda una instantánea del estado actual de la base de datos,
+  con las mismas reglas de confirmación, `--yes` y `--no-snapshot` que los
+  motores SQL, y después renombra la base de datos a `<name>__yerd_old`,
+  restaura el archivo con el nombre real y elimina la copia antigua. Si
+  ClickHouse rechaza el archivo o la restauración falla, Yerd elimina la copia
+  parcial y devuelve su nombre a la base de datos antigua. Si ese cambio de
+  nombre falla (por ejemplo, porque vuelve a existir una base de datos llamada
+  `<name>`), la base de datos antigua se queda como `<name>__yerd_old` y el
+  error la nombra. Una restauración se niega a reutilizar un `<name>` existente,
+  así que una base de datos que ya exista con ese nombre cuando la restauración
+  va a crearla no se toca; pero una que otro cliente cree justo entre una
+  restauración fallida y la limpieza de Yerd sí puede eliminarse, así que no
+  crees `<name>` mientras se restaura. Una restauración de instantánea (desde la
+  app de escritorio o con `yerd db snapshot restore`) se ejecuta como trabajo, y
+  si falla la eliminación de `<name>__yerd_old`, el registro del trabajo lo
+  advierte. Una restauración desde archivo (**Restaurar desde archivo…** en la
+  app de escritorio o `yerd db restore`) no tiene registro de trabajo: informa
+  igualmente de éxito y el fallo solo aparece en el registro del daemon, así que
+  después de restaurar desde un archivo comprueba en la lista de bases de datos
+  (o con `yerd db list`) si queda una `<name>__yerd_old`. Una `<name>__yerd_old`
+  existente (una restauración cancelada la nombra en su aviso) hace que la
+  siguiente restauración de `<name>` falle antes de guardar ninguna instantánea;
+  haz `backup` de ella si necesitas sus datos y después `drop` antes de
+  reintentarlo. Una base de datos cuyo motor no se puede renombrar (como
+  `Memory`) no se puede sobrescribir; no se cambia nada.
+- **`default`** aparece en la lista, y puedes crear una instantánea o una copia
+  de seguridad de ella, pero no se puede eliminar ni sobrescribir con una
+  restauración. `system`, `information_schema` e `INFORMATION_SCHEMA` se
+  ocultan. Los nombres que terminan en `__yerd_old` se rechazan en `create` y
+  `restore`; una que haya quedado aparece en la lista y se puede eliminar.
+- **Sin importación.** `import` se rechaza: no hay volcados `.sql` para ClickHouse.
+
+Consulta [ClickHouse](../../guide/services#clickhouse-databases) en la guía de
+servicios.
 
 ## Consulta también {#see-also}
 
