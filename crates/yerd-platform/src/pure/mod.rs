@@ -7,8 +7,8 @@
 pub mod cert_identity;
 pub mod dns_probe;
 pub mod exe_path;
+pub mod external_app;
 pub mod firefox;
-pub mod ide_spec;
 pub mod import_roots;
 pub mod install_receipt;
 pub mod launchd_daemon;
@@ -30,4 +30,3 @@ pub mod resolver_file;
 pub mod shell_profile;
 pub mod system_proxy;
 pub mod system_roots;
-pub mod terminal_spec;

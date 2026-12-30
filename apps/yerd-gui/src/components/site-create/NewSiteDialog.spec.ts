@@ -16,11 +16,7 @@ const pollJobToEnd = vi.hoisted(() => vi.fn());
 const openInBrowser = vi.hoisted(() => vi.fn());
 const openPath = vi.hoisted(() => vi.fn());
 const mintWordPressLoginToken = vi.hoisted(() => vi.fn());
-const getInstalledIdes = vi.hoisted(() => vi.fn());
-const getPreferredIde = vi.hoisted(() => vi.fn());
-const getSiteIdeOverrides = vi.hoisted(() => vi.fn());
-const openInIde = vi.hoisted(() => vi.fn());
-const openInSystemDefault = vi.hoisted(() => vi.fn());
+const openSiteInEditor = vi.hoisted(() => vi.fn());
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
 
@@ -29,9 +25,6 @@ vi.mock("@/ipc/client", () => ({
   availablePhp,
   availableWordPressVersions,
   createSite,
-  getInstalledIdes,
-  getPreferredIde,
-  getSiteIdeOverrides,
   installPhpWithProgress,
   installToolStreamed,
   jobCancel,
@@ -41,9 +34,8 @@ vi.mock("@/ipc/client", () => ({
   listTools,
   mintWordPressLoginToken,
   openInBrowser,
-  openInIde,
-  openInSystemDefault,
   openPath,
+  openSiteInEditor,
   pickDirectory: vi.fn(),
   pollJobToEnd,
 }));
@@ -69,7 +61,6 @@ vi.mock("@/composables/usePlatform", () => ({
 import NewSiteDialog from "./NewSiteDialog.vue";
 import StarterPicker from "./StarterPicker.vue";
 import { resetCreateSiteJob } from "@/composables/useCreateSiteJob";
-import { resetIdes } from "@/composables/useIdes";
 import { resetResourceCache } from "@/composables/useResource";
 import type { NodeRelease, ToolStatus } from "@/ipc/types";
 
@@ -159,7 +150,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetCreateSiteJob();
   resetResourceCache();
-  resetIdes();
   hostPlatform.value = "macos";
   listTools.mockResolvedValue(ALL_TOOLS);
   listNode.mockResolvedValue([]);
@@ -168,9 +158,7 @@ beforeEach(() => {
   createSite.mockResolvedValue("job-1");
   jobStatus.mockResolvedValue(status("succeeded", null, "Done"));
   jobCancel.mockResolvedValue(undefined);
-  getInstalledIdes.mockResolvedValue([]);
-  getPreferredIde.mockResolvedValue(null);
-  getSiteIdeOverrides.mockResolvedValue({});
+  openSiteInEditor.mockResolvedValue({ app: "Zed", missing: null });
 });
 
 describe("NewSiteDialog Project step", () => {
@@ -462,12 +450,11 @@ describe("NewSiteDialog options and create", () => {
   });
 
   it("opens the new site in its resolved editor", async () => {
-    getInstalledIdes.mockResolvedValue([{ id: "zed", label: "Zed" }]);
     const w = await openDialog();
     await toOptions(w);
     await click(w, "Create site");
     await click(w, "Open in editor");
-    expect(openInIde).toHaveBeenCalledWith("blog", "zed");
+    expect(openSiteInEditor).toHaveBeenCalledWith("blog");
     await click(w, "Finder");
     expect(openPath).toHaveBeenCalledWith("/srv/blog");
     await click(w, "Open site");

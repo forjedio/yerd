@@ -33,7 +33,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 
 | Clé         | Type TOML            | Signification                                                     | Défaut         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `44` par cette version. | `n/a (required)` |
+| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `45` par cette version. | `n/a (required)` |
 | `tld`       | chaîne               | TLD servi par le résolveur de Yerd.                               | `"test"`       |
 | `dns_port`  | entier (u16)         | Port loopback du répondeur DNS `.test` intégré.                   | `1053`         |
 | `update_channel` | chaîne          | Canal de mise à jour automatique : `"stable"` ou `"edge"`.        | `"stable"`     |
@@ -66,16 +66,17 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `laravel_go` | table               | Ports loopback des sites Laravel Go.                              | vide           |
 | `web_tools` | table                | Domaines des outils web que Yerd sert lui-même (Adminer).        | vide           |
 | `lan_ports` | table                | Le port réseau local propre à chaque site ouvert avec [`yerd lan open`](cli/lan). | vide |
+| `external_apps` | table              | Éditeur et terminal préférés pour l'application de bureau et `yerd edit` / `yerd term`. | vide |
 
 ::: warning Les clés inconnues sont rejetées
-L'analyseur utilise `deny_unknown_fields` à tous les niveaux. Une clé mal orthographiée ou superflue (au premier niveau, ou dans `[ports]`, `[php]`, `[parked]`, une entrée `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, une entrée `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, une entrée `[[proxies]]`, une table `[services.<id>]`, une entrée `[[linked]]`, une entrée `[[overrides]]` ou une entrée `[[php.extensions.<version>]]`) est une erreur d'analyse bloquante : le démon refuse de charger le fichier au lieu de l'ignorer en silence.
+L'analyseur utilise `deny_unknown_fields` à tous les niveaux. Une clé mal orthographiée ou superflue (au premier niveau, ou dans `[ports]`, `[php]`, `[parked]`, une entrée `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, une entrée `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, `[external_apps]`, `[external_apps.editor]`, `[external_apps.terminal]`, `[external_apps.site_editors.<name>]`, une entrée `[[proxies]]`, une table `[services.<id>]`, une entrée `[[linked]]`, une entrée `[[overrides]]` ou une entrée `[[php.extensions.<version>]]`) est une erreur d'analyse bloquante : le démon refuse de charger le fichier au lieu de l'ignorer en silence.
 
 Les tables de forme libre font exception, car leurs clés *sont* les données. `[services.<id>.overrides]` (comme `[php.directives."<version>"]`) accepte des noms de directives arbitraires, donc `deny_unknown_fields` ne s'applique pas *à l'intérieur* : la forme des clés est vérifiée à la place, et une clé invalide est écartée au lieu de faire échouer le chargement. La règle s'applique toujours à la table `[services.<id>]` qui l'englobe.
 :::
 
 ### `version` {#version}
 
-La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `44`, et Yerd écrit toujours `version = 44`. Les anciens fichiers de `version = 1` à `version = 43` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
+La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `45`, et Yerd écrit toujours `version = 45`. Les anciens fichiers de `version = 1` à `version = 44` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
 
 ### `tld` {#tld}
 
@@ -1007,16 +1008,50 @@ fichier n'est accessible qu'à son propriétaire (voir [Enregistrements atomique
 Gérez-la avec [`yerd network proxy`](cli/network) ou la carte **Réseau** dans les
 réglages de l'application de bureau.
 
+### `[external_apps]` {#external-apps}
+
+L'éditeur et le terminal préférés (schéma v45), définis dans l'application de bureau sous Réglages › Applications externes. Les boutons **Éditeur** et **Terminal**, le panneau rapide et [`yerd edit` / `yerd term`](cli/sites#yerd-edit-and-yerd-term) les utilisent tous. **Omise** tant que rien n'est défini.
+
+| Clé | Signification |
+| --- | --- |
+| `editor` | L'éditeur préféré. Absent signifie détection automatique. |
+| `terminal` | Le terminal préféré. Absent signifie le terminal par défaut du système. |
+| `site_editors.<name>` | Un éditeur propre à un site, indexé par le nom du site en minuscules. |
+
+Chaque entrée est une table avec un `kind` :
+
+| `kind` | Autres clés | Signification |
+| --- | --- | --- |
+| `system` | aucune | Celui par défaut du système : le gestionnaire de fichiers pour un éditeur, le terminal par défaut pour un terminal. |
+| `known` | `id` | Une application connue de Yerd, comme `phpstorm`, `zed`, `nova`, `iterm2` ou `ghostty`. |
+| `custom` | `target`, `name` | Une application que vous avez choisie. `target` est le chemin absolu d'un paquet `.app` (macOS) ou l'id d'un fichier `.desktop` comme `org.gnome.Ptyxis.desktop` (Linux) ; `name`, 128 caractères au plus, est le nom affiché par Yerd. |
+
+```toml
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+Comme pour `[favourites]`, les clés de site ne sont pas vérifiées par rapport aux sites existants ; renommer un site parqué emporte son éditeur. Une application qui n'est pas installée sur cette machine n'est pas une erreur : Yerd l'affiche comme non installée et passe au choix suivant. Un `target` mal formé (un chemin relatif, ou un nom qui n'est ni un chemin `.app` ni un id `.desktop`) échoue à la validation.
+
 ## Versionnage du schéma et migration {#schema-versioning-and-migration}
 
-Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `44`.
+Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `45`.
 
 Quand le démon charge un fichier, il agit selon la version trouvée :
 
 ```text
-found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (44)   →  parse directly
-found  < CURRENT (44)   →  walk forward migration steps, then parse
+found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (45)   →  parse directly
+found  < CURRENT (45)   →  walk forward migration steps, then parse
 ```
 
 Un fichier écrit par une version de Yerd *plus récente* que celle que vous exécutez est refusé plutôt que mal interprété. Les fichiers plus anciens sont migrés sur place, une version à la fois, avant la désérialisation et la validation habituelles :
@@ -1064,6 +1099,7 @@ Un fichier écrit par une version de Yerd *plus récente* que celle que vous ex�
 - **`v41 → v42`** est un simple changement de version : v42 a **ajouté** la table facultative `[lan_ports]` (le port réseau local propre à chaque site ouvert sur le réseau local), vide par défaut en son absence.
 - **`v42 → v43`** est un simple changement de version : v43 a rendu `php` **facultatif** dans une entrée `[[linked]]`, si bien qu'un site sans cette clé suit `[php] default`. Les entrées existantes gardent leur `php` et restent épinglées.
 - **`v43 → v44`** est un simple changement de version : v44 a **ajouté** la clé facultative `secondary_port` dans une entrée `[services.<id>]` (le port natif de ClickHouse), qui vaut la valeur par défaut du type en son absence.
+- **`v44 → v45`** est un simple changement de version : v45 a **ajouté** la table facultative `[external_apps]` (l'éditeur et le terminal préférés, et les éditeurs par site), vide en son absence.
 
 La version du schéma sur disque est volontairement découplée de la version du protocole IPC ; les deux évoluent indépendamment.
 

@@ -5,7 +5,6 @@ import {
   Download,
   Lock,
   Plug,
-  RefreshCw,
   RotateCw,
   Trash2,
   TriangleAlert,
@@ -20,6 +19,7 @@ import PageHeader from "@/components/PageHeader.vue";
 import SiteProcessDefaultsCard from "@/components/SiteProcessDefaultsCard.vue";
 import ConnectAgentDialog from "@/components/settings/ConnectAgentDialog.vue";
 import DiagnosticsDialog from "@/components/settings/DiagnosticsDialog.vue";
+import ExternalAppsCard from "@/components/settings/ExternalAppsCard.vue";
 import GuiLogsDialog from "@/components/settings/GuiLogsDialog.vue";
 import MadeByForjed from "@/components/settings/MadeByForjed.vue";
 import SettingRow from "@/components/settings/SettingRow.vue";
@@ -34,7 +34,6 @@ import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { MIN_PORT, MAX_PORT, useFallbackPorts } from "@/composables/useFallbackPorts";
-import { loadIdes, rescanIdes, useIdes } from "@/composables/useIdes";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
@@ -47,7 +46,6 @@ import {
   dumpsStatus,
   getAppLifecycle,
   getAutostart,
-  getPreferredIde,
   getTrayIconVariant,
   installCliToPath,
   IpcError,
@@ -58,7 +56,6 @@ import {
   setAutostartGuiMinimized,
   setLanguage,
   setMcpEnabled,
-  setPreferredIde,
   setStartDaemonWithApp,
   setStopDaemonOnQuit,
   setSymlinkProtection,
@@ -72,7 +69,6 @@ import type {
   TitleBarStyle,
   TrayIconVariant,
 } from "@/ipc/types";
-import { systemLabel } from "@/lib/ideChoice";
 import { portFromAddr, settingsBanners } from "@/lib/settings";
 import { useTheme } from "@/lib/theme";
 import { useTitleBarStyle } from "@/lib/titleBarStyle";
@@ -92,9 +88,8 @@ const autostart = ref<AutostartState | null>(null);
 const lifecycle = ref<AppLifecycle | null>(null);
 // Host platform - drives macOS-specific daemon copy (on macOS the daemon runs
 // as a background login item registered via SMAppService; see below) and
-// whether the Terminal CLI and Preferred editor rows are shown.
+// whether the Terminal CLI row and the External applications section are shown.
 const { isMac, supportsPathInstall } = usePlatform();
-const { installedIdes } = useIdes();
 const cli = ref<CliPathStatus | null>(null);
 
 const themeOptions = computed(() => [
@@ -196,66 +191,6 @@ async function setTrayIconVariantPref(variant: TrayIconVariant): Promise<void> {
   }
 }
 
-// ── preferred editor ──
-// The stored preference: "auto", "system", or an editor id. Kept raw so an id
-// this host can't see (uninstalled, or set on another machine) survives untouched.
-const preferredIde = ref("auto");
-
-const preferredIdeOptions = computed(() => [
-  { value: "auto", label: t("settings.general.editor.autoDetect") },
-  ...installedIdes.value.map((ide) => ({ value: ide.id, label: ide.label })),
-  { value: "system", label: systemLabel() },
-]);
-
-// A native <select> renders blank when its value matches no option, so an
-// unresolvable stored id shows as Auto-detect without rewriting the preference.
-const preferredIdeSelection = computed(() =>
-  preferredIdeOptions.value.some((o) => o.value === preferredIde.value)
-    ? preferredIde.value
-    : "auto",
-);
-
-async function loadPreferredIde(): Promise<void> {
-  try {
-    preferredIde.value = (await getPreferredIde()) ?? "auto";
-  } catch (e) {
-    toast.error(t("settings.general.errors.loadEditor"), (e as IpcError).message);
-  }
-}
-
-async function setPreferredIdePref(next: string): Promise<void> {
-  const previous = preferredIde.value;
-  preferredIde.value = next;
-  try {
-    await setPreferredIde(next === "auto" ? null : next);
-  } catch (e) {
-    preferredIde.value = previous;
-    toast.error(t("settings.general.errors.editor"), (e as IpcError).message);
-  }
-}
-
-/** A rescan usually changes nothing visible (the picker already lists what was
- *  found), so it confirms itself with a count. Kept brief: it's an idempotent
- *  action the user may click a few times while installing an editor, and a
- *  stack of identical toasts would be worse than none. */
-const RESCAN_TOAST_MS = 1500;
-
-async function rescanEditors(): Promise<void> {
-  busy.value = "ide:rescan";
-  try {
-    const found = await rescanIdes();
-    toast.success(
-      found === 0 ? t("settings.general.editor.noneFound") : t("settings.general.editor.found", found),
-      undefined,
-      RESCAN_TOAST_MS,
-    );
-  } catch (e) {
-    toast.error(t("settings.general.errors.detectEditors"), (e as IpcError).message);
-  } finally {
-    busy.value = null;
-  }
-}
-
 // ── CLI on PATH (macOS + Linux) + Login-Items approval ──
 async function loadCli(): Promise<void> {
   try {
@@ -291,8 +226,6 @@ onMounted(() => {
   void loadPlatform();
   loadCli();
   void loadTrayIconVariant();
-  void loadIdes();
-  void loadPreferredIde();
   if (running.value) {
     void loadApplicationPorts();
   }
@@ -825,33 +758,11 @@ async function toggleStopOnQuit(on: boolean): Promise<void> {
               />
             </template>
           </SettingRow>
-          <!-- Same macOS-or-Linux predicate as the PATH install: host editor
-               launching has no Windows adapter either. -->
-          <SettingRow v-if="supportsPathInstall" :label="$t('settings.general.editor.label')">
-            <template #description>{{ $t("settings.general.editor.description") }}</template>
-            <template #control>
-              <Select
-                :model-value="preferredIdeSelection"
-                :options="preferredIdeOptions"
-                :aria-label="$t('settings.general.editor.label')"
-                class="h-[34px] w-[200px]"
-                @update:model-value="setPreferredIdePref"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                class="h-[34px]"
-                :disabled="busy === 'ide:rescan'"
-                :title="$t('settings.general.editor.rescanTitle')"
-                @click="rescanEditors"
-              >
-                <Spinner v-if="busy === 'ide:rescan'" class="size-4" />
-                <RefreshCw v-else />
-                {{ $t("settings.general.editor.rescan") }}
-              </Button>
-            </template>
-          </SettingRow>
         </SettingsGroup>
+
+        <!-- Same macOS-or-Linux predicate as the PATH install: host editor and
+             terminal launching has no Windows adapter either. -->
+        <ExternalAppsCard v-if="supportsPathInstall" :disabled="!running" />
 
         <SettingsGroup v-if="running" :label="$t('settings.general.ports.group')">
           <div class="grid grid-cols-5 gap-3 px-[18px] pb-4 pt-4">

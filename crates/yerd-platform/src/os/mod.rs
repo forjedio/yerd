@@ -17,7 +17,7 @@ pub(crate) mod active {
 
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        LinuxIdeLauncher as ActiveIdeLauncher, LinuxLibvipsProbe as ActiveLibvipsProbe,
+        LinuxAppLauncher as ActiveAppLauncher, LinuxLibvipsProbe as ActiveLibvipsProbe,
         LinuxLocaleSource as ActiveLocaleSource, LinuxPaths as ActivePaths,
         LinuxPortBinder as ActivePortBinder, LinuxPortRedirector as ActivePortRedirector,
         LinuxProcessTable as ActiveProcessTable, LinuxResolverInstaller as ActiveResolverInstaller,
@@ -28,7 +28,7 @@ pub(crate) mod active {
 
     #[cfg(target_os = "macos")]
     pub use super::macos::{
-        MacosIdeLauncher as ActiveIdeLauncher, MacosLibvipsProbe as ActiveLibvipsProbe,
+        MacosAppLauncher as ActiveAppLauncher, MacosLibvipsProbe as ActiveLibvipsProbe,
         MacosLocaleSource as ActiveLocaleSource, MacosPaths as ActivePaths,
         MacosPortBinder as ActivePortBinder, MacosPortRedirector as ActivePortRedirector,
         MacosProcessTable as ActiveProcessTable, MacosResolverInstaller as ActiveResolverInstaller,
@@ -39,7 +39,7 @@ pub(crate) mod active {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub use super::unsupported::{
-        UnsupportedIdeLauncher as ActiveIdeLauncher, UnsupportedLibvipsProbe as ActiveLibvipsProbe,
+        UnsupportedAppLauncher as ActiveAppLauncher, UnsupportedLibvipsProbe as ActiveLibvipsProbe,
         UnsupportedLocaleSource as ActiveLocaleSource, UnsupportedPaths as ActivePaths,
         UnsupportedPortBinder as ActivePortBinder,
         UnsupportedPortRedirector as ActivePortRedirector,

@@ -28,7 +28,31 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v44 (current)
+### v45 (current)
+
+**Added:** the optional `[external_apps]` table: the preferred editor and terminal, plus per-site editor overrides keyed by lowercased site name. Each choice is a nested table with a `kind` of `system`, `known` (with an `id`) or `custom` (with a `target`, an absolute `.app` path or a `.desktop` id, and a `name`). The table is omitted while every slot is unset.
+
+```toml
+version = 45
+
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+**Migration from v44:** bare version bump - the table reads as empty when absent.
+
+**To downgrade to v44:** stop the daemon, delete the `[external_apps.*]` tables, and change `version = 45` to `version = 44` (a v44 daemon rejects the unknown table under `deny_unknown_fields`).
+
+### v44
 
 **Added:** the optional `secondary_port` key on a `[services.<id>]` entry: a second loopback port for an engine that binds two. Only ClickHouse uses it today, for its native-protocol port (`yerd service set-port clickhouse <port> --native`). Absent means the type's default (`9000` for ClickHouse).
 

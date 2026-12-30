@@ -214,6 +214,11 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 "tinker streams a job, not a single IPC exchange".to_owned(),
             ));
         }
+        Command::Edit { .. } | Command::Term { .. } => {
+            return Err(ClientError::Usage(
+                "edit and term are handled locally, not over IPC".to_owned(),
+            ));
+        }
         Command::Mcp => {
             return Err(ClientError::Usage(
                 "mcp runs its own protocol loop, not a single IPC exchange".to_owned(),
@@ -8349,6 +8354,10 @@ mod tests {
             Command::Tinker {
                 site: None,
                 execute: "1".into(),
+            },
+            Command::Edit { site: None },
+            Command::Term {
+                site: Some("blog".into()),
             },
             Command::Mcp,
             Command::Init,

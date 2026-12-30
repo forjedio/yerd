@@ -34,7 +34,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 
 | Groupe | Commandes |
 | --- | --- |
-| [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root` |
+| [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root`, `edit`, `term` |
 | [Init](./init) | `init` (applique ou crée le `.yerd.toml` d'un projet) |
 | [Domaines](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
 | [Proxys](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |

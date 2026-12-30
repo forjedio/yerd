@@ -702,6 +702,13 @@ pub enum Response {
         /// The dry run.
         plan: Box<crate::MigrationPlan>,
     },
+    /// Reply to [`crate::Request::GetExternalApps`] and
+    /// [`crate::Request::SetExternalApp`]: the preferences in effect.
+    ExternalApps {
+        /// The stored editor and terminal preferences. Boxed to keep
+        /// `Response` small; the wire shape is unchanged.
+        prefs: Box<yerd_core::ExternalAppPrefs>,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -1187,6 +1194,7 @@ mod variant_name_pinning {
             Response::MigrationPreview { .. } => {}
             Response::MigrationCandidates { .. } => {}
             Response::MigrationPlan { .. } => {}
+            Response::ExternalApps { .. } => {}
         }
     }
 
@@ -1750,6 +1758,9 @@ mod variant_name_pinning {
                 proxies: vec![],
                 unmapped: vec![],
             }),
+        });
+        pin_response(Response::ExternalApps {
+            prefs: Box::default(),
         });
         for c in [
             ErrorCode::NotFound,

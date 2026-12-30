@@ -96,6 +96,8 @@ pub mod types {
     pub use yerd_core::{PhpVersion, Site, SiteFramework, SiteKind};
 }
 
+pub use yerd_core::{AppChoice, AppKind, ExternalAppPrefs};
+
 #[cfg(feature = "transport")]
 pub use transport::{read_frame, read_message, write_message};
 

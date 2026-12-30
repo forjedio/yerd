@@ -12,6 +12,7 @@ pub mod node;
 pub mod detect;
 mod domain;
 mod error;
+pub mod external_app;
 mod host;
 pub mod lan;
 pub mod language;
@@ -64,6 +65,7 @@ pub use error::{
     ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason, RouteRuleErrorReason,
     SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason, UpstreamTargetErrorReason,
 };
+pub use external_app::{AppChoice, AppChoiceError, AppKind, CustomTarget, ExternalAppPrefs};
 pub use host::normalise_host;
 pub use language::Language;
 pub use net::is_lan_source;

@@ -360,6 +360,21 @@ pub enum Command {
         )]
         execute: String,
     },
+    /// Open a site's folder in your preferred editor (the site's own editor
+    /// override first, then the global one), set in the desktop app's
+    /// Settings. Falls back to the best detected editor, then the system
+    /// default, and says so when the chosen editor is not installed.
+    Edit {
+        /// Site name. Defaults to the site containing the current directory.
+        site: Option<String>,
+    },
+    /// Open a terminal at a site's folder in your preferred terminal, set in
+    /// the desktop app's Settings. Falls back to the system default terminal,
+    /// and says so when the chosen terminal is not installed.
+    Term {
+        /// Site name. Defaults to the site containing the current directory.
+        site: Option<String>,
+    },
     /// Print the absolute path of the binary `yerd exec` would use, resolved
     /// the same way (current directory's site, or `--site <name>`). With
     /// `--json`, reports the version and which site it came from too. Local -
@@ -2342,6 +2357,27 @@ mod tests {
     #[test]
     fn which_rejects_composer() {
         assert!(Cli::try_parse_from(["yerd", "which", "composer"]).is_err());
+    }
+
+    #[test]
+    fn edit_and_term_take_an_optional_site() {
+        assert!(matches!(
+            parse(&["yerd", "edit", "blog"]).command,
+            Command::Edit { site: Some(ref s) } if s == "blog"
+        ));
+        assert!(matches!(
+            parse(&["yerd", "edit"]).command,
+            Command::Edit { site: None }
+        ));
+        assert!(matches!(
+            parse(&["yerd", "term"]).command,
+            Command::Term { site: None }
+        ));
+        assert!(matches!(
+            parse(&["yerd", "--json", "term", "shop"]).command,
+            Command::Term { site: Some(ref s) } if s == "shop"
+        ));
+        assert!(Cli::try_parse_from(["yerd", "term", "a", "b"]).is_err());
     }
 
     #[test]

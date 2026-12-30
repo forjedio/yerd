@@ -12,13 +12,13 @@ import {
   hideTrayPanel,
   listSites,
   openInBrowser,
-  openInTerminal,
   openMainFromPanel,
   openPath,
   setSiteFavourite,
   status,
 } from "@/ipc/client";
 import type { SiteEntry } from "@/ipc/types";
+import { openTerminalAt } from "@/lib/externalAppChoice";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { toastOnError } from "@/lib/toastActions";
 import {
@@ -106,13 +106,13 @@ async function openEditor(site: SiteEntry): Promise<void> {
   if (await openSiteInEditor(site.name)) recent.value = rememberRecent(recent.value, site.name);
 }
 
+/** A fallback toast must stay visible, so the panel only hides when the
+ *  preferred terminal opened. */
 async function openTerminal(site: SiteEntry): Promise<void> {
-  const ok = await toastOnError(t("sites.inspector.openTerminalFailed"), () =>
-    openInTerminal(site.document_root),
-  );
-  if (!ok) return;
+  const outcome = await openTerminalAt(site.document_root, t("sites.inspector.openTerminalFailed"));
+  if (!outcome) return;
   recent.value = rememberRecent(recent.value, site.name);
-  await hide();
+  if (!outcome.missing) await hide();
 }
 
 async function reveal(site: SiteEntry): Promise<void> {

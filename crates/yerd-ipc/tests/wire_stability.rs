@@ -6661,3 +6661,69 @@ fn response_migration_plan_byte_shape() {
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
 }
+
+#[test]
+fn request_external_apps_byte_shape() {
+    assert_request_shape(&Request::GetExternalApps, r#"{"type":"get_external_apps"}"#);
+    assert_request_shape(
+        &Request::SetExternalApp {
+            kind: yerd_ipc::AppKind::Terminal,
+            site: None,
+            choice: None,
+        },
+        r#"{"type":"set_external_app","kind":"terminal"}"#,
+    );
+    assert_request_shape(
+        &Request::SetExternalApp {
+            kind: yerd_ipc::AppKind::Editor,
+            site: None,
+            choice: Some(yerd_ipc::AppChoice::Known { id: "zed".into() }),
+        },
+        r#"{"type":"set_external_app","kind":"editor","choice":{"kind":"known","id":"zed"}}"#,
+    );
+    assert_request_shape(
+        &Request::SetExternalApp {
+            kind: yerd_ipc::AppKind::Editor,
+            site: Some("blog".into()),
+            choice: Some(yerd_ipc::AppChoice::Custom {
+                target: "/Applications/Nova.app".into(),
+                name: "Nova".into(),
+            }),
+        },
+        r#"{"type":"set_external_app","kind":"editor","site":"blog","choice":{"kind":"custom","target":"/Applications/Nova.app","name":"Nova"}}"#,
+    );
+    assert_request_shape(
+        &Request::SetExternalApp {
+            kind: yerd_ipc::AppKind::Editor,
+            site: Some("blog".into()),
+            choice: None,
+        },
+        r#"{"type":"set_external_app","kind":"editor","site":"blog"}"#,
+    );
+}
+
+#[test]
+fn response_external_apps_byte_shape() {
+    assert_response_shape(
+        &Response::ExternalApps {
+            prefs: Box::default(),
+        },
+        r#"{"type":"external_apps","prefs":{"editor":null,"terminal":null,"site_editors":{}}}"#,
+    );
+    let mut prefs = yerd_ipc::ExternalAppPrefs {
+        editor: Some(yerd_ipc::AppChoice::Known {
+            id: "phpstorm".into(),
+        }),
+        terminal: Some(yerd_ipc::AppChoice::System),
+        ..yerd_ipc::ExternalAppPrefs::default()
+    };
+    prefs
+        .site_editors
+        .insert("blog".into(), yerd_ipc::AppChoice::System);
+    assert_response_shape(
+        &Response::ExternalApps {
+            prefs: Box::new(prefs),
+        },
+        r#"{"type":"external_apps","prefs":{"editor":{"kind":"known","id":"phpstorm"},"terminal":{"kind":"system"},"site_editors":{"blog":{"kind":"system"}}}}"#,
+    );
+}

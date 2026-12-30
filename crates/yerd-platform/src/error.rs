@@ -187,6 +187,16 @@ pub enum TerminalErrorReason {
     /// No supported terminal emulator could be launched.
     #[error("no supported terminal emulator was found")]
     NoSupportedTerminal,
+
+    /// The selected terminal process could not be started.
+    #[error("could not open {terminal}: {source}")]
+    Launch {
+        /// Display name of the terminal that was selected.
+        terminal: String,
+        /// Process-spawn failure.
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// Specific failure modes for [`PlatformError::Ide`].
@@ -505,6 +515,10 @@ mod tests {
         for reason in [
             TerminalErrorReason::OpenTerminal(std::io::Error::from(std::io::ErrorKind::Other)),
             TerminalErrorReason::NoSupportedTerminal,
+            TerminalErrorReason::Launch {
+                terminal: "Kitty".to_owned(),
+                source: std::io::Error::from(std::io::ErrorKind::Other),
+            },
         ] {
             let _ = PlatformError::Terminal { reason };
         }

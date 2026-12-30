@@ -1546,6 +1546,24 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         trust_processes: BTreeMap<PathBuf, String>,
     },
+    /// Read the preferred editor and terminal and the per-site editor
+    /// overrides. Replies [`crate::Response::ExternalApps`].
+    GetExternalApps,
+    /// Set or clear one external-app preference slot: the global editor or
+    /// terminal, or with `site` a per-site editor override. A `None` choice
+    /// clears the slot (auto, or the global choice for a site). A terminal
+    /// takes no site. Like [`Request::SetSiteFavourite`] the site name is not
+    /// validated against live sites. Replies [`crate::Response::ExternalApps`].
+    SetExternalApp {
+        /// Editor or terminal.
+        kind: yerd_core::AppKind,
+        /// The site whose editor override to set, or `None` for the global slot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        site: Option<String>,
+        /// The new choice, or `None` to clear the slot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice: Option<yerd_core::AppChoice>,
+    },
 }
 
 /// The stages of a [`Request::SetTld`] change.
@@ -1786,6 +1804,8 @@ mod variant_name_pinning {
             Request::MigrationCandidates { .. } => {}
             Request::MigrationPlan { .. } => {}
             Request::ApplyMigration { .. } => {}
+            Request::GetExternalApps => {}
+            Request::SetExternalApp { .. } => {}
         }
     }
 
@@ -2376,6 +2396,12 @@ mod variant_name_pinning {
         pin(Request::ApplyMigration {
             tool: crate::MigrationTool::Flock,
             trust_processes: std::collections::BTreeMap::new(),
+        });
+        pin(Request::GetExternalApps);
+        pin(Request::SetExternalApp {
+            kind: yerd_core::AppKind::Editor,
+            site: Some("blog".into()),
+            choice: Some(yerd_core::AppChoice::System),
         });
     }
 

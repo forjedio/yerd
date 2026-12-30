@@ -47,7 +47,11 @@ const mounted: VueWrapper[] = [];
 
 const imported = vi.fn();
 
-function mountMenu(site: SiteEntry = SITE, importTools: MigrationTool[] = []) {
+function mountMenu(
+  site: SiteEntry = SITE,
+  importTools: MigrationTool[] = [],
+  extra: Record<string, unknown> = {},
+) {
   const Host = defineComponent({
     setup() {
       return () =>
@@ -69,6 +73,7 @@ function mountMenu(site: SiteEntry = SITE, importTools: MigrationTool[] = []) {
               "onUpdate:layerOpen": (v: boolean) => {
                 layer.value = v;
               },
+              ...extra,
             })
           : null;
     },
@@ -127,6 +132,27 @@ describe("SiteActionsMenu with real reka components", () => {
     await settle(250);
     expect(document.querySelector('[data-testid="new-group-popover"]')).not.toBeNull();
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("emits chooseIde from the Editor submenu's Choose another app", async () => {
+    const chooseIde = vi.fn();
+    const changeIde = vi.fn();
+    mountMenu(SITE, [], {
+      editorAvailable: true,
+      ideOptions: [{ value: "default", label: "Use default (Zed)" }],
+      selectedIde: "default",
+      onChooseIde: chooseIde,
+      onChangeIde: changeIde,
+    });
+    await openMenu();
+    byText('[role="menuitem"]', "Editor").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    await settle();
+    byText('[role="menuitem"]', "Choose another app…").click();
+    await settle(50);
+    expect(chooseIde).toHaveBeenCalledTimes(1);
+    expect(changeIde).not.toHaveBeenCalled();
   });
 
   it("opens a live tail of the site's PHP version log", async () => {

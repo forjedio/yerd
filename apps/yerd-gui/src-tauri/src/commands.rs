@@ -9,15 +9,11 @@ use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::Manager;
 use yerd_core::{PhpVersion, Tld, XdebugMode, XdebugStart};
-use yerd_ipc::{ErrorCode, MigrationTool, Request, Response, SiteEntry, TldChangeStage};
-use yerd_platform::{
-    DetectedIde, IdeErrorReason, IdeLauncher, PlatformError, SystemOpener, TerminalLauncher,
-};
+use yerd_ipc::{ErrorCode, MigrationTool, Request, Response, TldChangeStage};
 
 use crate::error::GuiError;
 use crate::ipc::{exchange, exchange_timeout};
@@ -43,7 +39,7 @@ const LIST_PHP_TIMEOUT: Duration = Duration::from_secs(30);
 const MAIL_ATTACHMENT_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Convert a daemon `Response::Error` into a `GuiError`; pass success through.
-fn finish(resp: Response) -> Result<Response, GuiError> {
+pub(crate) fn finish(resp: Response) -> Result<Response, GuiError> {
     if let Response::Error { code, message } = &resp {
         return Err(GuiError::daemon(code_str(code), message.clone()));
     }
@@ -1879,7 +1875,7 @@ pub async fn run_tinker(site: String, code: String) -> Result<Response, GuiError
 
 // ── host helpers ───────────────────────────────────────────────────────────
 
-fn validated_project_directory(path: String) -> Result<PathBuf, GuiError> {
+pub(crate) fn validated_project_directory(path: String) -> Result<PathBuf, GuiError> {
     let path = PathBuf::from(path);
     if path.is_dir() {
         Ok(path)
@@ -1889,158 +1885,6 @@ fn validated_project_directory(path: String) -> Result<PathBuf, GuiError> {
             path.display()
         )))
     }
-}
-
-/// Validate a project directory and delegate terminal launching to the active
-/// OS implementation in `yerd-platform`.
-#[tauri::command]
-pub async fn open_terminal(path: String) -> Result<(), GuiError> {
-    let path = validated_project_directory(path)?;
-    yerd_platform::ActiveTerminalLauncher::new()
-        .open_terminal(&path)
-        .map_err(|error| GuiError::internal(error.to_string()))
-}
-
-/// An IDE available to the current host, returned to the site details sidebar.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IdeOption {
-    /// Stable identifier used by the site details action.
-    pub id: String,
-    /// User-facing IDE name.
-    pub label: String,
-}
-
-/// The most recent host detection, so a launch never re-scans and the resolved
-/// launch paths stay host-side (the webview only ever sees ids and labels).
-/// `static Mutex` precedent: `DAEMON_REG_LOCK` in `autostart.rs`.
-static DETECTED_IDES: Mutex<Option<Vec<DetectedIde>>> = Mutex::new(None);
-
-/// A poisoned cache still holds a usable detection, so recover rather than
-/// propagate: this is a memo, not a correctness boundary.
-fn detected_ides_guard() -> MutexGuard<'static, Option<Vec<DetectedIde>>> {
-    DETECTED_IDES.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Detect off the async runtime and refresh the host-side cache.
-async fn detect_ides() -> Result<Vec<DetectedIde>, GuiError> {
-    let ides = tokio::task::spawn_blocking(|| yerd_platform::ActiveIdeLauncher::new().detect())
-        .await
-        .map_err(|error| GuiError::internal(format!("detecting IDEs failed: {error}")))?;
-    *detected_ides_guard() = Some(ides.clone());
-    Ok(ides)
-}
-
-/// List supported IDE launchers detected on this host, best first. Re-detects
-/// on every call, which is what makes the Settings "Rescan" button work.
-#[tauri::command]
-pub async fn get_installed_ides() -> Result<Vec<IdeOption>, GuiError> {
-    Ok(ide_options(&detect_ides().await?))
-}
-
-fn ide_options(ides: &[DetectedIde]) -> Vec<IdeOption> {
-    ides.iter()
-        .map(|ide| IdeOption {
-            id: ide.id.to_owned(),
-            label: ide.display_name.to_owned(),
-        })
-        .collect()
-}
-
-/// The document root the daemon holds for `name`.
-fn resolve_site_root(sites: &[SiteEntry], name: &str) -> Option<PathBuf> {
-    sites
-        .iter()
-        .find(|entry| entry.site.name() == name)
-        .map(|entry| entry.site.document_root().to_path_buf())
-}
-
-/// Resolve the daemon-owned document root for a site the webview named.
-///
-/// The webview never supplies a directory: it names a site, and the daemon's own
-/// answer decides which path is opened, so an arbitrary host directory can no
-/// longer be handed to an editor. Stale per-site overrides are pruned from the
-/// same answer, but only once the requested site is found in it - a daemon
-/// mid-restart replying with an empty list must not wipe every stored override.
-async fn site_root_for_editor(site: &str) -> Result<PathBuf, GuiError> {
-    let response = finish(exchange_timeout(&Request::ListSites, PROBE_TIMEOUT).await?)?;
-    let Response::Sites { sites } = response else {
-        return Err(GuiError::internal(
-            "unexpected daemon reply while resolving the site folder",
-        ));
-    };
-    let root = resolve_site_root(&sites, site)
-        .ok_or_else(|| GuiError::internal(format!("unknown site: {site}")))?;
-    let known: Vec<String> = sites
-        .iter()
-        .map(|entry| entry.site.name().to_owned())
-        .collect();
-    crate::autostart::prune_site_ide_overrides(&known);
-    Ok(root)
-}
-
-/// User-facing name for an IDE id, falling back to the raw id when this build
-/// has no spec row for it (a preference written by a newer Yerd).
-fn ide_display_name(id: &str) -> String {
-    yerd_platform::pure::ide_spec::spec_for(id)
-        .map_or_else(|| id.to_owned(), |spec| spec.display_name.to_owned())
-}
-
-/// Launch `id` from an already-detected list; an id that was not detected is a
-/// typed "not installed" failure rather than a fresh host scan.
-fn launch_ide(
-    launcher: &impl IdeLauncher,
-    detected: &[DetectedIde],
-    id: &str,
-    root: &Path,
-) -> Result<(), PlatformError> {
-    let ide = detected
-        .iter()
-        .find(|ide| ide.id == id)
-        .ok_or_else(|| PlatformError::Ide {
-            reason: IdeErrorReason::NotInstalled(ide_display_name(id)),
-        })?;
-    launcher.launch(ide, root)
-}
-
-/// Hand a resolved site root to the host's default folder handler.
-fn open_root(opener: &impl SystemOpener, root: &Path) -> Result<(), GuiError> {
-    opener
-        .open_path(root)
-        .map_err(|error| GuiError::internal(error.to_string()))
-}
-
-/// Open a site's folder with the host's default application. The platform
-/// abstraction handles KDE's native opener before generic XDG fallbacks and
-/// keeps site paths outside the frontend opener scope working.
-#[tauri::command]
-pub async fn open_in_default(site: String) -> Result<(), GuiError> {
-    let root = site_root_for_editor(&site).await?;
-    tokio::task::spawn_blocking(move || open_root(&yerd_platform::ActiveSystemOpener::new(), &root))
-        .await
-        .map_err(|error| GuiError::internal(format!("opening the site folder failed: {error}")))?
-}
-
-/// Open a site's folder in a selected, host-detected IDE.
-#[tauri::command]
-pub async fn open_in_ide(site: String, ide: String) -> Result<(), GuiError> {
-    let root = site_root_for_editor(&site).await?;
-    let cached = detected_ides_guard().clone();
-    let detected = match cached {
-        Some(detected) => detected,
-        None => detect_ides().await?,
-    };
-    tokio::task::spawn_blocking(move || {
-        launch_ide(
-            &yerd_platform::ActiveIdeLauncher::new(),
-            &detected,
-            &ide,
-            &root,
-        )
-    })
-    .await
-    .map_err(|error| GuiError::internal(format!("opening the editor failed: {error}")))?
-    .map_err(|error| GuiError::internal(error.to_string()))
 }
 
 /// Persist a mail attachment into the app cache and return its absolute path.
@@ -2233,40 +2077,12 @@ fn safe_attachment_filename(name: &str) -> String {
 mod tests {
     use super::*;
 
-    use yerd_platform::{FakeIdeLauncher, FakeSystemOpener, LaunchTarget};
-
     #[test]
     fn qr_svg_renders_an_svg_document() {
         let svg = qr_svg_of("http://192.168.1.4:7400").unwrap();
         assert!(svg.contains("<svg"), "{svg}");
         assert!(svg.contains("#000000"));
         assert!(svg.contains("#ffffff"));
-    }
-
-    fn detected(id: &'static str, display_name: &'static str) -> DetectedIde {
-        DetectedIde {
-            id,
-            display_name,
-            launch: LaunchTarget::Cli(PathBuf::from(format!("/usr/bin/{id}"))),
-        }
-    }
-
-    fn site_entry(name: &str, root: &str) -> SiteEntry {
-        SiteEntry {
-            php_pinned: false,
-            site: yerd_core::Site::linked(name, PathBuf::from(root), PhpVersion::new(8, 3))
-                .expect("valid site"),
-            is_wordpress: false,
-            primary_domain: None,
-            domains: Vec::new(),
-            apex_shadowed_by: None,
-            uses_front_controller: false,
-            is_laravel: false,
-            favourite: false,
-            framework: None,
-            added_at: None,
-            lan_port: None,
-        }
     }
 
     #[test]
@@ -2280,85 +2096,6 @@ mod tests {
         assert_eq!(LIST_PHP_TIMEOUT, Duration::from_secs(30));
         assert!(LIST_PHP_TIMEOUT > PROBE_TIMEOUT);
         assert!(LIST_PHP_TIMEOUT < XDEBUG_TIMEOUT);
-    }
-
-    #[test]
-    fn ide_options_preserve_wire_and_display_names() {
-        let options = ide_options(&[
-            detected("vscode", "VS Code"),
-            detected("phpstorm", "PhpStorm"),
-        ]);
-        assert_eq!(options.len(), 2);
-        assert_eq!(options[0].id, "vscode");
-        assert_eq!(options[0].label, "VS Code");
-        assert_eq!(options[1].id, "phpstorm");
-        assert_eq!(options[1].label, "PhpStorm");
-    }
-
-    #[test]
-    fn resolve_site_root_matches_by_name_only() {
-        let sites = vec![
-            site_entry("blog", "/srv/blog"),
-            site_entry("shop", "/srv/shop"),
-        ];
-
-        assert_eq!(
-            resolve_site_root(&sites, "shop"),
-            Some(PathBuf::from("/srv/shop"))
-        );
-        assert_eq!(resolve_site_root(&sites, "missing"), None);
-        assert_eq!(resolve_site_root(&[], "blog"), None);
-    }
-
-    #[test]
-    fn launch_ide_dispatches_to_the_requested_detected_editor() {
-        let launcher = FakeIdeLauncher::new(vec![]);
-        let detected = [detected("phpstorm", "PhpStorm"), detected("zed", "Zed")];
-
-        launch_ide(&launcher, &detected, "zed", Path::new("/srv/blog")).expect("launch succeeds");
-
-        assert_eq!(
-            launcher.launches(),
-            vec![("zed".to_owned(), PathBuf::from("/srv/blog"))]
-        );
-    }
-
-    #[test]
-    fn launch_ide_rejects_an_undetected_id_with_its_display_name() {
-        let launcher = FakeIdeLauncher::new(vec![]);
-
-        let error = launch_ide(&launcher, &[], "phpstorm", Path::new("/srv/blog"))
-            .expect_err("undetected id fails");
-        assert!(error.to_string().contains("PhpStorm is not installed"));
-
-        let unknown = launch_ide(&launcher, &[], "not-an-editor", Path::new("/srv/blog"))
-            .expect_err("unknown id fails");
-        assert!(unknown
-            .to_string()
-            .contains("not-an-editor is not installed"));
-        assert!(launcher.launches().is_empty());
-    }
-
-    #[test]
-    fn launch_ide_propagates_a_launcher_failure() {
-        let launcher = FakeIdeLauncher::failing(vec![], std::io::ErrorKind::PermissionDenied);
-        let detected = [detected("zed", "Zed")];
-
-        let error = launch_ide(&launcher, &detected, "zed", Path::new("/srv/blog"))
-            .expect_err("launcher failure propagates");
-        assert!(error.to_string().contains("Zed"));
-    }
-
-    #[test]
-    fn open_root_maps_an_opener_failure_to_a_typed_gui_error() {
-        let opener = FakeSystemOpener::new();
-        open_root(&opener, Path::new("/srv/blog")).expect("open succeeds");
-        assert_eq!(opener.opened(), vec![PathBuf::from("/srv/blog")]);
-
-        let failing = FakeSystemOpener::failing(std::io::ErrorKind::NotFound);
-        let error = open_root(&failing, Path::new("/srv/blog")).expect_err("open fails");
-        assert_eq!(error.code, "internal");
-        assert!(error.message.contains("fake-opener"));
     }
 
     #[test]

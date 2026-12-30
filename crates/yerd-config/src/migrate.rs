@@ -68,6 +68,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v41_to_v42,
     migrate_v42_to_v43,
     migrate_v43_to_v44,
+    migrate_v44_to_v45,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -447,6 +448,12 @@ fn migrate_v43_to_v44(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 44)
 }
 
+/// `v44 → v45`: bump the version. v45 added the optional `[external_apps]`
+/// table, empty when absent.
+fn migrate_v44_to_v45(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 45)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -516,7 +523,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 44);
+        assert_eq!(crate::CURRENT_VERSION, 45);
     }
 
     #[test]
@@ -721,6 +728,14 @@ mod tests {
         migrate_v43_to_v44(&mut v).unwrap();
         assert_eq!(read_version(&v).unwrap(), 44);
         assert_eq!(v["services"]["clickhouse"]["port"].as_integer(), Some(8123));
+    }
+
+    #[test]
+    fn v44_to_v45_is_a_bare_version_bump() {
+        let mut v: Value = toml::from_str("version = 44\n[php]\ndefault = \"8.4\"\n").unwrap();
+        migrate_v44_to_v45(&mut v).unwrap();
+        assert_eq!(read_version(&v).unwrap(), 45);
+        assert_eq!(v["php"]["default"].as_str(), Some("8.4"));
     }
 
     #[test]

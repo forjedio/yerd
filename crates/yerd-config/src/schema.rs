@@ -11,6 +11,7 @@ use std::fmt;
 use yerd_core::network::{OutboundProxyMode, ProxyUrl};
 use yerd_core::site_process::{SiteProcessDefaults, SiteProcessSet};
 use yerd_core::tunnel_provider::TunnelProvider;
+use yerd_core::ExternalAppPrefs;
 use yerd_core::{
     Domain, Language, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
     Tld,
@@ -150,6 +151,10 @@ pub struct Config {
     /// LAN ports of the sites opened on the LAN (`yerd lan open`), split by
     /// site class. Empty by default.
     pub lan_ports: LanPortsSection,
+    /// Preferred editor and terminal, plus per-site editor overrides keyed by
+    /// lowercased site name. A GUI overlay like [`FavouritesSection`]: keys are
+    /// never validated against live sites. Empty by default.
+    pub external_apps: ExternalAppPrefs,
 }
 
 impl Default for Config {
@@ -191,6 +196,7 @@ impl Default for Config {
             laravel_go: LaravelRustSection::default(),
             web_tools: WebToolsSection::default(),
             lan_ports: LanPortsSection::default(),
+            external_apps: ExternalAppPrefs::default(),
         }
     }
 }

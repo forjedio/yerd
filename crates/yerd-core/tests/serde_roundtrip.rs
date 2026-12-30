@@ -176,3 +176,38 @@ fn site_process_values_round_trip_through_toml() {
     assert_eq!(parsed.ready, Readiness::Tcp(5173));
     assert_eq!(parsed.kind, ProcessKind::Run);
 }
+
+#[test]
+fn external_app_prefs_round_trip() {
+    use yerd_core::{AppChoice, ExternalAppPrefs};
+    let mut prefs = ExternalAppPrefs {
+        editor: Some(AppChoice::Custom {
+            target: "/Applications/Nova.app".to_owned(),
+            name: "Nova".to_owned(),
+        }),
+        terminal: Some(AppChoice::Known {
+            id: "iterm2".to_owned(),
+        }),
+        ..ExternalAppPrefs::default()
+    };
+    prefs
+        .site_editors
+        .insert("blog".to_owned(), AppChoice::System);
+    let json = serde_json::to_string(&prefs).unwrap();
+    assert_eq!(
+        serde_json::from_str::<ExternalAppPrefs>(&json).unwrap(),
+        prefs
+    );
+    assert_eq!(
+        serde_json::from_str::<AppChoice>(r#"{"kind":"system","extra":1}"#).unwrap(),
+        AppChoice::System
+    );
+    let extra = r#"{"editor":{"kind":"known","id":"zed","extra":1},"future":true}"#;
+    let parsed: ExternalAppPrefs = serde_json::from_str(extra).unwrap();
+    assert_eq!(
+        parsed.editor,
+        Some(AppChoice::Known {
+            id: "zed".to_owned()
+        })
+    );
+}

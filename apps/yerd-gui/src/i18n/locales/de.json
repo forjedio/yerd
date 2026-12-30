@@ -148,15 +148,6 @@
         "label": "Titelleiste",
         "description": "Stil der Fenstersteuerung."
       },
-      "editor": {
-        "label": "Bevorzugter Editor",
-        "description": "Wird über den Editor-Button einer Site geöffnet. Sites können ihn überschreiben.",
-        "autoDetect": "Automatisch erkennen",
-        "rescan": "Neu suchen",
-        "rescanTitle": "Erneut nach installierten Editoren suchen",
-        "noneFound": "Keine Editoren gefunden",
-        "found": "{n} Editor gefunden | {n} Editoren gefunden"
-      },
       "ports": {
         "group": "Anwendungsports",
         "mail": "E-Mail (SMTP)",
@@ -213,9 +204,6 @@
         "loadStartup": "Start-Einstellungen konnten nicht geladen werden",
         "loadTray": "Einstellung für das Tray-Symbol konnte nicht geladen werden",
         "tray": "Tray-Symbol konnte nicht geändert werden",
-        "loadEditor": "Bevorzugter Editor konnte nicht geladen werden",
-        "editor": "Bevorzugter Editor konnte nicht geändert werden",
-        "detectEditors": "Installierte Editoren konnten nicht erkannt werden",
         "cliPath": "yerd-CLI im PATH konnte nicht aktualisiert werden",
         "loginItems": "Anmeldeobjekte konnten nicht geöffnet werden",
         "mcp": "Zugriff für KI-Agenten konnte nicht geändert werden",
@@ -225,6 +213,27 @@
         "minimized": "Option „Minimiert starten“ konnte nicht geändert werden",
         "daemonWithApp": "Start des Daemons mit der App konnte nicht geändert werden",
         "daemonStopOnQuit": "Stoppen des Daemons beim Beenden konnte nicht geändert werden"
+      }
+    },
+    "externalApps": {
+      "group": "Externe Anwendungen",
+      "editorLabel": "Bevorzugter Editor",
+      "editorDescription": "Wird über den Editor-Button einer Site geöffnet. Sites können ihn überschreiben.",
+      "terminalLabel": "Bevorzugtes Terminal",
+      "terminalDescription": "Wird über den Terminal-Button einer Site und das Tray-Panel geöffnet.",
+      "autoDetect": "Automatisch erkennen",
+      "chooseApp": "App auswählen…",
+      "chooseAppTitle": "Eine andere installierte Anwendung auswählen",
+      "rescan": "Neu suchen",
+      "rescanTitle": "Erneut nach installierten Editoren und Terminals suchen",
+      "noneFound": "Keine Editoren oder Terminals gefunden",
+      "found": "{n} App gefunden | {n} Apps gefunden",
+      "daemonDown": "Starte den Daemon, um diese Einstellungen zu ändern.",
+      "errors": {
+        "load": "App-Einstellungen konnten nicht geladen werden",
+        "set": "App-Einstellung konnte nicht geändert werden",
+        "choose": "Die ausgewählte Anwendung konnte nicht verwendet werden",
+        "detect": "Installierte Apps konnten nicht erkannt werden"
       }
     },
     "tld": {
@@ -1409,7 +1418,8 @@
       "useDefault": "Standard verwenden ({editor})",
       "loadFailed": "Editor-Einstellung konnte nicht geladen werden",
       "changeFailed": "Editor konnte nicht geändert werden",
-      "openFailed": "Site-Ordner konnte nicht geöffnet werden"
+      "openFailed": "Site-Ordner konnte nicht geöffnet werden",
+      "chooseApp": "Andere App auswählen…"
     },
     "processes": {
       "title": "Prozesse",
@@ -2105,6 +2115,16 @@
   },
   "ide": {
     "openFolder": "Ordner öffnen"
+  },
+  "externalApps": {
+    "notInstalled": "{app} (nicht installiert)",
+    "fellBack": "{missing} ist nicht installiert, daher wurde stattdessen {app} geöffnet",
+    "systemTerminal": "Systemstandard",
+    "systemDefault": "der Systemstandard",
+    "pickerTitle": "Anwendung auswählen",
+    "pickerFilter": "Anwendungen filtern",
+    "pickerEmpty": "Keine passenden Anwendungen",
+    "pickerLoadFailed": "Installierte Anwendungen konnten nicht aufgelistet werden"
   },
   "time": {
     "justNow": "gerade eben",

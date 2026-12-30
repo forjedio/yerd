@@ -6,6 +6,7 @@ mod commands;
 mod daemon;
 mod elevate;
 mod error;
+mod external_apps;
 mod ipc;
 mod language;
 #[cfg(target_os = "macos")]
@@ -275,9 +276,14 @@ fn main() {
             commands::enable_zrok,
             commands::disable_zrok,
             commands::set_default_tunnel_provider,
-            commands::open_terminal,
-            commands::open_in_default,
-            commands::open_in_ide,
+            external_apps::get_external_apps,
+            external_apps::get_external_app_prefs,
+            external_apps::set_external_app,
+            external_apps::choose_app_bundle,
+            external_apps::list_desktop_apps,
+            external_apps::set_desktop_app,
+            external_apps::open_site_in_editor,
+            external_apps::open_terminal,
             commands::start_named_tunnel,
             commands::stop_named_tunnel,
             commands::create_site,
@@ -305,15 +311,10 @@ fn main() {
             autostart::set_start_daemon_with_app,
             autostart::set_stop_daemon_on_quit,
             autostart::set_gui_maximized,
-            commands::get_installed_ides,
             autostart::get_tray_icon_variant,
             autostart::set_tray_icon_variant,
             autostart::get_title_bar_style,
             autostart::set_title_bar_style,
-            autostart::get_preferred_ide,
-            autostart::set_preferred_ide,
-            autostart::get_site_ide_overrides,
-            autostart::set_site_ide_override,
             autostart::setup_state,
             autostart::mark_onboarded,
             autostart::daemon_version_conflict,

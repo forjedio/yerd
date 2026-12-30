@@ -889,3 +889,29 @@ fn migration_requests_and_responses_roundtrip() {
         plan: Box::new(migration_plan_fixture()),
     });
 }
+
+#[test]
+fn external_apps_variants_roundtrip() {
+    assert_request_roundtrips(Request::GetExternalApps);
+    assert_request_roundtrips(Request::SetExternalApp {
+        kind: yerd_ipc::AppKind::Editor,
+        site: Some("blog".into()),
+        choice: Some(yerd_ipc::AppChoice::Custom {
+            target: "org.gnome.Ptyxis.desktop".into(),
+            name: "Ptyxis".into(),
+        }),
+    });
+    assert_request_roundtrips(Request::SetExternalApp {
+        kind: yerd_ipc::AppKind::Terminal,
+        site: None,
+        choice: None,
+    });
+    let mut prefs = yerd_ipc::ExternalAppPrefs::default();
+    prefs.site_editors.insert(
+        "blog".into(),
+        yerd_ipc::AppChoice::Known { id: "zed".into() },
+    );
+    assert_response_roundtrips(Response::ExternalApps {
+        prefs: Box::new(prefs),
+    });
+}

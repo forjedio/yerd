@@ -98,21 +98,26 @@ struct GuiSettings {
     /// gui-settings.json without this field must still deserialize.
     #[serde(default)]
     title_bar_style: TitleBarStyle,
-    /// Global "Preferred editor": `None` is auto-detect (the best-ranked editor
-    /// found on the host), `"system"` opens the folder with the desktop's
-    /// default handler, and anything else is an IDE id from `IDE_SPECS`. Kept a
-    /// `String` so an id this build doesn't know about round-trips untouched.
-    /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
-    /// this field must still deserialize.
+    /// Legacy global "Preferred editor", kept read-only as input for the
+    /// one-time import into the daemon's `[external_apps]` (see
+    /// `crate::external_apps`). `None` is auto-detect, `"system"` the folder
+    /// opener, anything else an editor id. Left in place so a downgraded GUI
+    /// still finds it. `#[serde(default)]` is mandatory - an existing
+    /// gui-settings.json without this field must still deserialize.
     #[serde(default)]
     preferred_ide: Option<String>,
-    /// Per-site editor overrides keyed by site name, using the same encoding as
-    /// [`GuiSettings::preferred_ide`]. Keys for sites the daemon no longer knows
-    /// about are pruned by the editor-open commands, which already hold a fresh
-    /// site list. `#[serde(default)]` is mandatory - an existing
+    /// Legacy per-site editor overrides keyed by site name, with the same
+    /// encoding as [`GuiSettings::preferred_ide`]. Read-only import input, like
+    /// that field. `#[serde(default)]` is mandatory - an existing
     /// gui-settings.json without this field must still deserialize.
     #[serde(default)]
     site_ide_overrides: BTreeMap<String, String>,
+    /// Whether the legacy editor preferences above were copied into the
+    /// daemon's config. Set only once every import request succeeded.
+    /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
+    /// this field must still deserialize.
+    #[serde(default)]
+    external_apps_imported: bool,
     /// "Start the daemon when the Yerd app starts", stored inverted so the
     /// derived `Default`, a missing file, and a file written before this field
     /// existed all mean the setting is on. `#[serde(default)]` is mandatory - an
@@ -1862,56 +1867,42 @@ pub fn set_title_bar_style(style: TitleBarStyle) -> Result<(), GuiError> {
     update_settings(|s| s.title_bar_style = style)
 }
 
-/// Current global preferred editor, for the Settings screen. `None` means
-/// auto-detect.
-#[tauri::command]
-pub fn get_preferred_ide() -> Option<String> {
-    load_settings().preferred_ide
+/// The legacy editor preferences read by the external-apps import.
+pub(crate) struct LegacyEditorPrefs {
+    /// Whether the import already completed.
+    pub(crate) imported: bool,
+    /// The legacy global editor value.
+    pub(crate) preferred: Option<String>,
+    /// The legacy per-site editor values.
+    pub(crate) overrides: BTreeMap<String, String>,
 }
 
-/// Persist the chosen global preferred editor; `None` restores auto-detect.
-#[tauri::command]
-pub fn set_preferred_ide(ide: Option<String>) -> Result<(), GuiError> {
-    update_settings(|s| s.preferred_ide = ide)
+/// The `gui-settings.json` path, for callers that read and write it through
+/// the `_at` seams.
+pub(crate) fn gui_settings_path() -> Result<PathBuf, GuiError> {
+    settings_path()
 }
 
-/// Every stored per-site editor override, keyed by site name.
-#[tauri::command]
-pub fn get_site_ide_overrides() -> BTreeMap<String, String> {
-    load_settings().site_ide_overrides
+/// Read the legacy editor preferences and the import marker from `path`.
+pub(crate) fn legacy_editor_prefs_at(path: &Path) -> LegacyEditorPrefs {
+    let s = read_settings_at(path);
+    LegacyEditorPrefs {
+        imported: s.external_apps_imported,
+        preferred: s.preferred_ide,
+        overrides: s.site_ide_overrides,
+    }
 }
 
-/// Persist one site's editor override; `None` clears it so the site falls back
-/// to the global preference. No IPC happens here - stale keys are pruned by the
-/// editor-open commands, which already hold an authoritative site list.
-#[tauri::command]
-pub fn set_site_ide_override(site: String, ide: Option<String>) -> Result<(), GuiError> {
-    update_settings(|s| match ide {
-        Some(ide) => {
-            s.site_ide_overrides.insert(site, ide);
+/// Record that the legacy editor preferences were imported, leaving the
+/// legacy fields untouched.
+pub(crate) fn mark_external_apps_imported_at(path: &Path) -> Result<(), GuiError> {
+    update_settings_if_at(path, |s| {
+        if s.external_apps_imported {
+            return false;
         }
-        None => {
-            s.site_ide_overrides.remove(&site);
-        }
+        s.external_apps_imported = true;
+        true
     })
-}
-
-/// Drop overrides for sites absent from `known`, reporting whether the map
-/// changed. Pure so the caller decides when a write is worth doing.
-pub(crate) fn prune_site_overrides(
-    overrides: &mut BTreeMap<String, String>,
-    known: &[String],
-) -> bool {
-    let before = overrides.len();
-    overrides.retain(|site, _| known.iter().any(|name| name == site));
-    overrides.len() != before
-}
-
-/// Load, prune against `known`, and save only if something was actually
-/// removed. Cosmetic housekeeping: a failed write is not worth failing the
-/// editor launch the caller is in the middle of.
-pub(crate) fn prune_site_ide_overrides(known: &[String]) {
-    let _ = update_settings_if(|s| prune_site_overrides(&mut s.site_ide_overrides, known));
 }
 
 #[cfg(test)]
@@ -1919,9 +1910,9 @@ pub(crate) fn prune_site_ide_overrides(known: &[String]) {
 mod tests {
     use super::{
         app_lifecycle, apply_login_choice, daemon_self_repair_busy, decide, enablement_from,
-        prune_site_overrides, read_settings_at, reg_action, reg_plan, temp_settings_path,
-        update_settings_if_at, write_settings_atomic, AppLifecycle, Decision, GuiSettings,
-        RegAction, StartPhase, TitleBarStyle, DAEMON_SELF_REPAIR_BUSY,
+        legacy_editor_prefs_at, mark_external_apps_imported_at, read_settings_at, reg_action,
+        reg_plan, temp_settings_path, update_settings_if_at, write_settings_atomic, AppLifecycle,
+        Decision, GuiSettings, RegAction, StartPhase, TitleBarStyle, DAEMON_SELF_REPAIR_BUSY,
     };
     use crate::tray::TrayIconVariant;
     use semver::Version;
@@ -1973,6 +1964,32 @@ mod tests {
         let s: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
         assert_eq!(s.preferred_ide, None);
         assert!(s.site_ide_overrides.is_empty());
+        assert!(!s.external_apps_imported);
+    }
+
+    #[test]
+    fn marking_the_import_keeps_the_legacy_editor_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gui-settings.json");
+        std::fs::write(
+            &path,
+            br#"{"preferred_ide":"zed","site_ide_overrides":{"blog":"system"}}"#,
+        )
+        .unwrap();
+
+        let before = legacy_editor_prefs_at(&path);
+        assert!(!before.imported);
+        assert_eq!(before.preferred.as_deref(), Some("zed"));
+
+        mark_external_apps_imported_at(&path).unwrap();
+
+        let after = legacy_editor_prefs_at(&path);
+        assert!(after.imported);
+        assert_eq!(after.preferred.as_deref(), Some("zed"));
+        assert_eq!(
+            after.overrides.get("blog").map(String::as_str),
+            Some("system")
+        );
     }
 
     #[test]
@@ -2031,57 +2048,6 @@ mod tests {
             s.site_ide_overrides.get("blog").map(String::as_str),
             Some("system")
         );
-    }
-
-    /// One `prune_site_overrides` table row.
-    struct PruneCase {
-        stored: &'static [&'static str],
-        known: &'static [&'static str],
-        kept: &'static [&'static str],
-        changed: bool,
-    }
-
-    #[test]
-    fn prune_site_overrides_drops_only_unknown_sites() {
-        let cases = [
-            PruneCase {
-                stored: &[],
-                known: &[],
-                kept: &[],
-                changed: false,
-            },
-            PruneCase {
-                stored: &["blog"],
-                known: &["blog", "shop"],
-                kept: &["blog"],
-                changed: false,
-            },
-            PruneCase {
-                stored: &["blog", "gone"],
-                known: &["blog"],
-                kept: &["blog"],
-                changed: true,
-            },
-            PruneCase {
-                stored: &["gone"],
-                known: &[],
-                kept: &[],
-                changed: true,
-            },
-        ];
-
-        for case in cases {
-            let mut overrides: BTreeMap<String, String> = case
-                .stored
-                .iter()
-                .map(|site| ((*site).to_owned(), "zed".to_owned()))
-                .collect();
-            let known: Vec<String> = case.known.iter().map(|s| (*s).to_owned()).collect();
-
-            assert_eq!(prune_site_overrides(&mut overrides, &known), case.changed);
-            let kept: Vec<&str> = overrides.keys().map(String::as_str).collect();
-            assert_eq!(kept, case.kept);
-        }
     }
 
     #[test]
@@ -2168,8 +2134,8 @@ mod tests {
         assert!(!temp_settings_path(&path).exists());
     }
 
-    /// A `mutate` that reports no change must not rewrite the file - the
-    /// `prune_site_ide_overrides` housekeeping path depends on it.
+    /// A `mutate` that reports no change must not rewrite the file - marking an
+    /// already-imported settings file depends on it.
     #[test]
     fn an_unchanged_update_skips_the_write() {
         let dir = tempfile::tempdir().unwrap();

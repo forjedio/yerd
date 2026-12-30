@@ -255,6 +255,8 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ReleaseNotes` | `{"type":"release_notes"}` (replies `ReleaseNotes`; the running release's notes plus up to 5 earlier stable releases, read from the CDN `release-notes/<tag>.json` files and cached for 6 hours; a failed refresh serves the stale value, and `internal` is returned only with nothing cached) |
 | `Contributors` | `{"type":"contributors"}` (replies `Contributors`; GitHub contributors with bots removed, cached for 24 hours, stale on failure like `ReleaseNotes`) |
 | `SetSiteFavourite { site, favourite }` | `{"type":"set_site_favourite","site":"blog","favourite":true}` (stars or unstars a site in the GUI; idempotent, not validated against live sites; replies `Ok`) |
+| `GetExternalApps` | `{"type":"get_external_apps"}` (replies `ExternalApps` with the stored editor and terminal preferences) |
+| `SetExternalApp { kind, site: Option, choice: Option }` | `{"type":"set_external_app","kind":"editor","site":"blog","choice":{"kind":"custom","target":"/Applications/Nova.app","name":"Nova"}}` (`kind` is `editor` or `terminal`; `site` sets a per-site editor override and is refused for `terminal`; `choice` is an `AppChoice` tagged on `"kind"`: `{"kind":"system"}`, `{"kind":"known","id":"zed"}` or `{"kind":"custom","target","name"}`, validated by the daemon; `site` and `choice` are skipped when `None`, and a missing `choice` clears the slot; site keys are lowercased and not checked against live sites; replies `ExternalApps` with the new state) |
 | `CreateSite { spec }` | `{"type":"create_site","spec":{"name":"blog","parent_dir":"/srv","php":"8.3","secure":false,"framework":{"framework":"wordpress",…}}}` (replies `JobStarted`; poll `JobStatus`) |
 | `AvailableWordpressVersions` | `{"type":"available_wordpress_versions"}` |
 | `MintWordpressLoginToken { site }` | `{"type":"mint_wordpress_login_token","site":"blog"}` |
@@ -376,6 +378,7 @@ pub enum Response {
     JobStarted { job_id: JobId },                 // CreateSite / InstallToolStreamed / InstallPhpStreamed / InstallNodeStreamed
     JobProgress { state: JobState, /* phase label, … */ },  // streamed updates
     AdminerUrl { url: String },                   // OpenAdminer: single-use login URL
+    ExternalApps { prefs: Box<ExternalAppPrefs> }, // GetExternalApps / SetExternalApp
 }
 ```
 
@@ -423,6 +426,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `Request::UpdateService { service }` moves an installed engine to the newest published label on its release line (`17.10` to `17.12`, never `17` to `18`), keeping its datadir, and restarts it only if it was running. A failed start restores the previous label. It replies `Ok`, or `NotFound` when nothing newer is published. `ServiceStatus` gained `update_available: Option<String>` (last field, skipped when `None`): the newer label from the daemon's cached 12-hour check, with no network. `StatusReport` gained `service_updates: u32` (skipped when `0`, after `tool_updates`): the number of rows with `update_available`, for the sidebar's Services badge. All additive; no `PROTOCOL_VERSION` bump.
 
 `Request::SetServicePort` gained `secondary: bool` (`#[serde(default, skip_serializing_if = "std::ops::Not::not")]`): when `true`, `port` sets the engine's second listener (ClickHouse's native TCP port) instead of its main port, and a service with no second port is refused. `ServiceStatus` gained `secondary_port: Option<u16>` (last field, skipped when `None`), reported only for ClickHouse. Both are additive and leave the byte shape unchanged for every other request and service; no `PROTOCOL_VERSION` bump.
+:::
+
+::: info External applications
+`GetExternalApps` and `SetExternalApp` hold the preferred editor and terminal in the config's `[external_apps]` table. Both reply `Response::ExternalApps { prefs }`, where `prefs` is `ExternalAppPrefs { editor, terminal, site_editors }`: `editor` and `terminal` are `AppChoice` or `null`, and `site_editors` maps lowercased site names to an `AppChoice`, e.g. `{"type":"external_apps","prefs":{"editor":{"kind":"known","id":"phpstorm"},"terminal":{"kind":"system"},"site_editors":{"blog":{"kind":"system"}}}}`. The daemon only stores them: detection and launching stay in the clients (the GUI host and `yerd edit` / `yerd term`), through `yerd_platform::open_with_preference`. The core types are permissive on the wire (unknown fields are ignored), while the config file rejects them. All additive; no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info Bundled command versions on `ToolStatus`

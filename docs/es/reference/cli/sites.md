@@ -15,6 +15,8 @@ Un árbol de directorios se sirve de una de dos formas: **estaciona** un directo
 | `yerd root <NAME> <PATH>` | Define el directorio servido (raíz web) de un sitio, relativo a su carpeta. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Devuelve un sitio a la detección automática de la raíz web. | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | Importa todos los sitios que Herd, Valet, Lerd o Flock conocen en esta máquina. | `yerd migrate lerd` |
+| `yerd edit [NAME]` | Abre la carpeta de un sitio en tu editor preferido. Sin nombre, el sitio que contiene el directorio actual. | `yerd edit blog` |
+| `yerd term [NAME]` | Abre una terminal en la carpeta de un sitio con tu terminal preferida. | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -51,6 +53,44 @@ Yerd detecta automáticamente el directorio desde el que se sirve cada sitio (p.
 ::: warning Sobre `unpark`
 El demonio guarda las raíces estacionadas por su ruta canónica y compara `unpark` con esa cadena guardada **exactamente**. `yerd` intenta canonicalizar la ruta que escribes (resolviendo enlaces simbólicos y rutas relativas) para que coincida. Si el directorio se ha borrado del disco no se puede canonicalizar, así que pasa la ruta guardada exacta. Ejecuta `yerd list parked` para ver las rutas canónicas que tiene el demonio, incluidas las raíces vacías que no producen sitios y que, por tanto, no aparecen en `yerd sites`.
 :::
+
+## `yerd edit` y `yerd term` {#yerd-edit-and-yerd-term}
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` abre la carpeta de un sitio en tu editor preferido, y `yerd term` abre allí una terminal con tu terminal preferida. Ambos usan lo que elegiste en [Ajustes › Aplicaciones externas](../../guide/desktop-app#settings) de la aplicación de escritorio, que guarda el daemon (consulta [`[external_apps]`](../configuration#external-apps)); no hay comandos de la CLI para cambiarlo.
+
+| Argumento | Significado |
+| --- | --- |
+| `NAME` | El sitio que se abre, sin distinguir mayúsculas. Sin él, el sitio cuya carpeta contiene el directorio actual (el más profundo cuando hay sitios anidados). |
+
+El editor se elige igual que en el botón **Editor** de la aplicación de escritorio: el editor propio del sitio, luego el editor preferido, luego el mejor editor que detecte Yerd y, por último, el gestor de archivos del sistema. La terminal es la terminal preferida, o la predeterminada del sistema si no hay ninguna. La CLI inicia la app en tu máquina, separada de tu shell, así que cerrar el shell o pulsar Ctrl-C la deja abierta.
+
+Si una app elegida ya no está instalada, se abre la siguiente en ese orden y una nota en stderr indica qué app falta, por ejemplo `yerd: Nova no está instalado, así que se usó Zed en su lugar; elige otra aplicación en Ajustes`.
+
+Con `--json`, muestra el sitio, su carpeta, la app que se abrió (`null` para la predeterminada del sistema) y la app que falta, si la hay:
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| Código | Significado |
+| --- | --- |
+| `0` | Abierto. |
+| `1` | Ningún sitio tiene ese nombre, el daemon devolvió un error o la app no pudo iniciarse. |
+| `2` | No se indicó ningún nombre y el directorio actual no está dentro de ningún sitio. |
+| `69` | El daemon no está en ejecución. |
+| `74` | Otro fallo de transporte o de E/S. |
 
 ## `yerd migrate` {#yerd-migrate}
 

@@ -83,6 +83,9 @@ daemon-mutate-site-ungrouped = 已将 { $site } 移出分组
 daemon-mutate-site-name-empty = 站点名称不能为空
 daemon-mutate-site-starred = 已收藏 { $site }
 daemon-mutate-site-unstarred = 已取消收藏 { $site }
+daemon-mutate-external-app-invalid = 应用选择无效：{ $error }
+daemon-mutate-external-app-terminal-global = 终端偏好是全局设置，不能按站点设置
+daemon-mutate-external-app-set = 已更新 { $slot } 的 { $kind } 偏好
 daemon-mutate-group-renamed = 已将分组 { $from } 重命名为 { $to }
 
 ## Project file (.yerd.toml) export and apply jobs (project_file.rs).

@@ -15,6 +15,8 @@ Een mappenstructuur wordt op een van twee manieren geserveerd: **parkeer** een b
 | `yerd root <NAME> <PATH>` | De geserveerde map (webroot) van een site instellen, relatief aan de projectmap. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Een site terugzetten op automatische webrootdetectie. | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | Elke site importeren die Herd, Valet, Lerd of Flock op deze machine kent. | `yerd migrate lerd` |
+| `yerd edit [NAME]` | De map van een site openen in je voorkeurseditor. Zonder naam de site die de huidige map bevat. | `yerd edit blog` |
+| `yerd term [NAME]` | Een terminal openen in de map van een site met je voorkeursterminal. | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -51,6 +53,44 @@ Yerd detecteert automatisch vanuit welke map elke site wordt geserveerd (bijvoor
 ::: warning Over `unpark`
 De daemon slaat geparkeerde roots op onder hun canonieke pad en vergelijkt `unpark` **exact** met die opgeslagen string. `yerd` probeert het pad dat je typt zo goed mogelijk te canonicaliseren (symlinks en relatieve paden worden opgelost), zodat het overeenkomt. Als de map van de schijf is verwijderd, kan het pad niet worden gecanonicaliseerd; geef dan het exacte opgeslagen pad op. Voer `yerd list parked` uit om de canonieke paden te zien die de daemon bewaart, inclusief lege roots die geen sites opleveren en daarom niet in `yerd sites` verschijnen.
 :::
+
+## `yerd edit` en `yerd term` {#yerd-edit-and-yerd-term}
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` opent de map van een site in je voorkeurseditor, en `yerd term` opent er een terminal met je voorkeursterminal. Beide gebruiken de keuzes die je in de desktop-app hebt gemaakt onder [Instellingen › Externe apps](../../guide/desktop-app#settings), die de daemon bewaart (zie [`[external_apps]`](../configuration#external-apps)); er zijn geen CLI-opdrachten om ze te wijzigen.
+
+| Argument | Betekenis |
+| --- | --- |
+| `NAME` | De site die je opent, ongeacht hoofdletters. Zonder naam de site waarvan de map de huidige map bevat (de diepste als sites genest zijn). |
+
+De editor wordt gekozen zoals de knop **Editor** in de desktop-app dat doet: de eigen editor van de site, dan de voorkeurseditor, dan de beste editor die Yerd vindt, en ten slotte de bestandsbeheerder van je systeem. De terminal is de voorkeursterminal, of de standaardterminal van het systeem als er geen is ingesteld. De CLI start de app op je eigen machine, los van je shell, dus de shell sluiten of op Ctrl-C drukken laat de app open.
+
+Als een gekozen app niet meer geïnstalleerd is, opent de volgende in die volgorde en noemt een melding op stderr de ontbrekende app, bijvoorbeeld `yerd: Nova is niet geïnstalleerd, dus is Zed gebruikt; kies een andere app in Instellingen`.
+
+Met `--json` toont hij de site, de map, de app die geopend is (`null` voor de systeemstandaard) en de ontbrekende app, als die er is:
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| Code | Betekenis |
+| --- | --- |
+| `0` | Geopend. |
+| `1` | Geen site met die naam, de daemon gaf een fout, of de app kon niet starten. |
+| `2` | Er is geen naam opgegeven en de huidige map ligt niet in een site. |
+| `69` | De daemon draait niet. |
+| `74` | Een andere transport- of I/O-fout. |
 
 ## `yerd migrate` {#yerd-migrate}
 

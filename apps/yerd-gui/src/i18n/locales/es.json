@@ -148,15 +148,6 @@
         "label": "Barra de título",
         "description": "Estilo de los controles de ventana."
       },
-      "editor": {
-        "label": "Editor preferido",
-        "description": "Lo abre el botón de editor de un sitio. Cada sitio puede cambiarlo.",
-        "autoDetect": "Detectar",
-        "rescan": "Volver a buscar",
-        "rescanTitle": "Volver a buscar editores instalados",
-        "noneFound": "No se encontraron editores",
-        "found": "{n} editor encontrado | {n} editores encontrados"
-      },
       "ports": {
         "group": "Puertos de la aplicación",
         "mail": "Correo (SMTP)",
@@ -213,9 +204,6 @@
         "loadStartup": "No se pudieron cargar los ajustes de inicio",
         "loadTray": "No se pudo cargar el ajuste del icono",
         "tray": "No se pudo cambiar el icono de la bandeja",
-        "loadEditor": "No se pudo cargar el editor preferido",
-        "editor": "No se pudo cambiar el editor preferido",
-        "detectEditors": "No se pudieron detectar los editores instalados",
         "cliPath": "No se pudo actualizar la CLI yerd en el PATH",
         "loginItems": "No se pudieron abrir los ítems de inicio",
         "mcp": "No se pudo cambiar el acceso de los agentes de IA",
@@ -225,6 +213,27 @@
         "minimized": "No se pudo cambiar la opción de inicio minimizado",
         "daemonWithApp": "No se pudo cambiar el inicio del demonio con la app",
         "daemonStopOnQuit": "No se pudo cambiar la detención del demonio al salir"
+      }
+    },
+    "externalApps": {
+      "group": "Aplicaciones externas",
+      "editorLabel": "Editor preferido",
+      "editorDescription": "Lo abre el botón de editor de un sitio. Cada sitio puede cambiarlo.",
+      "terminalLabel": "Terminal preferida",
+      "terminalDescription": "La abre el botón de terminal de un sitio y el panel de la bandeja.",
+      "autoDetect": "Detectar",
+      "chooseApp": "Elegir app…",
+      "chooseAppTitle": "Elige otra aplicación instalada",
+      "rescan": "Volver a buscar",
+      "rescanTitle": "Volver a buscar editores y terminales instalados",
+      "noneFound": "No se encontraron editores ni terminales",
+      "found": "{n} app encontrada | {n} apps encontradas",
+      "daemonDown": "Inicia el daemon para cambiar estas preferencias.",
+      "errors": {
+        "load": "No se pudieron cargar las preferencias de aplicaciones",
+        "set": "No se pudo cambiar la preferencia de aplicación",
+        "choose": "No se pudo usar la aplicación elegida",
+        "detect": "No se pudieron detectar las aplicaciones instaladas"
       }
     },
     "tld": {
@@ -1409,7 +1418,8 @@
       "useDefault": "Predeterminado ({editor})",
       "loadFailed": "No se pudo cargar la preferencia de editor",
       "changeFailed": "No se pudo cambiar el editor",
-      "openFailed": "No se pudo abrir la carpeta del sitio"
+      "openFailed": "No se pudo abrir la carpeta del sitio",
+      "chooseApp": "Elegir otra app…"
     },
     "processes": {
       "title": "Procesos",
@@ -2105,6 +2115,16 @@
   },
   "ide": {
     "openFolder": "Abrir carpeta"
+  },
+  "externalApps": {
+    "notInstalled": "{app} (no instalada)",
+    "fellBack": "{missing} no está instalada, así que se abrió {app}",
+    "systemTerminal": "Predeterminada del sistema",
+    "systemDefault": "la aplicación predeterminada del sistema",
+    "pickerTitle": "Elige una aplicación",
+    "pickerFilter": "Filtrar aplicaciones",
+    "pickerEmpty": "Ninguna aplicación coincide",
+    "pickerLoadFailed": "No se pudieron listar las aplicaciones instaladas"
   },
   "time": {
     "justNow": "ahora mismo",

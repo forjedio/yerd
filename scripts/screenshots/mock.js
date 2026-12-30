@@ -834,11 +834,18 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
       const latest = dumpEvents.length;
       return { type: "dumps", events: dumpEvents.filter((e) => e.id > since), removed_ids: [], counts: dumpCounts, latest_id: latest, min_live_id: 1 };
     },
-    get_installed_ides: () => [],
+    get_external_apps: () => ({
+      editors: [{ id: "phpstorm", label: "PhpStorm" }, { id: "zed", label: "Zed" }, { id: "vscode", label: "VS Code" }],
+      terminals: [{ id: "terminal", label: "Terminal" }, { id: "iterm2", label: "iTerm2" }, { id: "ghostty", label: "Ghostty" }],
+    }),
+    get_external_app_prefs: () => ({
+      editor: { kind: "known", id: "phpstorm", label: "PhpStorm", installed: true },
+      terminal: { kind: "known", id: "iterm2", label: "iTerm2", installed: true },
+      site_editors: {},
+    }),
+    list_desktop_apps: () => [],
     protocol_version: () => 1,
     get_network_settings: () => ({ type: "network_settings", settings: { mode: "system", no_proxy: [], effective: { mode: "off", source: "macos_system_settings", bypass: ["localhost", "127.0.0.1", ".test"] } } }),
-    get_preferred_ide: noReply,
-    get_site_ide_overrides: () => ({}),
     list_response_headers: () => ({ type: "response_headers", headers: gui ? [
       { site: "account", name: "Access-Control-Allow-Origin", value: "https://app.test" },
       { site: "account", name: "Access-Control-Allow-Credentials", value: "true" },

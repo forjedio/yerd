@@ -22,7 +22,7 @@ src/
   detect.rs         ProjectSignalSource trait + gather_project_signals (web-root signals)
   error.rs          PlatformError + typed reason enums + ops:: tag constants
   helper.rs         HelperInvocation (typed) + to_argv / from_argv wire contract
-  ide.rs            IdeLauncher trait + DetectedIde / LaunchTarget + FakeIdeLauncher
+  external_app.rs   AppLauncher trait + FakeAppLauncher + available_apps / open_with_preference
   lan_ip.rs         LanIpProvider trait + FakeLanIpProvider
   metrics.rs        SystemMetrics trait (Option-returning, best-effort)
   opener.rs         SystemOpener trait + FakeSystemOpener
@@ -32,19 +32,19 @@ src/
   process_table.rs  ProcessTable trait (best-effort) + FakeProcessTable
   resolver.rs       ResolverInstaller trait
   system_proxy.rs   SystemProxySource trait + FakeSystemProxySource
-  terminal.rs       TerminalLauncher trait
+  terminal.rs       TerminalLauncher trait + FakeTerminalLauncher
   tool_root.rs      single_top_level_dir (the one top-level dir of an unpacked tool)
   trust_store.rs    TrustStore trait + CaFingerprint + NssOutcome / NssFailure
   os/
     mod.rs          cfg-selects exactly one impl; exposes `active` aliases
-    unix.rs         executable_in_directories + spawn_and_check + process-group signalling (Linux + macOS)
+    unix.rs         executable_in_directories + detached + spawn_and_check + process-group signalling (Linux + macOS)
     linux.rs        Linux* impls
     macos.rs        Macos* impls (+ security-framework)
     unsupported.rs  Unsupported* stubs (Windows, Phase 1)
   pure/
     mod.rs
+    external_app.rs     APP_SPECS editor + terminal catalogue, matchers, desktop-entry parsing, resolve()
     firefox.rs          parse_profiles_ini
-    ide_spec.rs         IDE_SPECS table (id, display_name, rank) + name/id/exec matchers
     opener_spec.rs      ordered system-opener candidates per desktop
     launchd_ports.rs    compose/parse macOS launchd port-forwarder plists, labels, paths
     pem_match.rs        find_by_fingerprint, bundle_contains, sha256, der_to_pem
@@ -59,7 +59,6 @@ src/
     resolved_drop_in.rs compose/parse systemd-resolved drop-in
     resolver_file.rs    compose/parse macOS /etc/resolver/<tld>
     system_proxy.rs     parse_gsettings / parse_scutil_proxy + MacProxySettings
-    terminal_spec.rs    TERMINAL_SPECS probe table
 ```
 
 Runtime dependencies are deliberately tiny: `thiserror`, `directories`, `sha2`, `hex`, `pem`, `serde_json` (only to read `composer.json` during signal gathering), plus `yerd-tls` and `yerd-core` (for the `ProjectSignals` / `Detection` types the detector feeds), with `security-framework` gated to macOS only and `nix` (signals) gated to unix. A test (`tests/no_runtime_deps.rs`) walks the resolved dependency graph (scoped with `--filter-platform` so cfg gates apply) and asserts that `tokio`, `anyhow`, `reqwest`, `openssl`, `openssl-sys`, and `native-tls` never appear in the normal-kind runtime graph - none of which `serde_json` or `yerd-core` pull in.
@@ -237,18 +236,24 @@ Per OS (`ActiveProcessTable`):
 
 `FakeProcessTable` is a fixed table of command lines that records every signal (`RecordedSignal { pid, force }`). A process dies on its first signal unless it was added with `with_stubborn_process`, in which case it survives SIGTERM and only dies on a forced signal, so a caller's escalation path can be tested.
 
-### `IdeLauncher`
+### `AppLauncher`
 
 ```rust
-pub trait IdeLauncher {
-    fn detect(&self) -> Vec<DetectedIde>;
-    fn launch(&self, ide: &DetectedIde, path: &Path) -> Result<(), PlatformError>;
+pub trait AppLauncher {
+    fn detect(&self, kind: AppKind) -> Vec<DetectedApp>;
+    fn custom(&self, kind: AppKind, target: &str, name: &str) -> Option<DetectedApp>;
+    fn desktop_apps(&self) -> Vec<DesktopApp>;
+    fn launch(&self, app: &DetectedApp, dir: &Path) -> Result<(), PlatformError>;
 }
 ```
 
-Detection resolves the launch target once and launching consumes it, so no code path scans the filesystem twice for the same click. `DetectedIde` carries the id, the display name, and a `LaunchTarget` that is either `Cli(PathBuf)` (a binary found on `PATH` or in the per-OS candidate directories) or `Application(PathBuf)` (the OS's indirect handle: a `.desktop` entry on Linux, a `.app` bundle on macOS). Two variants keep every adapter's `launch` total without a dead arm.
+One trait covers both editors and terminals (`yerd_core::AppKind`). Detection resolves the launch target once and launching consumes it, so no code path scans the filesystem twice for the same click. `DetectedApp` carries the kind, an `AppRef` (a catalogue id, or the stored target of a custom app), the display name, and a `LaunchTarget` that is either `Cli(PathBuf)` (a binary found on `PATH` or in the per-OS candidate directories) or `Application(PathBuf)` (the OS's indirect handle: a `.desktop` entry on Linux, a `.app` bundle on macOS).
 
-Editor identity is a `&'static str` id from the `IDE_SPECS` table rather than an enum, following `terminal_spec.rs`: adding an editor is a one-row table diff, and the id is the value persisted by the GUI, so a future custom-command escape hatch is not a breaking change. The table's `rank` column (lower = preferred) is what "auto-detect" resolves against, and `detect` returns rank-sorted results.
+App identity is a `&'static str` id from the `APP_SPECS` table in `pure/external_app.rs` rather than an enum: adding an app is a one-row table diff. Each row carries its kind, a `rank` (lower = preferred; the editor auto-detect order and the Linux default-terminal probe order), and optional per-OS data: macOS bundle and CLI names plus how the bundle is launched (`open -a`, or an executable inside the bundle for kitty and WezTerm), and Linux CLI names, desktop names and ids plus how a terminal is pointed at a folder. `specs_for(kind, os)` takes the OS as a parameter, so every lookup is table-tested on any host.
+
+`custom` resolves a user-picked app: an existing `.app` bundle on macOS, or a desktop-file id found directly inside an XDG `applications/` directory on Linux. `desktop_apps` lists those entries for the Linux picker (deduplicated in XDG precedence first, then hidden, `NoDisplay` and unstorable entries dropped). A custom Linux terminal is started from its `Exec` line with the folder as its working directory, and when its program is a catalogue terminal and the `Exec` line has no other arguments (or only window-selection flags like `--window`) it also gets that row's folder flags appended (`linux_custom_terminal_command`); any other `Exec` line is left untouched, since GNOME Terminal's D-Bus server ignores the working directory. On macOS a custom terminal bundle whose name matches a catalogue terminal reuses that row's launch mode (`mac_custom_terminal_launch`), so a hand-picked kitty or WezTerm still opens in the folder. Every launched process goes through `os::unix::detached` (null stdio, its own process group), so an app started from `yerd` in a shell survives that shell's Ctrl-C.
+
+`open_with_preference` is the shared resolve-then-launch helper: the pure `resolve` walks the per-site override (editors only), then the global choice, then auto (the best-ranked detected editor, or the system default terminal), reporting the first stored choice that was not installed as `missing`. The system default is `SystemOpener` for editors and `TerminalLauncher` for terminals.
 
 `LaunchTarget` holds a resolved filesystem path, so it never crosses the webview boundary: the GUI sends an id, and the Tauri layer maps it back through its own cache.
 
@@ -262,7 +267,7 @@ pub trait SystemOpener {
 
 Opens a directory with the desktop's default handler - the fallback when no editor is detected or the user picks "System default". Candidate ordering per desktop lives in the table-tested `pure/opener_spec.rs`.
 
-Both traits ship public fakes (`FakeIdeLauncher`, `FakeSystemOpener`), following `FakeLanIpProvider`: each records its calls and takes an optional forced error, so callers can test the seam without touching the host.
+The launch traits ship public fakes (`FakeAppLauncher`, `FakeSystemOpener`, `FakeTerminalLauncher`), following `FakeLanIpProvider`: each records its calls and takes an optional forced error, so callers can test the seam without touching the host.
 
 ### `TerminalLauncher`
 
@@ -272,14 +277,14 @@ pub trait TerminalLauncher {
 }
 ```
 
-Opens a terminal with `path` as its working directory - what the Sites inspector's **Terminal** button drives. macOS is one line (`/usr/bin/open -a Terminal <path>`); Linux is where the work is, and its decision half lives in the table-tested `pure/terminal_spec.rs`.
+Opens the system default terminal with `path` as its working directory - the fallback when no terminal preference is set. macOS is one line (`/usr/bin/open -a Terminal <path>`); Linux is where the work is, and its decision half lives in the table-tested `pure/external_app.rs`.
 
-`TERMINAL_SPECS` pairs each terminal we know how to launch with the flags that set its working directory (`gnome-terminal --working-directory`, `konsole --workdir`, `kitty --directory`, `wezterm start --cwd`, …). Two matching rules matter:
+The terminal rows of `APP_SPECS` pair each terminal we know how to launch with the flags that set its working directory (`gnome-terminal --working-directory`, `konsole --workdir`, `kitty --directory`, `wezterm start --cwd`, `ghostty --working-directory=…`), and `linux_terminal_cwd_args` looks them up. Ghostty can be chosen as a preference but is not in the default-terminal probe list. Two matching rules matter:
 
 - **Lookups match the program's file name, not the whole string.** KDE stores `TerminalApplication` in `kdeglobals` as either a bare name (`konsole`) or an absolute path (`/usr/bin/konsole`), and both must resolve to the same flags or the terminal opens in the wrong directory.
 - **A trailing `.wrapper` is stripped first.** Debian's `x-terminal-emulator` alternative points at `gnome-terminal.wrapper`, which forwards its arguments to `gnome-terminal` and so takes the same flags.
 
-`x-terminal-emulator` itself is deliberately absent from the table: it is an alternatives symlink rather than a terminal, so it carries no flags of its own. The Linux impl probes it separately and resolves the link before looking flags up. An unrecognised program returns `None`, and the caller falls back to the spawned child inheriting the current directory.
+`x-terminal-emulator` itself is deliberately absent from the catalogue: it is an alternatives symlink rather than a terminal, so it carries no flags of its own. The Linux impl probes it separately and resolves the link before looking flags up. An unrecognised program returns `None`, and the caller falls back to the spawned child inheriting the current directory.
 
 ### `SystemProxySource`
 

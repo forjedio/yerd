@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 44\n"),
-        "expected first line `version = 44`; got: {s}"
+        s.starts_with("version = 45\n"),
+        "expected first line `version = 45`; got: {s}"
     );
 }
 
@@ -75,6 +75,40 @@ fn lan_ports_table_is_emitted_last() {
         s,
         format!("{default}\n[lan_ports.parked]\n\"/srv/shop\" = 7401\n"),
     );
+}
+
+fn populated_external_apps() -> Config {
+    let mut c = Config::default();
+    c.external_apps.editor = Some(yerd_core::AppChoice::Known {
+        id: "phpstorm".to_owned(),
+    });
+    c.external_apps.terminal = Some(yerd_core::AppChoice::Custom {
+        target: "/Applications/Ghostty.app".to_owned(),
+        name: "Ghostty".to_owned(),
+    });
+    c.external_apps
+        .site_editors
+        .insert("blog".to_owned(), yerd_core::AppChoice::System);
+    c
+}
+
+#[test]
+fn default_config_omits_external_apps() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("external_apps"), "got: {s}");
+}
+
+#[test]
+fn external_apps_table_is_emitted_last_as_nested_tables() {
+    let s = populated_external_apps().to_toml().unwrap();
+    let default = Config::default().to_toml().unwrap();
+    assert_eq!(
+        s,
+        format!(
+            "{default}\n[external_apps.editor]\nkind = \"known\"\nid = \"phpstorm\"\n\n[external_apps.terminal]\nkind = \"custom\"\ntarget = \"/Applications/Ghostty.app\"\nname = \"Ghostty\"\n\n[external_apps.site_editors.blog]\nkind = \"system\"\n"
+        ),
+    );
+    assert_eq!(Config::from_toml(&s).unwrap(), populated_external_apps());
 }
 
 #[test]

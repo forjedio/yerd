@@ -34,6 +34,7 @@ pub mod mcp_cmd;
 pub mod migrate_cmd;
 #[cfg(unix)]
 pub mod node_cmd;
+pub mod open_cmd;
 pub mod path_cmd;
 pub mod processes_cmd;
 mod qr;
@@ -90,6 +91,12 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Migrate { tool, yes } => migrate_cmd::run(*tool, *yes, cli.json).await,
         Command::Tinker { site, execute } => {
             tinker_cmd::run(site.as_deref(), execute, cli.json).await
+        }
+        Command::Edit { site } => {
+            open_cmd::run(yerd_ipc::AppKind::Editor, site.as_deref(), cli.json).await
+        }
+        Command::Term { site } => {
+            open_cmd::run(yerd_ipc::AppKind::Terminal, site.as_deref(), cli.json).await
         }
         Command::LaravelRust {
             action:

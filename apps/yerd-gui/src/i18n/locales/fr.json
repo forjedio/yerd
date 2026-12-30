@@ -148,15 +148,6 @@
         "label": "Barre de titre",
         "description": "Style des boutons de fenêtre."
       },
-      "editor": {
-        "label": "Éditeur préféré",
-        "description": "Ouvert par le bouton éditeur d'un site. Chaque site peut le remplacer.",
-        "autoDetect": "Détection auto",
-        "rescan": "Réanalyser",
-        "rescanTitle": "Rechercher à nouveau les éditeurs installés",
-        "noneFound": "Aucun éditeur trouvé",
-        "found": "{n} éditeur trouvé | {n} éditeurs trouvés"
-      },
       "ports": {
         "group": "Ports de l'application",
         "mail": "E-mail (SMTP)",
@@ -213,9 +204,6 @@
         "loadStartup": "Impossible de charger les réglages de démarrage",
         "loadTray": "Impossible de charger le réglage de l'icône",
         "tray": "Impossible de changer l'icône de la barre d'état",
-        "loadEditor": "Impossible de charger l'éditeur préféré",
-        "editor": "Impossible de changer l'éditeur préféré",
-        "detectEditors": "Impossible de détecter les éditeurs installés",
         "cliPath": "Impossible de mettre à jour la CLI yerd dans le PATH",
         "loginItems": "Impossible d'ouvrir les réglages Ouverture",
         "mcp": "Impossible de modifier l'accès des agents IA",
@@ -225,6 +213,27 @@
         "minimized": "Impossible de modifier l'option de démarrage réduit",
         "daemonWithApp": "Impossible de modifier le démarrage du démon avec l'app",
         "daemonStopOnQuit": "Impossible de modifier l'arrêt du démon en quittant"
+      }
+    },
+    "externalApps": {
+      "group": "Applications externes",
+      "editorLabel": "Éditeur préféré",
+      "editorDescription": "Ouvert par le bouton éditeur d'un site. Chaque site peut le remplacer.",
+      "terminalLabel": "Terminal préféré",
+      "terminalDescription": "Ouvert par le bouton terminal d'un site et par le panneau de l'icône d'état.",
+      "autoDetect": "Détection auto",
+      "chooseApp": "Choisir une app…",
+      "chooseAppTitle": "Choisir une autre application installée",
+      "rescan": "Réanalyser",
+      "rescanTitle": "Rechercher à nouveau les éditeurs et terminaux installés",
+      "noneFound": "Aucun éditeur ni terminal trouvé",
+      "found": "{n} app trouvée | {n} apps trouvées",
+      "daemonDown": "Démarrez le daemon pour modifier ces préférences.",
+      "errors": {
+        "load": "Impossible de charger les préférences d'applications",
+        "set": "Impossible de modifier la préférence d'application",
+        "choose": "Impossible d'utiliser l'application choisie",
+        "detect": "Impossible de détecter les applications installées"
       }
     },
     "tld": {
@@ -1409,7 +1418,8 @@
       "useDefault": "Par défaut ({editor})",
       "loadFailed": "Impossible de charger la préférence d'éditeur",
       "changeFailed": "Impossible de changer d'éditeur",
-      "openFailed": "Impossible d'ouvrir le dossier du site"
+      "openFailed": "Impossible d'ouvrir le dossier du site",
+      "chooseApp": "Choisir une autre app…"
     },
     "processes": {
       "title": "Processus",
@@ -2105,6 +2115,16 @@
   },
   "ide": {
     "openFolder": "Ouvrir le dossier"
+  },
+  "externalApps": {
+    "notInstalled": "{app} (non installé)",
+    "fellBack": "{missing} n'est pas installé, {app} a été ouvert à la place",
+    "systemTerminal": "Par défaut du système",
+    "systemDefault": "l'application par défaut du système",
+    "pickerTitle": "Choisir une application",
+    "pickerFilter": "Filtrer les applications",
+    "pickerEmpty": "Aucune application ne correspond",
+    "pickerLoadFailed": "Impossible de lister les applications installées"
   },
   "time": {
     "justNow": "à l'instant",

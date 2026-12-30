@@ -326,3 +326,59 @@ fn site_process_defaults_byte_shape() {
         );
     }
 }
+
+#[test]
+fn external_app_choice_byte_shapes() {
+    use yerd_core::{AppChoice, AppKind};
+    let cases = [
+        (AppChoice::System, r#"{"kind":"system"}"#),
+        (
+            AppChoice::Known {
+                id: "zed".to_owned(),
+            },
+            r#"{"kind":"known","id":"zed"}"#,
+        ),
+        (
+            AppChoice::Custom {
+                target: "/Applications/Nova.app".to_owned(),
+                name: "Nova".to_owned(),
+            },
+            r#"{"kind":"custom","target":"/Applications/Nova.app","name":"Nova"}"#,
+        ),
+    ];
+    for (choice, expected) in cases {
+        assert_eq!(serde_json::to_string(&choice).unwrap(), expected);
+        assert_eq!(serde_json::from_str::<AppChoice>(expected).unwrap(), choice);
+    }
+    assert_eq!(
+        serde_json::to_string(&AppKind::Editor).unwrap(),
+        r#""editor""#
+    );
+    assert_eq!(
+        serde_json::to_string(&AppKind::Terminal).unwrap(),
+        r#""terminal""#
+    );
+}
+
+#[test]
+fn external_app_prefs_byte_shape() {
+    use yerd_core::{AppChoice, ExternalAppPrefs};
+    let mut prefs = ExternalAppPrefs {
+        editor: Some(AppChoice::Known {
+            id: "phpstorm".to_owned(),
+        }),
+        terminal: None,
+        ..ExternalAppPrefs::default()
+    };
+    prefs
+        .site_editors
+        .insert("blog".to_owned(), AppChoice::System);
+    assert_eq!(
+        serde_json::to_string(&prefs).unwrap(),
+        r#"{"editor":{"kind":"known","id":"phpstorm"},"terminal":null,"site_editors":{"blog":{"kind":"system"}}}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<ExternalAppPrefs>("{}").unwrap(),
+        ExternalAppPrefs::default()
+    );
+}

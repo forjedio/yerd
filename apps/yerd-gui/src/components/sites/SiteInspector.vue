@@ -15,6 +15,7 @@ import {
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
+import DesktopAppPickerDialog from "@/components/settings/DesktopAppPickerDialog.vue";
 import SiteActionsMenu from "@/components/sites/SiteActionsMenu.vue";
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
 import SiteHeadersCard from "@/components/sites/SiteHeadersCard.vue";
@@ -27,8 +28,9 @@ import InspectorFrame from "@/components/ui/InspectorFrame.vue";
 import { DANGER_TOOL, INSPECTOR_TOOL } from "@/components/ui/styles";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useSiteEditor } from "@/composables/useSiteEditor";
-import { openInBrowser, openInTerminal, openPath } from "@/ipc/client";
+import { openInBrowser, openPath } from "@/ipc/client";
 import type { GroupsState, MigrationTool, SiteEntry, StatusReport } from "@/ipc/types";
+import { openTerminalAt } from "@/lib/externalAppChoice";
 import { servedPath, servingState, tildify, urlParts } from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
@@ -86,7 +88,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { supportsPathInstall, isMac } = usePlatform();
+const { supportsPathInstall, isMac, isLinux } = usePlatform();
 
 const drawer = computed(() => props.mode === "drawer");
 const shown = computed(() => (drawer.value ? !!props.open : true) && props.site !== null);
@@ -121,7 +123,7 @@ function openSite(site: SiteEntry): void {
 }
 
 function openTerminal(site: SiteEntry): void {
-  void toastOnError(t("sites.inspector.openTerminalFailed"), () => openInTerminal(site.document_root));
+  void openTerminalAt(site.document_root, t("sites.inspector.openTerminalFailed"));
 }
 
 function reveal(site: SiteEntry): void {
@@ -134,6 +136,16 @@ async function copyUrl(): Promise<void> {
 
 function changeIde(value: string): void {
   if (props.site) void editor.changeIde(props.site, value);
+}
+
+const idePickerOpen = ref(false);
+
+/** "Choose another app…": the bundle dialog on macOS, the application list on
+ *  Linux. */
+function chooseIde(): void {
+  if (!props.site) return;
+  if (isMac.value) void editor.chooseBundle(props.site);
+  else if (isLinux.value) idePickerOpen.value = true;
 }
 
 onMounted(() => {
@@ -260,6 +272,14 @@ onMounted(() => {
             @export-project-file="(s) => emit('exportProjectFile', s)"
             @import-settings="(s) => emit('importSettings', s)"
             @change-ide="changeIde"
+            @choose-ide="chooseIde"
+          />
+          <DesktopAppPickerDialog
+            v-if="idePickerOpen"
+            v-model:open="idePickerOpen"
+            kind="editor"
+            :site="site.name"
+            @chosen="editor.reload()"
           />
         </div>
 

@@ -42,7 +42,7 @@ const TRAY_ID: &str = "yerd-tray";
 /// means most ticks don't rebuild anything.
 const POLL_INTERVAL: Duration = Duration::from_secs(6);
 /// Bound for each tray status probe so a wedged daemon can't stall the poller.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Bounded wait for a daemon lifecycle action to settle: `SETTLE_STEPS` steps of
 /// a `SETTLE_STEP` sleep plus a short `SETTLE_PROBE_TIMEOUT` status probe, so the
 /// whole transition stays near 10s even if every probe times out (rather than the
@@ -278,6 +278,7 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
             }
             let state = fetch_state().await;
             let reported = settle_pending(state.reported_language).await;
+            crate::external_apps::log_import(crate::external_apps::ensure_imported().await);
             if let Some(lang) = reported {
                 if last_reported != Some(lang) {
                     last_reported = Some(lang);

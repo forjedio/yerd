@@ -15,6 +15,8 @@ Ein Verzeichnisbaum wird auf eine von zwei Arten ausgeliefert: **Parke** ein üb
 | `yerd root <NAME> <PATH>` | Das ausgelieferte Verzeichnis (Web-Root) einer Site festlegen, relativ zu ihrem Ordner. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Eine Site auf automatische Web-Root-Erkennung zurücksetzen. | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | Jede Site importieren, die Herd, Valet, Lerd oder Flock auf diesem Rechner kennt. | `yerd migrate lerd` |
+| `yerd edit [NAME]` | Den Ordner einer Site in deinem bevorzugten Editor öffnen. Ohne Namen die Site, die das aktuelle Verzeichnis enthält. | `yerd edit blog` |
+| `yerd term [NAME]` | Ein Terminal im Ordner einer Site in deinem bevorzugten Terminal öffnen. | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -51,6 +53,44 @@ Yerd erkennt automatisch, aus welchem Verzeichnis jede Site ausgeliefert wird (z
 ::: warning Zu `unpark`
 Der Daemon speichert geparkte Stammverzeichnisse unter ihrem kanonischen Pfad und vergleicht `unpark` **exakt** mit diesem gespeicherten String. `yerd` versucht, den eingegebenen Pfad zu kanonisieren (Symlinks und relative Pfade werden aufgelöst), damit er passt. Wurde das Verzeichnis von der Festplatte gelöscht, lässt es sich nicht kanonisieren; gib dann den exakt gespeicherten Pfad an. Führe `yerd list parked` aus, um die kanonischen Pfade zu sehen, die der Daemon kennt, einschließlich leerer Stammverzeichnisse, die keine Sites ergeben und deshalb nicht in `yerd sites` erscheinen.
 :::
+
+## `yerd edit` und `yerd term` {#yerd-edit-and-yerd-term}
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` öffnet den Ordner einer Site in deinem bevorzugten Editor, und `yerd term` öffnet dort ein Terminal in deinem bevorzugten Terminal. Beide nutzen deine Auswahl in den [Einstellungen › Externe Anwendungen](../../guide/desktop-app#settings) der Desktop-App, die der Daemon speichert (siehe [`[external_apps]`](../configuration#external-apps)); es gibt keine CLI-Befehle, um sie zu ändern.
+
+| Argument | Bedeutung |
+| --- | --- |
+| `NAME` | Die zu öffnende Site, ohne Rücksicht auf Groß- und Kleinschreibung. Ohne Namen die Site, deren Ordner das aktuelle Verzeichnis enthält (bei verschachtelten Sites die tiefste). |
+
+Der Editor wird so gewählt wie beim Button **Editor** der Desktop-App: der Editor der Site, dann der bevorzugte Editor, dann der beste Editor, den Yerd erkennt, und zuletzt der Dateimanager deines Systems. Das Terminal ist das bevorzugte Terminal oder, wenn keines gewählt ist, das Standard-Terminal des Systems. Die CLI startet die App auf deinem Rechner, losgelöst von deiner Shell; wenn du die Shell schließt oder Strg-C drückst, bleibt sie offen.
+
+Ist eine gewählte App nicht mehr installiert, öffnet sich die nächste in dieser Reihenfolge, und ein Hinweis auf stderr nennt die fehlende App, zum Beispiel `yerd: Nova ist nicht installiert, daher wurde stattdessen Zed verwendet; wähle in den Einstellungen eine andere App`.
+
+Mit `--json` gibt der Befehl die Site, ihren Ordner, die geöffnete App (`null` für den Systemstandard) und gegebenenfalls die fehlende App aus:
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| Code | Bedeutung |
+| --- | --- |
+| `0` | Geöffnet. |
+| `1` | Keine Site mit diesem Namen, der Daemon hat einen Fehler gemeldet, oder die App konnte nicht starten. |
+| `2` | Kein Name angegeben, und das aktuelle Verzeichnis liegt in keiner Site. |
+| `69` | Der Daemon läuft nicht. |
+| `74` | Ein anderer Transport- oder E/A-Fehler. |
 
 ## `yerd migrate` {#yerd-migrate}
 

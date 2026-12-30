@@ -100,9 +100,8 @@ function serve(world: World): void {
     node_site: () => ({ type: "node_site" }),
     list_node: () => ({ type: "node_versions", installed: [] }),
     host_platform: () => "macos",
-    get_installed_ides: () => [],
-    get_preferred_ide: () => null,
-    get_site_ide_overrides: () => ({}),
+    get_external_apps: () => ({ editors: [], terminals: [] }),
+    get_external_app_prefs: () => ({ editor: null, terminal: null, site_editors: {} }),
     list_site_processes: () => ({ type: "site_processes", sites: [] }),
     project_config_draft: (args) => ({
       type: "project_config",
@@ -366,7 +365,7 @@ describe("SitesView keyboard", () => {
     serve({
       sites: [site("alpha"), site("beta", { secure: true })],
       parked: ["/srv"],
-      routes: { open_terminal: () => undefined },
+      routes: { open_terminal: () => ({ app: null, missing: "Ghostty" }) },
     });
     const w = await mountSites();
     expect(row(w, "alpha").attributes("aria-selected")).toBe("true");
@@ -378,6 +377,9 @@ describe("SitesView keyboard", () => {
     expect(openUrl).toHaveBeenCalledWith("https://beta.test");
     await key(w, { key: "t", metaKey: true });
     expect(calls("open_terminal")).toEqual([{ path: "/srv/beta" }]);
+    expect(useToast().toasts.value.map((t) => t.title)).toContain(
+      "Ghostty isn't installed, so the system default opened instead",
+    );
     await key(w, { key: "c", metaKey: true });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("https://beta.test");
   });

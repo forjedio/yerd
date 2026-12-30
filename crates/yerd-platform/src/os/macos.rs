@@ -23,13 +23,13 @@ use std::process::Command;
 use directories::ProjectDirs;
 
 use crate::error::ops;
-use crate::ide::{DetectedIde, IdeLauncher, LaunchTarget};
+use crate::external_app::{launch_error, AppLauncher};
 use crate::libvips::LibvipsProbe;
 use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
+    capture_stdout_with_timeout, detached, executable_in_directories, file_names_in, group_exists,
     lookup_host, process_exists, read_optional, signal_process_group, spawn_and_check,
     DEFAULT_STARTUP_WINDOW,
 };
@@ -39,9 +39,10 @@ use crate::port_redirect::{
     loopback_port_reachable, loopback_redirect_reaches_proxy, PortRedirector,
 };
 use crate::process_table::ProcessTable;
-use crate::pure::ide_spec::{
-    ide_cli_candidates_macos, mac_app_name_matches, mac_application_locations, spec_for, IdeSpec,
-    IDE_SPECS,
+use crate::pure::external_app::{
+    bundle_exec_command, ide_cli_candidates_macos, mac_app_name_matches, mac_application_locations,
+    mac_custom_terminal_launch, spec_for, specs_for, AppRef, AppSpec, DesktopApp, DetectedApp,
+    LaunchTarget, MacLaunch, Os,
 };
 use crate::pure::libvips;
 use crate::pure::locale::{is_neutral_locale, locale_from_env, parse_apple_languages};
@@ -54,10 +55,12 @@ use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
 use crate::{
-    BindPairErrorReason, IdeErrorReason, OpenErrorReason, PlatformError, ResolverErrorReason,
-    TerminalErrorReason, TrustStoreErrorReason,
+    BindPairErrorReason, OpenErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
+    TrustStoreErrorReason,
 };
+use yerd_core::external_app::{classify_custom_target, CustomTarget};
 use yerd_core::network::{ProxySource, SystemProxy};
+use yerd_core::AppKind;
 
 /// macOS terminal launcher.
 #[derive(Debug, Default, Clone, Copy)]
@@ -89,12 +92,12 @@ impl TerminalLauncher for MacosTerminalLauncher {
     }
 }
 
-/// macOS IDE launcher using a CLI launcher when available and the standard
-/// application opener as a fallback.
+/// macOS editor and terminal launcher: a CLI on `PATH` when the app has one,
+/// otherwise the app bundle found in the standard application roots.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct MacosIdeLauncher;
+pub struct MacosAppLauncher;
 
-impl MacosIdeLauncher {
+impl MacosAppLauncher {
     /// Construct.
     #[must_use]
     pub const fn new() -> Self {
@@ -122,8 +125,9 @@ fn application_locations_from_home(home: Option<&Path>) -> Vec<PathBuf> {
     mac_application_locations(home)
 }
 
-fn ide_cli(spec: &IdeSpec) -> Option<PathBuf> {
-    spec.cli_names
+fn app_cli(spec: &AppSpec) -> Option<PathBuf> {
+    spec.mac
+        .map_or(&[][..], |mac| mac.cli_names)
         .iter()
         .find_map(|name| executable_in_path(name))
 }
@@ -135,7 +139,7 @@ const APPLICATION_SCAN_DEPTH: u8 = 3;
 /// Recursive `read_dir` over one application root, replacing the old Spotlight
 /// query so detection also works with `mdutil -i off`.
 ///
-/// `wanted` is the set of IDE ids still unresolved by the CLI lookup; only those
+/// `wanted` is the set of app ids still unresolved by the CLI lookup; only those
 /// are matched, and the walk stops as soon as all of them are found.
 ///
 /// `path.is_dir()` follows symlinks on purpose: nix-darwin populates
@@ -180,12 +184,12 @@ fn match_application_bundle(
     wanted: &[&'static str],
     found: &mut Vec<(&'static str, PathBuf)>,
 ) {
-    for spec in IDE_SPECS {
-        if !wanted.contains(&spec.id) || found.iter().any(|(id, _)| *id == spec.id) {
+    for id in wanted {
+        if found.iter().any(|(found_id, _)| found_id == id) {
             continue;
         }
-        if mac_app_name_matches(spec.id, stem) {
-            found.push((spec.id, path.to_path_buf()));
+        if mac_app_name_matches(id, stem) {
+            found.push((id, path.to_path_buf()));
             break;
         }
     }
@@ -245,16 +249,17 @@ impl SystemOpener for MacosSystemOpener {
 
 /// Two-pass detection: resolve every spec's CLI target first, then hand only the
 /// ids that are still unresolved to `scan`. When `PATH` already covers every
-/// installed editor, `scan` is never called and detection touches no application
+/// installed app, `scan` is never called and detection touches no application
 /// root at all. Both halves are parameters so a test can drive them without an
-/// installed IDE or a mutated environment.
-fn detect_ides<C, S>(cli: C, scan: S) -> Vec<DetectedIde>
+/// installed app or a mutated environment.
+fn detect_apps<C, S>(kind: AppKind, cli: C, scan: S) -> Vec<DetectedApp>
 where
-    C: Fn(&IdeSpec) -> Option<PathBuf>,
+    C: Fn(&AppSpec) -> Option<PathBuf>,
     S: FnOnce(&[&'static str]) -> Vec<(&'static str, PathBuf)>,
 {
-    let cli_targets: Vec<Option<PathBuf>> = IDE_SPECS.iter().map(&cli).collect();
-    let unresolved: Vec<&'static str> = IDE_SPECS
+    let specs = specs_for(kind, Os::Macos);
+    let cli_targets: Vec<Option<PathBuf>> = specs.iter().map(|spec| cli(spec)).collect();
+    let unresolved: Vec<&'static str> = specs
         .iter()
         .zip(&cli_targets)
         .filter(|(_, target)| target.is_none())
@@ -266,8 +271,8 @@ where
         scan(&unresolved)
     };
 
-    let mut detected: Vec<DetectedIde> = IDE_SPECS
-        .iter()
+    specs
+        .into_iter()
         .zip(cli_targets)
         .filter_map(|(spec, target)| {
             let launch = if let Some(executable) = target {
@@ -279,42 +284,67 @@ where
                     .map(|(_, path)| path.clone())?;
                 LaunchTarget::Application(bundle)
             };
-            Some(DetectedIde {
-                id: spec.id,
-                display_name: spec.display_name,
-                launch,
-            })
+            Some(DetectedApp::known(spec, launch))
         })
-        .collect();
-    detected.sort_by_key(|ide| spec_for(ide.id).map_or(u8::MAX, |spec| spec.rank));
-    detected
+        .collect()
 }
 
-impl IdeLauncher for MacosIdeLauncher {
-    fn detect(&self) -> Vec<DetectedIde> {
-        detect_ides(ide_cli, detected_applications)
+/// How a bundle is launched: the catalogue row's mode for a known app or for a
+/// custom terminal bundle that matches a catalogue terminal, else `open -a`.
+fn mac_launch(app: &DetectedApp) -> MacLaunch {
+    match (&app.id, app.kind, &app.launch) {
+        (AppRef::Known(id), _, _) => spec_for(id)
+            .and_then(|spec| spec.mac)
+            .map_or(MacLaunch::OpenFolder, |mac| mac.launch),
+        (AppRef::Custom(_), AppKind::Terminal, LaunchTarget::Application(bundle)) => {
+            mac_custom_terminal_launch(bundle)
+        }
+        (AppRef::Custom(_), _, _) => MacLaunch::OpenFolder,
+    }
+}
+
+impl AppLauncher for MacosAppLauncher {
+    fn detect(&self, kind: AppKind) -> Vec<DetectedApp> {
+        detect_apps(kind, app_cli, detected_applications)
     }
 
-    fn launch(&self, ide: &DetectedIde, path: &Path) -> Result<(), PlatformError> {
-        let started = match &ide.launch {
+    fn custom(&self, kind: AppKind, target: &str, name: &str) -> Option<DetectedApp> {
+        match classify_custom_target(target)? {
+            CustomTarget::Bundle(bundle) if Path::new(bundle).is_dir() => Some(
+                DetectedApp::custom(kind, target, name, LaunchTarget::Application(bundle.into())),
+            ),
+            CustomTarget::Bundle(_) | CustomTarget::DesktopId(_) => None,
+        }
+    }
+
+    fn desktop_apps(&self) -> Vec<DesktopApp> {
+        Vec::new()
+    }
+
+    fn launch(&self, app: &DetectedApp, dir: &Path) -> Result<(), PlatformError> {
+        let started = match &app.launch {
             LaunchTarget::Cli(executable) => {
                 let program = executable.to_string_lossy().into_owned();
                 let mut command = Command::new(executable);
-                command.arg(path).current_dir(path);
-                spawn_and_check(&mut command, &program, DEFAULT_STARTUP_WINDOW)
+                command.arg(dir).current_dir(dir);
+                spawn_and_check(detached(&mut command), &program, DEFAULT_STARTUP_WINDOW)
             }
-            LaunchTarget::Application(bundle) => {
-                let mut command = Command::new("/usr/bin/open");
-                command.arg("-a").arg(bundle).arg(path);
-                wait_and_check(&mut command, "/usr/bin/open")
-            }
-        };
-        started.map_err(|source| PlatformError::Ide {
-            reason: IdeErrorReason::Launch {
-                ide: ide.display_name.to_owned(),
-                source,
+            LaunchTarget::Application(bundle) => match mac_launch(app) {
+                MacLaunch::BundleExec { exe, args } => {
+                    let (program, argv) = bundle_exec_command(bundle, exe, args, dir);
+                    let name = program.to_string_lossy().into_owned();
+                    let mut command = Command::new(&program);
+                    command.args(argv).current_dir(dir);
+                    spawn_and_check(detached(&mut command), &name, DEFAULT_STARTUP_WINDOW)
+                }
+                MacLaunch::OpenFolder => {
+                    let mut command = Command::new("/usr/bin/open");
+                    command.arg("-a").arg(bundle).arg(dir);
+                    wait_and_check(&mut command, "/usr/bin/open")
+                }
             },
-        })
+        };
+        started.map_err(|source| launch_error(app, source))
     }
 }
 
@@ -1134,9 +1164,13 @@ mod tests {
         assert!(wait_and_check(&mut failure, "/bin/sh").is_err());
     }
 
-    /// Every known IDE id, the scan's `wanted` set when nothing resolved on `PATH`.
+    /// Every known macOS editor id, the scan's `wanted` set when nothing
+    /// resolved on `PATH`.
     fn every_id() -> Vec<&'static str> {
-        IDE_SPECS.iter().map(|spec| spec.id).collect()
+        specs_for(AppKind::Editor, Os::Macos)
+            .iter()
+            .map(|spec| spec.id)
+            .collect()
     }
 
     /// A versioned bundle name is matched by the scan itself, with no Spotlight
@@ -1182,7 +1216,8 @@ mod tests {
     #[test]
     fn detection_skips_the_bundle_scan_when_every_editor_resolves_via_cli() {
         let scanned = std::cell::Cell::new(false);
-        let detected = detect_ides(
+        let detected = detect_apps(
+            AppKind::Editor,
             |spec| Some(PathBuf::from(format!("/usr/local/bin/{}", spec.id))),
             |_| {
                 scanned.set(true);
@@ -1191,10 +1226,8 @@ mod tests {
         );
 
         assert!(!scanned.get(), "the bundle scan must not run");
-        let mut ranked: Vec<&IdeSpec> = IDE_SPECS.iter().collect();
-        ranked.sort_by_key(|spec| spec.rank);
-        let ids: Vec<&str> = detected.iter().map(|ide| ide.id).collect();
-        assert_eq!(ids, ranked.iter().map(|spec| spec.id).collect::<Vec<_>>());
+        let ids: Vec<&str> = detected.iter().map(|ide| ide.id.as_str()).collect();
+        assert_eq!(ids, every_id());
         assert!(detected
             .iter()
             .all(|ide| matches!(ide.launch, LaunchTarget::Cli(_))));
@@ -1203,7 +1236,8 @@ mod tests {
     #[test]
     fn detection_scans_only_for_editors_missing_from_path() {
         let asked = std::cell::RefCell::new(Vec::new());
-        let detected = detect_ides(
+        let detected = detect_apps(
+            AppKind::Editor,
             |spec| (spec.id == "zed").then(|| PathBuf::from("/usr/local/bin/zed")),
             |wanted| {
                 asked.borrow_mut().extend_from_slice(wanted);
@@ -1212,8 +1246,8 @@ mod tests {
         );
 
         assert!(!asked.borrow().contains(&"zed"));
-        assert_eq!(asked.borrow().len(), IDE_SPECS.len() - 1);
-        let ids: Vec<&str> = detected.iter().map(|ide| ide.id).collect();
+        assert_eq!(asked.borrow().len(), every_id().len() - 1);
+        let ids: Vec<&str> = detected.iter().map(|ide| ide.id.as_str()).collect();
         assert_eq!(ids, vec!["phpstorm", "zed"]);
         assert!(matches!(
             detected.first().map(|ide| &ide.launch),
@@ -1223,6 +1257,81 @@ mod tests {
             detected.get(1).map(|ide| &ide.launch),
             Some(LaunchTarget::Cli(_))
         ));
+    }
+
+    /// Terminals have no CLI names on macOS, so they always go to the bundle
+    /// scan, which reaches `Utilities/Terminal.app` within its depth.
+    #[test]
+    fn terminal_detection_scans_for_every_terminal_bundle() {
+        let root = tempfile::tempdir().unwrap();
+        let terminal = root.path().join("Utilities/Terminal.app");
+        fs::create_dir_all(&terminal).unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let detected = detect_apps(AppKind::Terminal, app_cli, |wanted| {
+            asked.borrow_mut().extend_from_slice(wanted);
+            let mut found = Vec::new();
+            application_bundles_in(root.path(), APPLICATION_SCAN_DEPTH, wanted, &mut found);
+            found
+        });
+
+        assert_eq!(
+            *asked.borrow(),
+            vec!["terminal", "iterm2", "kitty", "wezterm", "ghostty", "warp"]
+        );
+        assert_eq!(detected.len(), 1);
+        assert_eq!(detected[0].id, AppRef::Known("terminal"));
+        assert_eq!(detected[0].kind, AppKind::Terminal);
+        assert_eq!(detected[0].launch, LaunchTarget::Application(terminal));
+    }
+
+    #[test]
+    fn custom_accepts_only_an_existing_bundle() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("Nova.app");
+        fs::create_dir(&bundle).unwrap();
+        let target = bundle.to_string_lossy().into_owned();
+        let launcher = MacosAppLauncher::new();
+
+        let found = launcher.custom(AppKind::Editor, &target, "Nova").unwrap();
+        assert_eq!(found.id, AppRef::Custom(target.clone()));
+        assert_eq!(found.display_name, "Nova");
+        assert_eq!(found.launch, LaunchTarget::Application(bundle.clone()));
+
+        let gone = root.path().join("Gone.app").to_string_lossy().into_owned();
+        assert!(launcher.custom(AppKind::Editor, &gone, "Gone").is_none());
+        assert!(launcher
+            .custom(AppKind::Terminal, "org.gnome.Ptyxis.desktop", "Ptyxis")
+            .is_none());
+        assert!(launcher.desktop_apps().is_empty());
+    }
+
+    #[test]
+    fn launch_mode_follows_the_catalogue_row() {
+        let bundle = || LaunchTarget::Application(PathBuf::from("/Applications/x.app"));
+        let kitty = DetectedApp::known(spec_for("kitty").unwrap(), bundle());
+        let iterm = DetectedApp::known(spec_for("iterm2").unwrap(), bundle());
+        let custom = DetectedApp::custom(AppKind::Terminal, "/Applications/x.app", "X", bundle());
+        assert!(matches!(mac_launch(&kitty), MacLaunch::BundleExec { .. }));
+        assert_eq!(mac_launch(&iterm), MacLaunch::OpenFolder);
+        assert_eq!(mac_launch(&custom), MacLaunch::OpenFolder);
+        let kitty_bundle = || LaunchTarget::Application(PathBuf::from("/Applications/kitty.app"));
+        let custom_kitty = DetectedApp::custom(
+            AppKind::Terminal,
+            "/Applications/kitty.app",
+            "kitty",
+            kitty_bundle(),
+        );
+        let editor_kitty = DetectedApp::custom(
+            AppKind::Editor,
+            "/Applications/kitty.app",
+            "kitty",
+            kitty_bundle(),
+        );
+        assert!(matches!(
+            mac_launch(&custom_kitty),
+            MacLaunch::BundleExec { .. }
+        ));
+        assert_eq!(mac_launch(&editor_kitty), MacLaunch::OpenFolder);
     }
 
     /// nix-darwin fills `~/Applications/Nix Apps` with symlinks, so the scan has

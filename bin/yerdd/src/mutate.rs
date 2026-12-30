@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use yerd_config::{Config, DomainDelta, SiteProcessesConfigEntry};
 use yerd_core::laravel_app::AppFramework;
 use yerd_core::site_process::{SiteProcess, SiteProcessDefaultField, SiteProcessSet};
-use yerd_core::Language;
+use yerd_core::{AppChoice, AppKind, Language};
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
     SiteRouter, UpstreamTarget,
@@ -164,6 +164,9 @@ pub fn apply(
         Request::RenameGroup { from, to } => apply_rename_group(cfg, from, to),
         Request::SetSiteFavourite { site, favourite } => {
             apply_set_site_favourite(cfg, site, *favourite)
+        }
+        Request::SetExternalApp { kind, site, choice } => {
+            apply_set_external_app(cfg, *kind, site.as_deref(), choice.as_ref())
         }
         Request::AddSiteProcess { .. }
         | Request::UpdateSiteProcess { .. }
@@ -2091,6 +2094,68 @@ fn apply_set_site_group(
             ),
         })
     }
+}
+
+/// Set (`Some`) or clear (`None`) one external-app preference slot: the global
+/// editor or terminal, or with `site` a per-site editor override. The choice's
+/// shape is validated; a terminal takes no site. Like
+/// [`apply_set_site_favourite`] the site name is trimmed and lowercased and is
+/// not validated against live sites.
+fn apply_set_external_app(
+    cfg: &mut Config,
+    kind: AppKind,
+    site: Option<&str>,
+    choice: Option<&AppChoice>,
+) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
+    if let Some(choice) = choice {
+        choice.validate().map_err(|e| {
+            MutateError::Invalid(tr!(
+                lang,
+                "daemon-mutate-external-app-invalid",
+                error = e.to_string()
+            ))
+        })?;
+    }
+    let prefs = &mut cfg.external_apps;
+    let slot = match (kind, site) {
+        (AppKind::Terminal, Some(_)) => {
+            return Err(MutateError::Invalid(tr!(
+                lang,
+                "daemon-mutate-external-app-terminal-global"
+            )));
+        }
+        (AppKind::Terminal, None) => {
+            prefs.terminal = choice.cloned();
+            "global".to_owned()
+        }
+        (AppKind::Editor, None) => {
+            prefs.editor = choice.cloned();
+            "global".to_owned()
+        }
+        (AppKind::Editor, Some(site)) => {
+            let site_lc = site.trim().to_ascii_lowercase();
+            if site_lc.is_empty() {
+                return Err(MutateError::Invalid(tr!(
+                    lang,
+                    "daemon-mutate-site-name-empty"
+                )));
+            }
+            match choice {
+                Some(choice) => prefs.site_editors.insert(site_lc.clone(), choice.clone()),
+                None => prefs.site_editors.remove(&site_lc),
+            };
+            site_lc
+        }
+    };
+    Ok(Applied {
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-external-app-set",
+            kind = kind.as_str(),
+            slot = slot
+        ),
+    })
 }
 
 /// Star (`true`) or unstar (`false`) a site. The name is trimmed and
@@ -5098,6 +5163,90 @@ mod tests {
                 ),
                 "expected Invalid for {bad:?}"
             );
+        }
+    }
+
+    fn set_external_app(
+        cfg: &mut Config,
+        kind: AppKind,
+        site: Option<&str>,
+        choice: Option<AppChoice>,
+    ) -> Result<Applied, MutateError> {
+        apply(
+            cfg,
+            &empty_router(),
+            &Request::SetExternalApp {
+                kind,
+                site: site.map(str::to_owned),
+                choice,
+            },
+            None,
+            v(8, 3),
+        )
+    }
+
+    #[test]
+    fn set_external_app_sets_and_clears_each_slot() {
+        let mut cfg = Config::default();
+        let zed = AppChoice::Known { id: "zed".into() };
+        let nova = AppChoice::Custom {
+            target: "/Applications/Nova.app".into(),
+            name: "Nova".into(),
+        };
+
+        set_external_app(&mut cfg, AppKind::Editor, None, Some(zed.clone())).unwrap();
+        set_external_app(&mut cfg, AppKind::Terminal, None, Some(AppChoice::System)).unwrap();
+        set_external_app(
+            &mut cfg,
+            AppKind::Editor,
+            Some(" Blog "),
+            Some(nova.clone()),
+        )
+        .unwrap();
+        assert_eq!(cfg.external_apps.editor, Some(zed));
+        assert_eq!(cfg.external_apps.terminal, Some(AppChoice::System));
+        assert_eq!(cfg.external_apps.site_editors.get("blog"), Some(&nova));
+
+        set_external_app(&mut cfg, AppKind::Editor, None, None).unwrap();
+        set_external_app(&mut cfg, AppKind::Terminal, None, None).unwrap();
+        set_external_app(&mut cfg, AppKind::Editor, Some("BLOG"), None).unwrap();
+        assert!(cfg.external_apps.is_empty());
+
+        set_external_app(&mut cfg, AppKind::Editor, Some("gone"), None).unwrap();
+        assert!(cfg.external_apps.is_empty());
+    }
+
+    #[test]
+    fn set_external_app_rejects_bad_requests() {
+        let cases: [(&str, AppKind, Option<&str>, Option<AppChoice>); 4] = [
+            (
+                "terminal with a site",
+                AppKind::Terminal,
+                Some("blog"),
+                Some(AppChoice::System),
+            ),
+            (
+                "invalid custom target",
+                AppKind::Editor,
+                None,
+                Some(AppChoice::Custom {
+                    target: "Nova.app".into(),
+                    name: "Nova".into(),
+                }),
+            ),
+            (
+                "empty known id",
+                AppKind::Terminal,
+                None,
+                Some(AppChoice::Known { id: String::new() }),
+            ),
+            ("empty site name", AppKind::Editor, Some("  "), None),
+        ];
+        for (name, kind, site, choice) in cases {
+            let mut cfg = Config::default();
+            let result = set_external_app(&mut cfg, kind, site, choice);
+            assert!(matches!(result, Err(MutateError::Invalid(_))), "{name}");
+            assert!(cfg.external_apps.is_empty(), "{name}");
         }
     }
 

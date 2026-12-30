@@ -13,9 +13,9 @@ const mocks = vi.hoisted(() => ({
   dumpsStatus: vi.fn(),
   getAppLifecycle: vi.fn(),
   getAutostart: vi.fn(),
-  getPreferredIde: vi.fn(),
+  getExternalAppPrefs: vi.fn(),
   getTrayIconVariant: vi.fn(),
-  getInstalledIdes: vi.fn(),
+  getExternalApps: vi.fn(),
   installCliToPath: vi.fn(),
   removeCliFromPath: vi.fn(),
   openLoginItems: vi.fn(),
@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
   setAutostartGuiMinimized: vi.fn(),
   setLanguage: vi.fn(),
   setMcpEnabled: vi.fn(),
-  setPreferredIde: vi.fn(),
+  setExternalApp: vi.fn(),
   setStartDaemonWithApp: vi.fn(),
   setStopDaemonOnQuit: vi.fn(),
   setSymlinkProtection: vi.fn(),
@@ -65,9 +65,9 @@ vi.mock("@/ipc/client", () => ({
   dumpsStatus: mocks.dumpsStatus,
   getAppLifecycle: mocks.getAppLifecycle,
   getAutostart: mocks.getAutostart,
-  getPreferredIde: mocks.getPreferredIde,
+  getExternalAppPrefs: mocks.getExternalAppPrefs,
   getTrayIconVariant: mocks.getTrayIconVariant,
-  getInstalledIdes: mocks.getInstalledIdes,
+  getExternalApps: mocks.getExternalApps,
   installCliToPath: mocks.installCliToPath,
   removeCliFromPath: mocks.removeCliFromPath,
   openLoginItems: mocks.openLoginItems,
@@ -76,7 +76,7 @@ vi.mock("@/ipc/client", () => ({
   setAutostartGuiMinimized: mocks.setAutostartGuiMinimized,
   setLanguage: mocks.setLanguage,
   setMcpEnabled: mocks.setMcpEnabled,
-  setPreferredIde: mocks.setPreferredIde,
+  setExternalApp: mocks.setExternalApp,
   setStartDaemonWithApp: mocks.setStartDaemonWithApp,
   setStopDaemonOnQuit: mocks.setStopDaemonOnQuit,
   setSymlinkProtection: mocks.setSymlinkProtection,
@@ -217,9 +217,9 @@ beforeEach(() => {
   mocks.dumpsStatus.mockResolvedValue({ port: 2304 });
   mocks.getAutostart.mockResolvedValue(makeAutostart());
   mocks.getAppLifecycle.mockResolvedValue({ startDaemonWithApp: true, stopDaemonOnQuit: false });
-  mocks.getPreferredIde.mockResolvedValue(null);
+  mocks.getExternalAppPrefs.mockResolvedValue({ editor: null, terminal: null, site_editors: {} });
   mocks.getTrayIconVariant.mockResolvedValue("auto");
-  mocks.getInstalledIdes.mockResolvedValue([]);
+  mocks.getExternalApps.mockResolvedValue({ editors: [], terminals: [] });
   mocks.hostPlatform.mockResolvedValue("macos");
   for (const fn of [
     mocks.installCliToPath,
@@ -230,7 +230,7 @@ beforeEach(() => {
     mocks.setAutostartGuiMinimized,
     mocks.setLanguage,
     mocks.setMcpEnabled,
-    mocks.setPreferredIde,
+    mocks.setExternalApp,
     mocks.setStartDaemonWithApp,
     mocks.setStopDaemonOnQuit,
     mocks.setSymlinkProtection,
@@ -268,6 +268,23 @@ describe("GeneralView layout", () => {
     await button(w, "Diagnostics").trigger("click");
     expect(w.get('[data-testid="gui-logs"]').attributes("data-open")).toBe("true");
     expect(w.get('[data-testid="diagnostics"]').attributes("data-open")).toBe("true");
+  });
+});
+
+describe("GeneralView external applications", () => {
+  it("loads the preferences while the daemon runs", async () => {
+    const w = await mountView();
+    expect(w.text()).toContain("External applications");
+    expect(mocks.getExternalAppPrefs).toHaveBeenCalled();
+    expect(w.get('[data-testid="external-app-editor"]').attributes("disabled")).toBeUndefined();
+  });
+
+  it("disables the section while the daemon is down", async () => {
+    daemon.connected.value = false;
+    const w = await mountView();
+    expect(mocks.getExternalAppPrefs).not.toHaveBeenCalled();
+    expect(w.get('[data-testid="external-app-terminal"]').attributes("disabled")).toBeDefined();
+    expect(w.find('[data-testid="external-apps-down"]').exists()).toBe(true);
   });
 });
 

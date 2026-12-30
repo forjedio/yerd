@@ -332,6 +332,10 @@ pub enum ValidateErrorReason {
     /// A `[services.instances.*]` entry sets `secondary_port = 0`, which the
     /// server cannot bind.
     ServiceSecondaryPortZero,
+    /// An `[external_apps]` choice is malformed: an empty app id, a custom
+    /// target that is neither an absolute `.app` path nor a `.desktop` id, or
+    /// an empty or over-long custom name.
+    ExternalAppInvalid,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -432,7 +436,8 @@ impl fmt::Display for ValidateErrorReason {
             | Self::LanPortDuplicate
             | Self::LanPortConflict
             | Self::ServiceSecondaryPortEqualsPort
-            | Self::ServiceSecondaryPortZero) => later_reason_message(*reason),
+            | Self::ServiceSecondaryPortZero
+            | Self::ExternalAppInvalid) => later_reason_message(*reason),
         };
         f.write_str(msg)
     }
@@ -458,6 +463,9 @@ fn later_reason_message(reason: ValidateErrorReason) -> &'static str {
         }
         ValidateErrorReason::ServiceSecondaryPortZero => {
             "a service's secondary_port must be non-zero"
+        }
+        ValidateErrorReason::ExternalAppInvalid => {
+            "an external_apps choice needs a non-empty id, or a custom app with an absolute .app path or a .desktop id and a name of 1 to 128 characters"
         }
         _ => "a lan_ports port is already used by a web, DNS, remote-setup, mail, dumps, service or app port",
     }
@@ -561,6 +569,7 @@ mod tests {
             ValidateErrorReason::LanPortConflict,
             ValidateErrorReason::ServiceSecondaryPortEqualsPort,
             ValidateErrorReason::ServiceSecondaryPortZero,
+            ValidateErrorReason::ExternalAppInvalid,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");
