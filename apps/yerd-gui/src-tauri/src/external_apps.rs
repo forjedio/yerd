@@ -313,18 +313,20 @@ pub async fn get_external_app_prefs() -> Result<PrefsView, GuiError> {
 
 /// Send one `SetExternalApp` while holding `lock`, the import lock, so a
 /// user's write can't land between the legacy import's read and its writes
-/// and then be overwritten by them.
+/// and then be overwritten by them. The reply is bounded by `timeout` so a
+/// stalled daemon can't hold the lock and block every later write.
 async fn store_with<F, Fut>(
     lock: &tokio::sync::Mutex<()>,
     exchange: F,
     request: Request,
+    timeout: Duration,
 ) -> Result<ExternalAppPrefs, GuiError>
 where
-    F: FnOnce(Request) -> Fut,
+    F: Fn(Request) -> Fut,
     Fut: Future<Output = Result<Response, GuiError>>,
 {
     let _guard = lock.lock().await;
-    prefs_from(finish(exchange(request).await?)?)
+    prefs_from(bounded(&exchange, request, timeout).await?)
 }
 
 async fn store(
@@ -336,6 +338,7 @@ async fn store(
         &IMPORT_LOCK,
         |request| async move { exchange(&request).await },
         Request::SetExternalApp { kind, site, choice },
+        STORE_TIMEOUT,
     )
     .await
 }
@@ -599,6 +602,12 @@ pub async fn open_terminal(path: String) -> Result<LaunchOutcomeView, GuiError> 
 /// imported preferences instead of racing past them.
 static IMPORT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// How long a preference write may wait for the daemon while it holds
+/// [`IMPORT_LOCK`]. Longer than [`PROBE_TIMEOUT`] because the daemon queues the
+/// write behind any other config change, so a busy daemon is not mistaken for a
+/// lost write; it only stops a wedged daemon from holding the lock forever.
+const STORE_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// A legacy gui-settings value as a stored choice.
 fn legacy_choice(value: &str) -> Option<AppChoice> {
     match value.trim() {
@@ -811,6 +820,7 @@ mod tests {
                 Ok(empty_prefs())
             },
             set(None, AppChoice::System),
+            Duration::from_secs(5),
         );
         tokio::pin!(store);
 
@@ -1239,5 +1249,22 @@ mod tests {
         assert_eq!(second.unwrap_err().code, "unreachable");
         assert_eq!(started.elapsed(), timeout * 2);
         assert!(!legacy_editor_prefs_at(&path).imported);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hung_store_times_out_and_releases_the_lock() {
+        let lock = tokio::sync::Mutex::new(());
+        let timeout = Duration::from_secs(5);
+        let fake = |_: Request| std::future::pending::<Result<Response, GuiError>>();
+        let started = tokio::time::Instant::now();
+
+        let (first, second) = tokio::join!(
+            store_with(&lock, fake, set(None, AppChoice::System), timeout),
+            store_with(&lock, fake, set(None, AppChoice::System), timeout),
+        );
+
+        assert_eq!(first.unwrap_err().code, "unreachable");
+        assert_eq!(second.unwrap_err().code, "unreachable");
+        assert_eq!(started.elapsed(), timeout * 2);
     }
 }
