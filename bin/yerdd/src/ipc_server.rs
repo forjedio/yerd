@@ -348,6 +348,11 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         | Request::SetSiteGroup { .. }
         | Request::SetSiteFavourite { .. }
         | Request::RenameGroup { .. } => handle_group_mutation(req, state).await,
+        Request::GetExternalApps => external_apps(state).await,
+        Request::SetExternalApp { .. } => match handle_group_mutation(req, state).await {
+            Response::Ok => external_apps(state).await,
+            other => other,
+        },
         Request::ListPhp => php_versions_response(state).await,
         Request::InstallPhp {
             version,
@@ -4019,6 +4024,13 @@ async fn set_app_server(
     }
 }
 
+/// The stored editor and terminal preferences.
+async fn external_apps(state: &DaemonState) -> Response {
+    Response::ExternalApps {
+        prefs: Box::new(state.config.lock().await.external_apps.clone()),
+    }
+}
+
 /// The global site-process defaults in effect, with the built-in values.
 async fn site_process_defaults(state: &DaemonState) -> Response {
     let defaults = state.config.lock().await.site_process_defaults;
@@ -4388,9 +4400,9 @@ async fn list_response_headers(state: &DaemonState) -> Response {
     Response::ResponseHeaders { headers }
 }
 
-/// Apply a group or favourite mutation (create/delete/reorder/assign, or
-/// star/unstar). Both are config-only organisational overlays that never affect
-/// routing, so this uses
+/// Apply a group, favourite or external-app mutation (create/delete/reorder/
+/// assign, star/unstar, or an editor or terminal preference). All are
+/// config-only overlays that never affect routing, so this uses
 /// the lighter clone → apply → validate → save → commit path (like
 /// [`set_dns_port`]) - **no** router rebuild and **no** `watch_dirty` notify,
 /// which would only provoke a needless parked-dir rescan.
@@ -6609,6 +6621,60 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert!(matches!(resp, Response::Ok), "got {resp:?}");
         let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
         assert!(reloaded.favourites.is_empty());
+    }
+
+    #[tokio::test]
+    async fn set_external_app_replies_with_prefs_and_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let zed = yerd_core::AppChoice::Known { id: "zed".into() };
+
+        let resp = dispatch(
+            Request::SetExternalApp {
+                kind: yerd_core::AppKind::Editor,
+                site: Some("Blog".into()),
+                choice: Some(zed.clone()),
+            },
+            &state,
+        )
+        .await;
+        let Response::ExternalApps { prefs } = resp else {
+            panic!("expected ExternalApps, got {resp:?}");
+        };
+        assert_eq!(prefs.site_editors.get("blog"), Some(&zed));
+        let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
+        assert_eq!(reloaded.external_apps.site_editors.get("blog"), Some(&zed));
+
+        let resp = dispatch(
+            Request::SetExternalApp {
+                kind: yerd_core::AppKind::Terminal,
+                site: Some("blog".into()),
+                choice: Some(yerd_core::AppChoice::System),
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Error { .. }), "got {resp:?}");
+
+        let resp = dispatch(
+            Request::SetExternalApp {
+                kind: yerd_core::AppKind::Editor,
+                site: Some("blog".into()),
+                choice: None,
+            },
+            &state,
+        )
+        .await;
+        assert!(
+            matches!(&resp, Response::ExternalApps { prefs } if prefs.is_empty()),
+            "got {resp:?}"
+        );
+        match dispatch(Request::GetExternalApps, &state).await {
+            Response::ExternalApps { prefs } => assert!(prefs.is_empty()),
+            other => panic!("expected ExternalApps, got {other:?}"),
+        }
+        let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
+        assert!(reloaded.external_apps.is_empty());
     }
 
     #[tokio::test]

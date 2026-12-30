@@ -82,6 +82,18 @@ where
         })
 }
 
+/// Detach a launched app from the caller: null stdio and a process group of its
+/// own, so a `yerd term` started from a shell neither dies with that shell's
+/// Ctrl-C or SIGHUP nor writes into it.
+pub(crate) fn detached(command: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+}
+
 /// Spawn `command` and report failures observed within `startup_window`.
 ///
 /// A process still alive at the end of the window counts as launched: an IDE

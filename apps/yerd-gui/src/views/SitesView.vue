@@ -21,6 +21,7 @@ import Input from "@/components/ui/Input.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { sitesIntent, sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
+import { openTerminalAt } from "@/lib/externalAppChoice";
 import { asProjectConfig, type MigrationChoice, toolLabel, toolsLabel } from "@/lib/migration";
 import { matchesSiteFilter } from "@/lib/siteFilter";
 import { slugifySiteName } from "@/lib/siteName";
@@ -61,7 +62,6 @@ import {
   migrationCandidates,
   nodeSites,
   openInBrowser,
-  openInTerminal,
   openPath,
   park,
   pickDirectory,
@@ -305,7 +305,7 @@ function openEditorFor(name: string): void {
 async function openTerminalFor(name: string): Promise<void> {
   const site = siteByName(name);
   if (!site) return;
-  await toastOnError(t("sites.view.openTerminalFailed"), () => openInTerminal(site.document_root));
+  await openTerminalAt(site.document_root, t("sites.view.openTerminalFailed"));
 }
 
 async function copyUrlOf(name: string): Promise<void> {

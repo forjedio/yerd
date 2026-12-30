@@ -125,7 +125,7 @@ async fn site_here(json: bool) -> Result<Option<String>, ExitCode> {
 /// The site whose root contains `dir`, after canonicalizing `dir` and each
 /// root, the way `yerd exec` scopes a site, so a symlink on either side still
 /// matches. A site whose root no longer exists is skipped.
-fn site_containing<'a>(
+pub(crate) fn site_containing<'a>(
     sites: impl IntoIterator<Item = (&'a str, &'a Path)>,
     dir: &Path,
 ) -> Option<String> {

@@ -104,6 +104,7 @@ const emit = defineEmits<{
   exportProjectFile: [site: SiteEntry];
   importSettings: [site: SiteEntry];
   changeIde: [value: string];
+  chooseIde: [];
 }>();
 
 const layerOpen = defineModel<boolean>("layerOpen", { default: false });
@@ -311,6 +312,11 @@ async function closeLan(name: string): Promise<void> {
               >
                 <Check :class="selectedIde === o.value ? 'size-4' : 'size-4 opacity-0'" />
                 <span class="truncate">{{ o.label }}</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem data-testid="choose-ide" @select="later(() => emit('chooseIde'))">
+                <span class="size-4" aria-hidden="true" />
+                <span class="truncate">{{ $t("sites.editor.chooseApp") }}</span>
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

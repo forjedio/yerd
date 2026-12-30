@@ -34,7 +34,7 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 
 | Groep | Commando's |
 | --- | --- |
-| [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root` |
+| [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root`, `edit`, `term` |
 | [Init](./init) | `init` (de `.yerd.toml` van een project toepassen of aanmaken) |
 | [Domeinen](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
 | [Proxy's](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |

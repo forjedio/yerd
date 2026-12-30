@@ -148,15 +148,6 @@
         "label": "Titelbalk",
         "description": "Stijl van de vensterknoppen."
       },
-      "editor": {
-        "label": "Voorkeurseditor",
-        "description": "Geopend via de editorknop van een site. Sites kunnen dit overschrijven.",
-        "autoDetect": "Automatisch detecteren",
-        "rescan": "Opnieuw zoeken",
-        "rescanTitle": "Opnieuw zoeken naar geïnstalleerde editors",
-        "noneFound": "Geen editors gevonden",
-        "found": "{n} editor gevonden | {n} editors gevonden"
-      },
       "ports": {
         "group": "Applicatiepoorten",
         "mail": "Mail (SMTP)",
@@ -213,9 +204,6 @@
         "loadStartup": "Kan de opstartinstellingen niet laden",
         "loadTray": "Kan de instelling voor het tray-icoon niet laden",
         "tray": "Kan het tray-icoon niet wijzigen",
-        "loadEditor": "Kan de voorkeurseditor niet laden",
-        "editor": "Kan de voorkeurseditor niet wijzigen",
-        "detectEditors": "Kan geïnstalleerde editors niet detecteren",
         "cliPath": "Kan de yerd-CLI op PATH niet bijwerken",
         "loginItems": "Kan Inlogonderdelen niet openen",
         "mcp": "Kan de toegang voor AI-agents niet wijzigen",
@@ -225,6 +213,27 @@
         "minimized": "Kan de optie geminimaliseerd starten niet wijzigen",
         "daemonWithApp": "Kan het starten van de daemon met de app niet wijzigen",
         "daemonStopOnQuit": "Kan het stoppen van de daemon bij afsluiten niet wijzigen"
+      }
+    },
+    "externalApps": {
+      "group": "Externe apps",
+      "editorLabel": "Voorkeurseditor",
+      "editorDescription": "Geopend via de editorknop van een site. Sites kunnen dit overschrijven.",
+      "terminalLabel": "Voorkeursterminal",
+      "terminalDescription": "Geopend via de terminalknop van een site en het tray-paneel.",
+      "autoDetect": "Automatisch detecteren",
+      "chooseApp": "App kiezen…",
+      "chooseAppTitle": "Kies een andere geïnstalleerde app",
+      "rescan": "Opnieuw zoeken",
+      "rescanTitle": "Opnieuw zoeken naar geïnstalleerde editors en terminals",
+      "noneFound": "Geen editors of terminals gevonden",
+      "found": "{n} app gevonden | {n} apps gevonden",
+      "daemonDown": "Start de daemon om deze voorkeuren te wijzigen.",
+      "errors": {
+        "load": "Kan de app-voorkeuren niet laden",
+        "set": "Kan de app-voorkeur niet wijzigen",
+        "choose": "Kan de gekozen app niet gebruiken",
+        "detect": "Kan geïnstalleerde apps niet detecteren"
       }
     },
     "tld": {
@@ -1409,7 +1418,8 @@
       "useDefault": "Standaard gebruiken ({editor})",
       "loadFailed": "Kan editorvoorkeur niet laden",
       "changeFailed": "Kan editor niet wijzigen",
-      "openFailed": "Kan sitemap niet openen"
+      "openFailed": "Kan sitemap niet openen",
+      "chooseApp": "Andere app kiezen…"
     },
     "processes": {
       "title": "Processen",
@@ -2105,6 +2115,16 @@
   },
   "ide": {
     "openFolder": "Map openen"
+  },
+  "externalApps": {
+    "notInstalled": "{app} (niet geïnstalleerd)",
+    "fellBack": "{missing} is niet geïnstalleerd, dus {app} is in plaats daarvan geopend",
+    "systemTerminal": "Systeemstandaard",
+    "systemDefault": "de systeemstandaard",
+    "pickerTitle": "Kies een app",
+    "pickerFilter": "Apps filteren",
+    "pickerEmpty": "Geen apps gevonden",
+    "pickerLoadFailed": "Kan de geïnstalleerde apps niet ophalen"
   },
   "time": {
     "justNow": "zojuist",

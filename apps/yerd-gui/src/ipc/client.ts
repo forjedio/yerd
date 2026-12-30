@@ -27,7 +27,12 @@ import type {
   ElevateTarget,
   GroupsState,
   GuiLogs,
-  IdeOption,
+  AppKind,
+  AppsView,
+  DesktopApp,
+  LaunchOutcome,
+  PrefsView,
+  PrefView,
   InsightsOverview,
   InsightsRange,
   InsightsRequestDetail,
@@ -1739,20 +1744,16 @@ export async function openInEditor(path: string): Promise<void> {
   await openPath(path);
 }
 
-/** Open a site's folder with the host's default application. The host resolves
- *  the directory from the daemon's site list, so only a site name travels. */
-export async function openInSystemDefault(site: string): Promise<void> {
-  await call<void>("open_in_default", { site });
+/** Open a site's folder in its preferred editor. The host resolves the folder
+ *  from the daemon's site list and the editor from the stored preferences, so
+ *  only a site name travels. */
+export async function openSiteInEditor(site: string): Promise<LaunchOutcome> {
+  return call<LaunchOutcome>("open_site_in_editor", { site });
 }
 
-/** Open a site's folder in the selected host IDE. */
-export async function openInIde(site: string, ide: string): Promise<void> {
-  await call<void>("open_in_ide", { site, ide });
-}
-
-/** Open a terminal in a project directory through the host bridge. */
-export async function openInTerminal(path: string): Promise<void> {
-  await call<void>("open_terminal", { path });
+/** Open the preferred terminal at a project directory. */
+export async function openInTerminal(path: string): Promise<LaunchOutcome> {
+  return call<LaunchOutcome>("open_terminal", { path });
 }
 
 /** Returns the chosen directory, or null if the user cancelled. */
@@ -1944,29 +1945,41 @@ export async function toggleWindowZoom(): Promise<void> {
   await call<void>("toggle_window_zoom");
 }
 
-/** Return supported IDEs detected on the host. */
-export async function getInstalledIdes(): Promise<IdeOption[]> {
-  return call<IdeOption[]>("get_installed_ides");
+/** The editors and terminals detected on the host. Detects once per session;
+ *  `rescan` forces a fresh scan. */
+export async function getExternalApps(rescan: boolean): Promise<AppsView> {
+  return call<AppsView>("get_external_apps", { rescan });
 }
 
-/** The global preferred editor: an IDE id, `"system"`, or null for auto-detect. */
-export async function getPreferredIde(): Promise<string | null> {
-  return call<string | null>("get_preferred_ide");
+/** The stored editor and terminal preferences with whether each is installed. */
+export async function getExternalAppPrefs(): Promise<PrefsView> {
+  return call<PrefsView>("get_external_app_prefs");
 }
 
-/** Persist the global preferred editor; null restores auto-detect. */
-export async function setPreferredIde(ide: string | null): Promise<void> {
-  await call<void>("set_preferred_ide", { ide });
+/** Store the editor or terminal (with `site`, that site's editor override).
+ *  `value` is null (auto, or the global choice for a site), `"system"`, or a
+ *  catalogue id. */
+export async function setExternalApp(
+  kind: AppKind,
+  site: string | null,
+  value: string | null,
+): Promise<void> {
+  await call<void>("set_external_app", { kind, site, value });
 }
 
-/** Every stored per-site editor override, keyed by site name. */
-export async function getSiteIdeOverrides(): Promise<Record<string, string>> {
-  return call<Record<string, string>>("get_site_ide_overrides");
+/** macOS: pick any `.app` bundle and store it. Null when cancelled. */
+export async function chooseAppBundle(kind: AppKind, site: string | null): Promise<PrefView | null> {
+  return call<PrefView | null>("choose_app_bundle", { kind, site });
 }
 
-/** Persist one site's editor override; null clears it. */
-export async function setSiteIdeOverride(site: string, ide: string | null): Promise<void> {
-  await call<void>("set_site_ide_override", { site, ide });
+/** Linux: the installed application entries a custom app can be picked from. */
+export async function listDesktopApps(): Promise<DesktopApp[]> {
+  return call<DesktopApp[]>("list_desktop_apps");
+}
+
+/** Linux: store a listed application entry as the editor or terminal. */
+export async function setDesktopApp(kind: AppKind, site: string | null, desktopId: string): Promise<void> {
+  await call<void>("set_desktop_app", { kind, site, desktopId });
 }
 
 export async function getTrayIconVariant(): Promise<TrayIconVariant> {

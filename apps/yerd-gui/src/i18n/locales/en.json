@@ -148,15 +148,6 @@
         "label": "Title bar",
         "description": "Window control style."
       },
-      "editor": {
-        "label": "Preferred editor",
-        "description": "Opened by a site's editor button. Sites can override it.",
-        "autoDetect": "Auto-detect",
-        "rescan": "Rescan",
-        "rescanTitle": "Look for installed editors again",
-        "noneFound": "No editors found",
-        "found": "Found {n} editor | Found {n} editors"
-      },
       "ports": {
         "group": "Application ports",
         "mail": "Mail (SMTP)",
@@ -213,9 +204,6 @@
         "loadStartup": "Couldn't load startup settings",
         "loadTray": "Couldn't load the tray icon setting",
         "tray": "Couldn't change the tray icon",
-        "loadEditor": "Couldn't load the preferred editor",
-        "editor": "Couldn't change the preferred editor",
-        "detectEditors": "Couldn't detect installed editors",
         "cliPath": "Couldn't update the yerd CLI on PATH",
         "loginItems": "Couldn't open Login Items",
         "mcp": "Couldn't change AI agent access",
@@ -225,6 +213,27 @@
         "minimized": "Couldn't change the minimized option",
         "daemonWithApp": "Couldn't change the start-with-app option",
         "daemonStopOnQuit": "Couldn't change the stop-on-quit option"
+      }
+    },
+    "externalApps": {
+      "group": "External applications",
+      "editorLabel": "Preferred editor",
+      "editorDescription": "Opened by a site's editor button. Sites can override it.",
+      "terminalLabel": "Preferred terminal",
+      "terminalDescription": "Opened by a site's terminal button and the tray panel.",
+      "autoDetect": "Auto-detect",
+      "chooseApp": "Choose app…",
+      "chooseAppTitle": "Pick another installed application",
+      "rescan": "Rescan",
+      "rescanTitle": "Look for installed editors and terminals again",
+      "noneFound": "No editors or terminals found",
+      "found": "Found {n} app | Found {n} apps",
+      "daemonDown": "Start the daemon to change these preferences.",
+      "errors": {
+        "load": "Couldn't load the app preferences",
+        "set": "Couldn't change the app preference",
+        "choose": "Couldn't use the chosen application",
+        "detect": "Couldn't detect installed apps"
       }
     },
     "tld": {
@@ -1409,7 +1418,8 @@
       "useDefault": "Use default ({editor})",
       "loadFailed": "Couldn't load the editor preference",
       "changeFailed": "Couldn't change the editor",
-      "openFailed": "Couldn't open the site folder"
+      "openFailed": "Couldn't open the site folder",
+      "chooseApp": "Choose another app…"
     },
     "processes": {
       "title": "Processes",
@@ -2105,6 +2115,16 @@
   },
   "ide": {
     "openFolder": "Open folder"
+  },
+  "externalApps": {
+    "notInstalled": "{app} (not installed)",
+    "fellBack": "{missing} isn't installed, so {app} opened instead",
+    "systemTerminal": "System default",
+    "systemDefault": "the system default",
+    "pickerTitle": "Choose an application",
+    "pickerFilter": "Filter applications",
+    "pickerEmpty": "No applications match",
+    "pickerLoadFailed": "Couldn't list the installed applications"
   },
   "time": {
     "justNow": "just now",

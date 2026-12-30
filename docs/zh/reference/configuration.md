@@ -33,7 +33,7 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 
 | 键          | TOML 类型            | 含义                                                               | 默认值         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `44`。 | `n/a (required)` |
+| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `45`。 | `n/a (required)` |
 | `tld`       | 字符串               | Yerd 的解析器所服务的 TLD。                                       | `"test"`       |
 | `dns_port`  | 整数（u16）          | 内置 `.test` DNS 应答器使用的回环端口。                           | `1053`         |
 | `update_channel` | 字符串          | 自我更新渠道：`"stable"` 或 `"edge"`。                            | `"stable"`     |
@@ -66,16 +66,17 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 | `laravel_go` | 表                  | Laravel Go 站点的回环端口。                                       | 空             |
 | `web_tools` | 表                   | Yerd 自己提供的 Web 工具（Adminer）的域名。                        | 空             |
 | `lan_ports` | 表                   | 通过 [`yerd lan open`](cli/lan) 打开的每个站点各自的局域网端口。 | 空             |
+| `external_apps` | 表                   | 桌面应用和 `yerd edit` / `yerd term` 使用的首选编辑器和终端。 | 空             |
 
 ::: warning 未知键会被拒绝
-解析器在每一层都使用 `deny_unknown_fields`。拼错或多余的键（无论在顶层，还是在 `[ports]`、`[php]`、`[parked]`、`[parked.claims."<docroot>"]` 条目、`[mail]`、`[dumps]`、`[dumps.features]`、`[domains]`、`[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` 条目、`[proxy_rules]`、`[route_rules]`、`[response_headers]`、`[network]`、`[favourites]`、`[added]`、`[insights]`、`[insights.thresholds]`、`[laravel_rust]`、`[laravel_go]`、`[web_tools]`、`[web_tools.adminer]`、`[lan_ports]`、`[[proxies]]` 条目、`[services.<id>]` 表、`[[linked]]` 条目、`[[overrides]]` 条目或 `[[php.extensions.<version>]]` 条目中）都是严重的解析错误：守护进程会拒绝加载该文件，而不是默默忽略。
+解析器在每一层都使用 `deny_unknown_fields`。拼错或多余的键（无论在顶层，还是在 `[ports]`、`[php]`、`[parked]`、`[parked.claims."<docroot>"]` 条目、`[mail]`、`[dumps]`、`[dumps.features]`、`[domains]`、`[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` 条目、`[proxy_rules]`、`[route_rules]`、`[response_headers]`、`[network]`、`[favourites]`、`[added]`、`[insights]`、`[insights.thresholds]`、`[laravel_rust]`、`[laravel_go]`、`[web_tools]`、`[web_tools.adminer]`、`[lan_ports]`、`[external_apps]`、`[external_apps.editor]`、`[external_apps.terminal]`、`[external_apps.site_editors.<name>]`、`[[proxies]]` 条目、`[services.<id>]` 表、`[[linked]]` 条目、`[[overrides]]` 条目或 `[[php.extensions.<version>]]` 条目中）都是严重的解析错误：守护进程会拒绝加载该文件，而不是默默忽略。
 
 自由格式的映射是例外，因为它们的键*就是*数据。`[services.<id>.overrides]`（与 `[php.directives."<version>"]` 一样）接受任意指令名称，因此 `deny_unknown_fields` 不适用于其*内部*：这些键改为做格式检查，不合格的键会被丢弃，而不会导致加载失败。外层的 `[services.<id>]` 表仍然适用该规则。
 :::
 
 ### `version` {#version}
 
-架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `44`，Yerd 总是写入 `version = 44`。较旧的 `version = 1` 到 `version = 43` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
+架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `45`，Yerd 总是写入 `version = 45`。较旧的 `version = 1` 到 `version = 44` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
 
 ### `tld` {#tld}
 
@@ -827,16 +828,50 @@ no_proxy = [".corp.com", "10.0.0.0/8"]
 
 URL 必须是不带路径的 `http://` 或 `https://`；错误的 URL 是严重的加载错误，且错误信息从不回显该 URL。`mode = "manual"` 但两个 URL 都未设置时无法通过校验（`ManualProxyMissingUrl`）。URL 连同其凭据一起保存，这也是该文件只允许所有者读写的原因之一（见[原子保存](#atomic-saves)）。使用 [`yerd network proxy`](cli/network) 或桌面应用设置中的**网络**卡片管理它。
 
+### `[external_apps]` {#external-apps}
+
+首选编辑器和终端（架构 v45），在桌面应用的 设置 › 外部应用 中设置。**编辑器** 和 **终端** 按钮、快捷面板以及 [`yerd edit` / `yerd term`](cli/sites#yerd-edit-and-yerd-term) 都会使用它们。未设置任何内容时**省略**。
+
+| 键 | 含义 |
+| --- | --- |
+| `editor` | 首选编辑器。缺省表示自动检测。 |
+| `terminal` | 首选终端。缺省表示系统默认终端。 |
+| `site_editors.<name>` | 单个站点的编辑器，以小写站点名为键。 |
+
+每个条目都是一个带 `kind` 的表：
+
+| `kind` | 其他键 | 含义 |
+| --- | --- | --- |
+| `system` | 无 | 系统默认：编辑器为文件管理器，终端为默认终端。 |
+| `known` | `id` | Yerd 已知的应用，例如 `phpstorm`、`zed`、`nova`、`iterm2` 或 `ghostty`。 |
+| `custom` | `target`、`name` | 你自己选择的应用。`target` 是 `.app` 应用包的绝对路径（macOS），或 `.desktop` 文件的 id，例如 `org.gnome.Ptyxis.desktop`（Linux）；`name` 最多 128 个字符，是 Yerd 显示的名称。 |
+
+```toml
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+与 `[favourites]` 一样，站点键不会与现有站点核对；重命名托管站点时，其编辑器设置会随之迁移。本机未安装的应用不算错误：Yerd 会将其显示为未安装，并回退到下一个选择。格式错误的 `target`（相对路径，或既不是 `.app` 路径也不是 `.desktop` id 的名称）无法通过校验。
+
 ## 架构版本与迁移 {#schema-versioning-and-migration}
 
-每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `44`。
+每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `45`。
 
 守护进程加载文件时，会根据读到的版本决定处理方式：
 
 ```text
-found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (44)   →  parse directly
-found  < CURRENT (44)   →  walk forward migration steps, then parse
+found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (45)   →  parse directly
+found  < CURRENT (45)   →  walk forward migration steps, then parse
 ```
 
 由比你正在运行的版本*更新*的 Yerd 写入的文件会被拒绝，而不会被误读。较旧的文件会在常规的反序列化和校验运行之前，逐个版本地原地向前迁移：
@@ -884,6 +919,7 @@ found  < CURRENT (44)   →  walk forward migration steps, then parse
 - **`v41 → v42`** 只是版本号递增：v42 **添加**了可选的 `[lan_ports]` 表（每个在局域网上打开的站点各自的局域网端口），它不存在时默认为空。
 - **`v42 → v43`** 只是版本号递增：v43 让 `[[linked]]` 条目中的 `php` 变为**可选**，没有它的站点跟随 `[php] default`。现有条目保留其 `php`，仍然保持固定。
 - **`v43 → v44`** 只是版本号递增：v44 在 `[services.<id>]` 条目上**添加**了可选的 `secondary_port` 键（ClickHouse 的原生端口），缺省时表示该类型的默认值。
+- **`v44 → v45`** 只是版本号递增：v45 **添加**了可选的 `[external_apps]` 表（首选编辑器、首选终端以及各站点的编辑器），缺省时为空。
 
 磁盘上的架构版本有意与 IPC 协议版本解耦，两者各自独立演进。
 

@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `44`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `45`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -66,16 +66,17 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `laravel_go` | table               | Loopback-poorten van Laravel Go-sites.                            | leeg           |
 | `web_tools` | table                | Domeinen van de webtools die Yerd zelf serveert (Adminer).        | leeg           |
 | `lan_ports` | table                | De eigen LAN-poort van elke site die geopend is met [`yerd lan open`](cli/lan). | leeg |
+| `external_apps` | table                | Voorkeurseditor en -terminal voor de desktop-app en `yerd edit` / `yerd term`. | leeg |
 
 ::: warning Onbekende sleutels worden geweigerd
-De parser gebruikt `deny_unknown_fields` op elk niveau. Een sleutel met een typfout of een losse sleutel (op het hoogste niveau, of binnen `[ports]`, `[php]`, `[parked]`, een item `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, een item `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, een item `[[proxies]]`, een tabel `[services.<id>]`, een item `[[linked]]`, een item `[[overrides]]` of een item `[[php.extensions.<version>]]`) is een harde parsefout - de daemon weigert het bestand te laden in plaats van de sleutel stilletjes te negeren.
+De parser gebruikt `deny_unknown_fields` op elk niveau. Een sleutel met een typfout of een losse sleutel (op het hoogste niveau, of binnen `[ports]`, `[php]`, `[parked]`, een item `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, een item `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, `[external_apps]`, `[external_apps.editor]`, `[external_apps.terminal]`, `[external_apps.site_editors.<name>]`, een item `[[proxies]]`, een tabel `[services.<id>]`, een item `[[linked]]`, een item `[[overrides]]` of een item `[[php.extensions.<version>]]`) is een harde parsefout - de daemon weigert het bestand te laden in plaats van de sleutel stilletjes te negeren.
 
 De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[services.<id>.overrides]` (net als `[php.directives."<version>"]`) accepteert willekeurige directivenamen, dus `deny_unknown_fields` geldt niet *binnen* die tabel - de sleutels worden in plaats daarvan op vorm gecontroleerd, en een foute sleutel wordt weggelaten in plaats van het laden te laten mislukken. Voor de omringende tabel `[services.<id>]` geldt het nog wel.
 :::
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `44`, en Yerd schrijft altijd `version = 44`. Oudere bestanden met `version = 1` tot en met `version = 43` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `45`, en Yerd schrijft altijd `version = 45`. Oudere bestanden met `version = 1` tot en met `version = 44` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -833,16 +834,50 @@ no_proxy = [".corp.com", "10.0.0.0/8"]
 
 URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een harde laadfout die de URL nooit herhaalt. `mode = "manual"` zonder een van beide URL's laat de validatie mislukken (`ManualProxyMissingUrl`). URL's worden met hun credentials bewaard, wat een van de redenen is dat het bestand alleen voor de eigenaar wordt geschreven (zie [Atomair opslaan](#atomic-saves)). Beheer dit met [`yerd network proxy`](cli/network) of de kaart **Netwerk** in de instellingen van de desktop-app.
 
+### `[external_apps]` {#external-apps}
+
+De voorkeurseditor en -terminal (schema v45), ingesteld in de desktop-app onder Instellingen › Externe apps. De knoppen **Editor** en **Terminal**, het snelle paneel en [`yerd edit` / `yerd term`](cli/sites#yerd-edit-and-yerd-term) gebruiken ze allemaal. **Ontbreekt** zolang er niets is ingesteld.
+
+| Sleutel | Betekenis |
+| --- | --- |
+| `editor` | De voorkeurseditor. Ontbreekt hij, dan wordt automatisch gedetecteerd. |
+| `terminal` | De voorkeursterminal. Ontbreekt hij, dan wordt de standaardterminal van het systeem gebruikt. |
+| `site_editors.<name>` | De editor voor één site, met de sitenaam in kleine letters als sleutel. |
+
+Elk item is een tabel met een `kind`:
+
+| `kind` | Andere sleutels | Betekenis |
+| --- | --- | --- |
+| `system` | geen | De systeemstandaard: de bestandsbeheerder voor een editor, de standaardterminal voor een terminal. |
+| `known` | `id` | Een app die Yerd kent, zoals `phpstorm`, `zed`, `nova`, `iterm2` of `ghostty`. |
+| `custom` | `target`, `name` | Een app die je zelf hebt gekozen. `target` is een absoluut pad naar een `.app`-bundel (macOS) of het id van een `.desktop`-bestand, zoals `org.gnome.Ptyxis.desktop` (Linux); `name`, hoogstens 128 tekens, is de naam die Yerd toont. |
+
+```toml
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+Net als bij `[favourites]` worden sitesleutels niet gecontroleerd tegen bestaande sites; als je een geparkeerde site hernoemt, verhuist de editor mee. Een app die niet op deze machine geïnstalleerd is, is geen fout: Yerd toont hem als niet geïnstalleerd en valt terug op de volgende keuze. Een ongeldige `target` (een relatief pad, of een naam die geen `.app`-pad en geen `.desktop`-id is) faalt bij de validatie.
+
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `44`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `45`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (44)   →  parse directly
-found  < CURRENT (44)   →  walk forward migration steps, then parse
+found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (45)   →  parse directly
+found  < CURRENT (45)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
@@ -890,6 +925,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v41 → v42`** is een kale versieverhoging: v42 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v42 → v43`** is een kale versieverhoging: v43 heeft `php` in een `[[linked]]`-item **optioneel** gemaakt, zodat een site zonder die sleutel `[php] default` volgt. Bestaande items houden hun `php` en blijven vastgezet.
 - **`v43 → v44`** is een kale versieverhoging: v44 heeft de optionele sleutel `secondary_port` in een `[services.<id>]`-item **toegevoegd** (de native poort van ClickHouse), die de standaard van het type betekent als hij ontbreekt.
+- **`v44 → v45`** is een kale versieverhoging: v45 heeft de optionele tabel `[external_apps]` **toegevoegd** (de voorkeurseditor en -terminal, en editors per site), die leeg is als hij ontbreekt.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

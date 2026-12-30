@@ -2,34 +2,50 @@ import { flushPromises } from "@vue/test-utils";
 import { effectScope, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const getInstalledIdes = vi.fn();
-const getPreferredIde = vi.fn();
-const getSiteIdeOverrides = vi.fn();
-const setSiteIdeOverride = vi.fn();
-const openInIde = vi.fn();
-const openInSystemDefault = vi.fn();
+const getExternalApps = vi.fn();
+const getExternalAppPrefs = vi.fn();
+const setExternalApp = vi.fn();
+const chooseAppBundle = vi.fn();
+const openSiteInEditor = vi.fn();
 vi.mock("@/ipc/client", () => ({
-  getInstalledIdes: (...a: unknown[]) => getInstalledIdes(...a),
-  getPreferredIde: (...a: unknown[]) => getPreferredIde(...a),
-  getSiteIdeOverrides: (...a: unknown[]) => getSiteIdeOverrides(...a),
-  setSiteIdeOverride: (...a: unknown[]) => setSiteIdeOverride(...a),
-  openInIde: (...a: unknown[]) => openInIde(...a),
-  openInSystemDefault: (...a: unknown[]) => openInSystemDefault(...a),
+  getExternalApps: (...a: unknown[]) => getExternalApps(...a),
+  getExternalAppPrefs: (...a: unknown[]) => getExternalAppPrefs(...a),
+  setExternalApp: (...a: unknown[]) => setExternalApp(...a),
+  chooseAppBundle: (...a: unknown[]) => chooseAppBundle(...a),
+  openSiteInEditor: (...a: unknown[]) => openSiteInEditor(...a),
+  openInTerminal: vi.fn(),
   IpcError: class IpcError extends Error {},
 }));
 
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 vi.mock("@/composables/useToast", () => ({
-  useToast: () => ({ success: vi.fn(), error: toastError }),
+  useToast: () => ({ success: vi.fn(), error: toastError, info: toastInfo }),
 }));
 
-import { resetIdes } from "@/composables/useIdes";
-import type { SiteEntry } from "@/ipc/types";
-import { openSiteInEditor, useSiteEditor } from "./useSiteEditor";
+import { resetApps } from "@/composables/useExternalApps";
+import type { AppOption, PrefsView, PrefView, SiteEntry } from "@/ipc/types";
+import { openSiteInEditor as openSite, useSiteEditor } from "./useSiteEditor";
 
 function site(name = "blog"): SiteEntry {
   return { name, document_root: `/srv/${name}`, php: "8.3", secure: true, kind: "linked" };
 }
+
+function known(id: string, label: string, installed = true): PrefView {
+  return { kind: "known", id, label, installed };
+}
+
+function prefs(editor: PrefView | null, siteEditors: Record<string, PrefView> = {}): PrefsView {
+  return { editor, terminal: null, site_editors: siteEditors };
+}
+
+function editors(...apps: AppOption[]) {
+  getExternalApps.mockResolvedValue({ editors: apps, terminals: [] });
+}
+
+const vscode = { id: "vscode", label: "VS Code" };
+const zed = { id: "zed", label: "Zed" };
+const phpstorm = { id: "phpstorm", label: "PhpStorm" };
 
 const scopes: ReturnType<typeof effectScope>[] = [];
 
@@ -44,14 +60,14 @@ async function setup(initial: SiteEntry | null = site()) {
 }
 
 beforeEach(() => {
-  resetIdes();
-  getInstalledIdes.mockReset().mockResolvedValue([]);
-  getPreferredIde.mockReset().mockResolvedValue(null);
-  getSiteIdeOverrides.mockReset().mockResolvedValue({});
-  setSiteIdeOverride.mockReset().mockResolvedValue(undefined);
-  openInIde.mockReset().mockResolvedValue(undefined);
-  openInSystemDefault.mockReset().mockResolvedValue(undefined);
+  resetApps();
+  editors();
+  getExternalAppPrefs.mockReset().mockResolvedValue(prefs(null));
+  setExternalApp.mockReset().mockResolvedValue(undefined);
+  chooseAppBundle.mockReset().mockResolvedValue(null);
+  openSiteInEditor.mockReset().mockResolvedValue({ app: null, missing: null });
   toastError.mockReset();
+  toastInfo.mockReset();
 });
 
 afterEach(() => {
@@ -59,30 +75,24 @@ afterEach(() => {
 });
 
 describe("useSiteEditor", () => {
-  it("opens the folder with the system file manager when no IDE is detected", async () => {
+  it("labels the folder opener when no editor is detected and opens via the host", async () => {
     const { editor } = await setup();
     expect(editor.ideOptions.value.map((o) => o.label)).toEqual([
       "Use default (Open folder)",
       "Open folder",
     ]);
     await editor.openEditor(site());
-    expect(openInSystemDefault).toHaveBeenCalledWith("blog");
-    expect(openInIde).not.toHaveBeenCalled();
+    expect(openSiteInEditor).toHaveBeenCalledWith("blog");
   });
 
-  it("auto-detects the first installed IDE", async () => {
-    getInstalledIdes.mockResolvedValue([{ id: "zed", label: "Zed" }]);
+  it("labels the first detected editor", async () => {
+    editors(zed);
     const { editor } = await setup();
     expect(editor.editorLabel.value).toBe("Zed");
-    await editor.openEditor(site());
-    expect(openInIde).toHaveBeenCalledWith("blog", "zed");
   });
 
   it("stores a picked override and clears it when the default entry is picked", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "vscode", label: "VS Code" },
-      { id: "zed", label: "Zed" },
-    ]);
+    editors(vscode, zed);
     const { editor } = await setup();
     expect(editor.ideOptions.value.map((o) => o.label)).toEqual([
       "Use default (VS Code)",
@@ -91,79 +101,78 @@ describe("useSiteEditor", () => {
       "Open folder",
     ]);
     await editor.changeIde(site(), "zed");
-    expect(setSiteIdeOverride).toHaveBeenCalledWith("blog", "zed");
+    expect(setExternalApp).toHaveBeenCalledWith("editor", "blog", "zed");
     expect(editor.editorLabel.value).toBe("Zed");
     await editor.changeIde(site(), "default");
-    expect(setSiteIdeOverride).toHaveBeenLastCalledWith("blog", null);
+    expect(setExternalApp).toHaveBeenLastCalledWith("editor", "blog", null);
+  });
+
+  it("does nothing when the stored custom entry is picked again", async () => {
+    getExternalAppPrefs.mockResolvedValue(
+      prefs(null, { blog: { kind: "custom", id: null, label: "Nova", installed: true } }),
+    );
+    const { editor } = await setup();
+    expect(editor.selectedIde.value).toBe("custom");
+    await editor.changeIde(site(), "custom");
+    expect(setExternalApp).not.toHaveBeenCalled();
   });
 
   it("honours a stored per-site override and names the global default", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "phpstorm", label: "PhpStorm" },
-      { id: "zed", label: "Zed" },
-    ]);
-    getPreferredIde.mockResolvedValue("zed");
-    getSiteIdeOverrides.mockResolvedValue({ blog: "phpstorm" });
+    editors(phpstorm, zed);
+    getExternalAppPrefs.mockResolvedValue(prefs(known("zed", "Zed"), { blog: known("phpstorm", "PhpStorm") }));
     const { editor } = await setup();
     expect(editor.ideOptions.value[0]?.label).toBe("Use default (Zed)");
     expect(editor.selectedIde.value).toBe("phpstorm");
-    await editor.openEditor(site());
-    expect(openInIde).toHaveBeenCalledWith("blog", "phpstorm");
+    expect(editor.editorLabel.value).toBe("PhpStorm");
   });
 
-  it("shows the default entry for an override that is not installed", async () => {
-    getInstalledIdes.mockResolvedValue([{ id: "zed", label: "Zed" }]);
-    getSiteIdeOverrides.mockResolvedValue({ blog: "sublime" });
+  it("keeps a missing custom override selected, marked not installed", async () => {
+    editors(zed);
+    getExternalAppPrefs.mockResolvedValue(
+      prefs(null, { blog: { kind: "custom", id: null, label: "Nova", installed: false } }),
+    );
     const { editor } = await setup();
-    expect(editor.selectedIde.value).toBe("default");
-    expect(setSiteIdeOverride).not.toHaveBeenCalled();
-    await editor.openEditor(site());
-    expect(openInIde).toHaveBeenCalledWith("blog", "zed");
+    expect(editor.selectedIde.value).toBe("custom");
+    expect(editor.ideOptions.value).toContainEqual({ value: "custom", label: "Nova (not installed)" });
+    expect(editor.editorLabel.value).toBe("Zed");
   });
 
   it("drops the previous site's override while the next site's preferences load", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "phpstorm", label: "PhpStorm" },
-      { id: "zed", label: "Zed" },
-    ]);
-    getSiteIdeOverrides.mockResolvedValue({ blog: "zed" });
+    editors(phpstorm, zed);
+    getExternalAppPrefs.mockResolvedValue(prefs(null, { blog: known("zed", "Zed") }));
     const { current, editor } = await setup();
     expect(editor.selectedIde.value).toBe("zed");
 
-    let release: (overrides: Record<string, string>) => void = () => {};
-    getSiteIdeOverrides.mockReturnValue(
-      new Promise<Record<string, string>>((resolve) => {
+    let release: (value: PrefsView) => void = () => {};
+    getExternalAppPrefs.mockReturnValue(
+      new Promise<PrefsView>((resolve) => {
         release = resolve;
       }),
     );
     current.value = site("shop");
     await flushPromises();
     expect(editor.selectedIde.value).toBe("default");
-    await editor.openEditor(site("shop"));
-    expect(openInIde).toHaveBeenCalledWith("shop", "phpstorm");
+    expect(editor.editorLabel.value).toBe("PhpStorm");
 
-    release({ shop: "zed" });
+    release(prefs(null, { shop: known("zed", "Zed") }));
     await flushPromises();
     expect(editor.selectedIde.value).toBe("zed");
   });
 
   it("does not roll a failed override write back onto another site", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "phpstorm", label: "PhpStorm" },
-      { id: "zed", label: "Zed" },
-    ]);
-    getSiteIdeOverrides.mockResolvedValue({ blog: "zed" });
+    editors(phpstorm, zed);
+    getExternalAppPrefs.mockResolvedValue(prefs(null, { blog: known("zed", "Zed") }));
     const { current, editor } = await setup();
 
     let fail: (error: unknown) => void = () => {};
-    setSiteIdeOverride.mockReturnValue(
+    setExternalApp.mockReturnValue(
       new Promise((_resolve, reject) => {
         fail = reject;
       }),
     );
     const pending = editor.changeIde(site(), "phpstorm");
 
-    getSiteIdeOverrides.mockResolvedValue({});
+    getExternalAppPrefs.mockResolvedValue(prefs(null));
     current.value = site("shop");
     await flushPromises();
 
@@ -173,37 +182,41 @@ describe("useSiteEditor", () => {
   });
 
   it("rolls a failed write back on the same site", async () => {
-    getInstalledIdes.mockResolvedValue([{ id: "zed", label: "Zed" }]);
-    getSiteIdeOverrides.mockResolvedValue({ blog: "zed" });
-    setSiteIdeOverride.mockRejectedValue(new Error("write failed"));
+    editors(zed);
+    getExternalAppPrefs.mockResolvedValue(prefs(null, { blog: known("zed", "Zed") }));
+    setExternalApp.mockRejectedValue(new Error("write failed"));
     const { editor } = await setup();
     await editor.changeIde(site(), "system");
     expect(editor.selectedIde.value).toBe("zed");
     expect(toastError).toHaveBeenCalledWith("Couldn't change the editor", "write failed");
   });
 
+  it("shows a bundle picked as the site's editor", async () => {
+    chooseAppBundle.mockResolvedValue({ kind: "custom", id: null, label: "Nova", installed: true });
+    const { editor } = await setup();
+    await editor.chooseBundle(site());
+    expect(chooseAppBundle).toHaveBeenCalledWith("editor", "blog");
+    expect(editor.selectedIde.value).toBe("custom");
+    expect(editor.editorLabel.value).toBe("Nova");
+  });
+
   it("loads nothing while no site is in view", async () => {
     await setup(null);
-    expect(getSiteIdeOverrides).not.toHaveBeenCalled();
+    expect(getExternalAppPrefs).not.toHaveBeenCalled();
   });
 });
 
 describe("openSiteInEditor", () => {
-  it("resolves the site's override over the global preference", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "phpstorm", label: "PhpStorm" },
-      { id: "zed", label: "Zed" },
-    ]);
-    getPreferredIde.mockResolvedValue("zed");
-    getSiteIdeOverrides.mockResolvedValue({ blog: "phpstorm" });
-    await openSiteInEditor("blog");
-    expect(openInIde).toHaveBeenCalledWith("blog", "phpstorm");
+  it("opens via the host and toasts a fallback", async () => {
+    openSiteInEditor.mockResolvedValue({ app: "Zed", missing: "Nova" });
+    await expect(openSite("blog")).resolves.toBe(true);
+    expect(openSiteInEditor).toHaveBeenCalledWith("blog");
+    expect(toastInfo).toHaveBeenCalledWith("Nova isn't installed, so Zed opened instead");
   });
 
-  it("falls back to the system default and toasts a failure", async () => {
-    openInSystemDefault.mockRejectedValue(new Error("no handler"));
-    await openSiteInEditor("blog");
-    expect(openInSystemDefault).toHaveBeenCalledWith("blog");
+  it("toasts a failure", async () => {
+    openSiteInEditor.mockRejectedValue(new Error("no handler"));
+    await expect(openSite("blog")).resolves.toBe(false);
     expect(toastError).toHaveBeenCalledWith("Couldn't open the site folder", "no handler");
   });
 });

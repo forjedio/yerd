@@ -16,13 +16,13 @@ use std::time::Duration;
 use directories::ProjectDirs;
 
 use crate::error::ops;
-use crate::ide::{DetectedIde, IdeLauncher, LaunchTarget};
+use crate::external_app::{launch_error, AppLauncher};
 use crate::libvips::LibvipsProbe;
 use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
+    capture_stdout_with_timeout, detached, executable_in_directories, file_names_in, group_exists,
     lookup_host, process_exists, read_optional, signal_process_group, spawn_and_check,
     DEFAULT_STARTUP_WINDOW,
 };
@@ -30,14 +30,15 @@ use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
 use crate::port_redirect::PortRedirector;
 use crate::process_table::ProcessTable;
-use crate::pure::ide_spec::{
-    desktop_entry_matches, ide_cli_candidates_linux, spec_for, IdeSpec, IDE_SPECS,
+use crate::pure::external_app::{
+    cwd_argv, desktop_entry_matches, ide_cli_candidates_linux, linux_custom_terminal_command,
+    linux_system_probe_programs, linux_terminal_cwd_args, parse_desktop_entry, spec_for, specs_for,
+    AppRef, AppSpec, CwdArgs, DesktopApp, DetectedApp, LaunchTarget, Os,
 };
 use crate::pure::libvips;
 use crate::pure::locale::locale_from_env;
 use crate::pure::opener_spec::linux_default_openers;
 use crate::pure::system_proxy::parse_gsettings;
-use crate::pure::terminal_spec::{working_dir_flags, TERMINAL_SPECS};
 use crate::pure::{
     networkmanager_dnsmasq, pem_match, port_plan, proc_metrics, process_signal, resolv_conf,
     resolved_drop_in, system_roots,
@@ -47,10 +48,14 @@ use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
 use crate::{
-    BindPairErrorReason, IdeErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
+    BindPairErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
     TrustStoreErrorReason,
 };
+use yerd_core::external_app::{
+    classify_custom_target, is_desktop_id, validate_custom_name, CustomTarget,
+};
 use yerd_core::network::{ProxySource, SystemProxy};
+use yerd_core::AppKind;
 
 /// Linux terminal launcher.
 #[derive(Debug, Default, Clone, Copy)]
@@ -88,13 +93,22 @@ fn resolved_program(program: &str) -> String {
         .unwrap_or_else(|| program.to_owned())
 }
 
-fn terminal_command(program: &str, path: &Path) -> Command {
+fn terminal_at(program: &std::ffi::OsStr, cwd: Option<CwdArgs>, dir: &Path) -> Command {
     let mut command = Command::new(program);
-    if let Some(flags) = working_dir_flags(&resolved_program(program)) {
-        command.args(flags).arg(path);
+    if let Some(cwd) = cwd {
+        command.args(cwd_argv(cwd, dir));
     }
-    command.current_dir(path);
+    command.current_dir(dir);
+    detached(&mut command);
     command
+}
+
+fn terminal_command(program: &str, path: &Path) -> Command {
+    terminal_at(
+        program.as_ref(),
+        linux_terminal_cwd_args(&resolved_program(program)),
+        path,
+    )
 }
 
 fn launch_terminal(program: &str, path: &Path) -> std::io::Result<()> {
@@ -134,12 +148,9 @@ fn configured_kde_terminal() -> Option<String> {
 impl TerminalLauncher for LinuxTerminalLauncher {
     fn open_terminal(&self, path: &Path) -> Result<(), PlatformError> {
         let path_arg = path.to_string_lossy();
-        if Command::new("xdg-terminal-exec")
-            .arg(format!("--dir={path_arg}"))
-            .current_dir(path)
-            .spawn()
-            .is_ok()
-        {
+        let mut xdg = Command::new("xdg-terminal-exec");
+        xdg.arg(format!("--dir={path_arg}")).current_dir(path);
+        if detached(&mut xdg).spawn().is_ok() {
             return Ok(());
         }
         if launch_terminal("x-terminal-emulator", path).is_ok() {
@@ -150,7 +161,7 @@ impl TerminalLauncher for LinuxTerminalLauncher {
                 return Ok(());
             }
         }
-        for (program, _) in TERMINAL_SPECS {
+        for program in linux_system_probe_programs() {
             if launch_terminal(program, path).is_ok() {
                 return Ok(());
             }
@@ -161,11 +172,12 @@ impl TerminalLauncher for LinuxTerminalLauncher {
     }
 }
 
-/// Linux IDE launcher using a command-line launcher or a freedesktop desktop entry.
+/// Linux editor and terminal launcher using a command-line launcher or a
+/// freedesktop desktop entry.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct LinuxIdeLauncher;
+pub struct LinuxAppLauncher;
 
-impl LinuxIdeLauncher {
+impl LinuxAppLauncher {
     /// Construct.
     #[must_use]
     pub const fn new() -> Self {
@@ -194,8 +206,9 @@ where
     executable_in_directories(name, paths)
 }
 
-fn ide_executable(spec: &IdeSpec) -> Option<PathBuf> {
-    spec.cli_names
+fn app_executable(spec: &AppSpec) -> Option<PathBuf> {
+    spec.linux
+        .map_or(&[][..], |linux| linux.cli_names)
         .iter()
         .find_map(|name| executable_in_path(name))
 }
@@ -257,7 +270,7 @@ fn application_dirs() -> Vec<PathBuf> {
 /// `fs::metadata` rather than `entry.file_type()`: Flatpak and Nix export their
 /// desktop entries as symlinks, and the unfollowed type would skip every one.
 ///
-/// `wanted` is the set of IDE ids still unresolved by the `PATH` lookup; only
+/// `wanted` is the set of app ids still unresolved by the `PATH` lookup; only
 /// those are matched, and the walk stops as soon as all of them are found.
 fn desktop_entries_in(
     directory: &Path,
@@ -301,12 +314,12 @@ fn match_desktop_entry(
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
-    for spec in IDE_SPECS {
-        if !wanted.contains(&spec.id) || matches.iter().any(|(found, _)| *found == spec.id) {
+    for id in wanted {
+        if matches.iter().any(|(found, _)| found == id) {
             continue;
         }
-        if desktop_entry_matches(spec.id, file_name, &contents) {
-            matches.push((spec.id, path.to_path_buf()));
+        if desktop_entry_matches(id, file_name, &contents) {
+            matches.push((id, path.to_path_buf()));
             break;
         }
     }
@@ -331,7 +344,114 @@ fn desktop_entries_for_ides(wanted: &[&'static str]) -> Vec<(&'static str, PathB
 fn launch_desktop_entry(desktop_entry: &Path, path: &Path) -> std::io::Result<()> {
     let mut command = Command::new("gio");
     command.arg("launch").arg(desktop_entry).arg(path);
-    spawn_and_check(&mut command, "gio", DEFAULT_STARTUP_WINDOW)
+    spawn_and_check(detached(&mut command), "gio", DEFAULT_STARTUP_WINDOW)
+}
+
+fn is_file(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
+}
+
+fn read_desktop_entry(path: &Path) -> Option<crate::pure::external_app::DesktopEntry> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse_desktop_entry(&text))
+}
+
+/// The entry for desktop id `id`: the first `<root>/<id>` file in XDG
+/// precedence, so a user override shadows the system copy. A winner marked
+/// `Hidden=true` counts as uninstalled rather than letting a later copy show
+/// through.
+fn custom_desktop_entry(roots: &[PathBuf], id: &str) -> Option<PathBuf> {
+    if !is_desktop_id(id) {
+        return None;
+    }
+    let path = roots
+        .iter()
+        .map(|root| root.join(id))
+        .find(|candidate| is_file(candidate))?;
+    let entry = read_desktop_entry(&path)?;
+    (!entry.hidden).then_some(path)
+}
+
+/// Application entries directly inside each of `roots`, for the custom-app
+/// picker. Ids are deduplicated first, the first root in XDG precedence
+/// winning, and only then filtered, so a user `Hidden=true` override removes
+/// the app instead of letting the system entry show through. Entries that are
+/// hidden, `NoDisplay`, unparsable, or whose id or name could not be stored are
+/// dropped. Sorted by name.
+fn desktop_apps_in(roots: &[PathBuf]) -> Vec<DesktopApp> {
+    let mut winners: std::collections::BTreeMap<String, PathBuf> =
+        std::collections::BTreeMap::new();
+    for root in roots {
+        let Ok(entries) = fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(id) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if !id.ends_with(".desktop") || winners.contains_key(id) || !is_file(&path) {
+                continue;
+            }
+            winners.insert(id.to_owned(), path);
+        }
+    }
+    let mut apps: Vec<DesktopApp> = winners
+        .into_iter()
+        .filter_map(|(id, path)| {
+            if !is_desktop_id(&id) {
+                return None;
+            }
+            let entry = read_desktop_entry(&path)?;
+            if entry.hidden || entry.no_display {
+                return None;
+            }
+            let name = entry.name?;
+            validate_custom_name(&name).ok()?;
+            Some(DesktopApp { id, name })
+        })
+        .collect();
+    apps.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    apps
+}
+
+/// Start a custom terminal from its desktop entry's `Exec` line, with the
+/// project folder as the working directory, plus the catalogue's folder
+/// arguments when the program is a known terminal. `gio launch` is not used
+/// because it would hand the folder over as a file argument, which terminals
+/// ignore.
+fn launch_custom_terminal(desktop_entry: &Path, dir: &Path) -> std::io::Result<()> {
+    let invalid = |message: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, message);
+    let text = fs::read_to_string(desktop_entry)?;
+    let entry = parse_desktop_entry(&text).ok_or_else(|| invalid("not an application entry"))?;
+    let exec = entry
+        .exec
+        .as_deref()
+        .ok_or_else(|| invalid("desktop entry has no Exec line"))?;
+    let context = entry.exec_context(Some(desktop_entry));
+    let (program, arguments) = linux_custom_terminal_command(exec, &context, dir)
+        .ok_or_else(|| invalid("desktop entry has an empty Exec line"))?;
+    let mut command = Command::new(&program);
+    command.args(arguments).current_dir(dir);
+    spawn_and_check(detached(&mut command), &program, DEFAULT_STARTUP_WINDOW)
+}
+
+/// How a detected terminal is pointed at the folder: its catalogue row, or the
+/// file-name lookup for anything else.
+fn known_terminal_cwd(app: &DetectedApp, executable: &Path) -> Option<CwdArgs> {
+    let catalogue = match &app.id {
+        AppRef::Known(id) => spec_for(id)
+            .and_then(|spec| spec.linux)
+            .map(|linux| linux.cwd),
+        AppRef::Custom(_) => None,
+    };
+    catalogue.or_else(|| linux_terminal_cwd_args(&executable.to_string_lossy()))
 }
 
 fn kde_session() -> bool {
@@ -392,16 +512,17 @@ impl SystemOpener for LinuxSystemOpener {
 
 /// Two-pass detection: resolve every spec's CLI target first, then hand only the
 /// ids that are still unresolved to `scan`. When `PATH` already covers every
-/// installed editor, `scan` is never called and detection reads no desktop entry
+/// installed app, `scan` is never called and detection reads no desktop entry
 /// at all. Both halves are parameters so a test can drive them without an
-/// installed IDE or a mutated environment.
-fn detect_ides<C, S>(cli: C, scan: S) -> Vec<DetectedIde>
+/// installed app or a mutated environment.
+fn detect_apps<C, S>(kind: AppKind, cli: C, scan: S) -> Vec<DetectedApp>
 where
-    C: Fn(&IdeSpec) -> Option<PathBuf>,
+    C: Fn(&AppSpec) -> Option<PathBuf>,
     S: FnOnce(&[&'static str]) -> Vec<(&'static str, PathBuf)>,
 {
-    let cli_targets: Vec<Option<PathBuf>> = IDE_SPECS.iter().map(&cli).collect();
-    let unresolved: Vec<&'static str> = IDE_SPECS
+    let specs = specs_for(kind, Os::Linux);
+    let cli_targets: Vec<Option<PathBuf>> = specs.iter().map(|spec| cli(spec)).collect();
+    let unresolved: Vec<&'static str> = specs
         .iter()
         .zip(&cli_targets)
         .filter(|(_, target)| target.is_none())
@@ -413,8 +534,8 @@ where
         scan(&unresolved)
     };
 
-    let mut detected: Vec<DetectedIde> = IDE_SPECS
-        .iter()
+    specs
+        .into_iter()
         .zip(cli_targets)
         .filter_map(|(spec, target)| {
             let launch = if let Some(executable) = target {
@@ -426,38 +547,62 @@ where
                     .map(|(_, path)| path.clone())?;
                 LaunchTarget::Application(entry)
             };
-            Some(DetectedIde {
-                id: spec.id,
-                display_name: spec.display_name,
-                launch,
-            })
+            Some(DetectedApp::known(spec, launch))
         })
-        .collect();
-    detected.sort_by_key(|ide| spec_for(ide.id).map_or(u8::MAX, |spec| spec.rank));
-    detected
+        .collect()
 }
 
-impl IdeLauncher for LinuxIdeLauncher {
-    fn detect(&self) -> Vec<DetectedIde> {
-        detect_ides(ide_executable, desktop_entries_for_ides)
+impl AppLauncher for LinuxAppLauncher {
+    /// Editors fall back to a desktop-entry scan; terminals resolve their CLI
+    /// only, because `gio launch` would hand the folder to a terminal as a file
+    /// argument it ignores.
+    fn detect(&self, kind: AppKind) -> Vec<DetectedApp> {
+        match kind {
+            AppKind::Editor => detect_apps(kind, app_executable, desktop_entries_for_ides),
+            AppKind::Terminal => detect_apps(kind, app_executable, |_| Vec::new()),
+        }
     }
 
-    fn launch(&self, ide: &DetectedIde, path: &Path) -> Result<(), PlatformError> {
-        let started = match &ide.launch {
-            LaunchTarget::Cli(executable) => {
+    fn custom(&self, kind: AppKind, target: &str, name: &str) -> Option<DetectedApp> {
+        match classify_custom_target(target)? {
+            CustomTarget::DesktopId(id) => {
+                custom_desktop_entry(&application_dirs(), id).map(|entry| {
+                    DetectedApp::custom(kind, target, name, LaunchTarget::Application(entry))
+                })
+            }
+            CustomTarget::Bundle(_) => None,
+        }
+    }
+
+    fn desktop_apps(&self) -> Vec<DesktopApp> {
+        desktop_apps_in(&application_dirs())
+    }
+
+    fn launch(&self, app: &DetectedApp, dir: &Path) -> Result<(), PlatformError> {
+        let started = match (app.kind, &app.launch) {
+            (AppKind::Editor, LaunchTarget::Cli(executable)) => {
                 let program = executable.to_string_lossy().into_owned();
                 let mut command = Command::new(executable);
-                command.arg(path).current_dir(path);
+                command.arg(dir).current_dir(dir);
+                spawn_and_check(detached(&mut command), &program, DEFAULT_STARTUP_WINDOW)
+            }
+            (AppKind::Editor, LaunchTarget::Application(desktop_entry)) => {
+                launch_desktop_entry(desktop_entry, dir)
+            }
+            (AppKind::Terminal, LaunchTarget::Cli(executable)) => {
+                let program = executable.to_string_lossy().into_owned();
+                let mut command = terminal_at(
+                    executable.as_os_str(),
+                    known_terminal_cwd(app, executable),
+                    dir,
+                );
                 spawn_and_check(&mut command, &program, DEFAULT_STARTUP_WINDOW)
             }
-            LaunchTarget::Application(desktop_entry) => launch_desktop_entry(desktop_entry, path),
+            (AppKind::Terminal, LaunchTarget::Application(desktop_entry)) => {
+                launch_custom_terminal(desktop_entry, dir)
+            }
         };
-        started.map_err(|source| PlatformError::Ide {
-            reason: IdeErrorReason::Launch {
-                ide: ide.display_name.to_owned(),
-                source,
-            },
-        })
+        started.map_err(|source| launch_error(app, source))
     }
 }
 
@@ -1210,9 +1355,13 @@ mod tests {
         );
     }
 
-    /// Every known IDE id, the scan's `wanted` set when nothing resolved on `PATH`.
+    /// Every known Linux editor id, the scan's `wanted` set when nothing
+    /// resolved on `PATH`.
     fn every_id() -> Vec<&'static str> {
-        IDE_SPECS.iter().map(|spec| spec.id).collect()
+        specs_for(AppKind::Editor, Os::Linux)
+            .iter()
+            .map(|spec| spec.id)
+            .collect()
     }
 
     #[test]
@@ -1258,7 +1407,8 @@ mod tests {
     #[test]
     fn detection_skips_the_desktop_scan_when_every_editor_resolves_via_cli() {
         let scanned = std::cell::Cell::new(false);
-        let detected = detect_ides(
+        let detected = detect_apps(
+            AppKind::Editor,
             |spec| Some(PathBuf::from(format!("/usr/bin/{}", spec.id))),
             |_| {
                 scanned.set(true);
@@ -1267,10 +1417,8 @@ mod tests {
         );
 
         assert!(!scanned.get(), "the desktop-entry scan must not run");
-        let mut ranked: Vec<&IdeSpec> = IDE_SPECS.iter().collect();
-        ranked.sort_by_key(|spec| spec.rank);
-        let ids: Vec<&str> = detected.iter().map(|ide| ide.id).collect();
-        assert_eq!(ids, ranked.iter().map(|spec| spec.id).collect::<Vec<_>>());
+        let ids: Vec<&str> = detected.iter().map(|ide| ide.id.as_str()).collect();
+        assert_eq!(ids, every_id());
         assert!(detected
             .iter()
             .all(|ide| matches!(ide.launch, LaunchTarget::Cli(_))));
@@ -1279,7 +1427,8 @@ mod tests {
     #[test]
     fn detection_scans_only_for_editors_missing_from_path() {
         let asked = std::cell::RefCell::new(Vec::new());
-        let detected = detect_ides(
+        let detected = detect_apps(
+            AppKind::Editor,
             |spec| (spec.id == "zed").then(|| PathBuf::from("/usr/bin/zeditor")),
             |wanted| {
                 asked.borrow_mut().extend_from_slice(wanted);
@@ -1291,8 +1440,8 @@ mod tests {
         );
 
         assert!(!asked.borrow().contains(&"zed"));
-        assert_eq!(asked.borrow().len(), IDE_SPECS.len() - 1);
-        let ids: Vec<&str> = detected.iter().map(|ide| ide.id).collect();
+        assert_eq!(asked.borrow().len(), every_id().len() - 1);
+        let ids: Vec<&str> = detected.iter().map(|ide| ide.id.as_str()).collect();
         assert_eq!(ids, vec!["phpstorm", "zed"]);
         assert!(matches!(
             detected.first().map(|ide| &ide.launch),
@@ -1326,6 +1475,106 @@ mod tests {
         let mut matches = Vec::new();
         desktop_entries_in(&applications, 0, &every_id(), &mut matches);
         assert_eq!(matches, vec![("zed", link)]);
+    }
+
+    #[test]
+    fn terminal_detection_resolves_the_cli_only() {
+        let detected = detect_apps(
+            AppKind::Terminal,
+            |spec| (spec.id == "ghostty").then(|| PathBuf::from("/usr/bin/ghostty")),
+            |_| Vec::new(),
+        );
+        assert_eq!(detected.len(), 1);
+        assert_eq!(detected[0].id, AppRef::Known("ghostty"));
+        assert_eq!(
+            detected[0].launch,
+            LaunchTarget::Cli(PathBuf::from("/usr/bin/ghostty"))
+        );
+    }
+
+    fn write_entry(directory: &Path, id: &str, body: &str) -> PathBuf {
+        let path = directory.join(id);
+        fs::write(&path, format!("[Desktop Entry]\nType=Application\n{body}")).unwrap();
+        path
+    }
+
+    #[test]
+    fn desktop_apps_dedupe_before_filtering_and_sort_by_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let user = directory.path().join("user");
+        let system = directory.path().join("system");
+        fs::create_dir(&user).unwrap();
+        fs::create_dir(&system).unwrap();
+
+        write_entry(&user, "gone.desktop", "Name=Gone\nHidden=true\n");
+        write_entry(&system, "gone.desktop", "Name=Gone\nExec=gone\n");
+        write_entry(&user, "zed.desktop", "Name=Zed\nExec=zed\n");
+        write_entry(&system, "zed.desktop", "Name=Zed System\nExec=zed\n");
+        write_entry(&system, "ptyxis.desktop", "Name=Ptyxis\nExec=ptyxis\n");
+        write_entry(&system, "helper.desktop", "Name=Helper\nNoDisplay=true\n");
+        write_entry(&system, "nameless.desktop", "Exec=nameless\n");
+        write_entry(
+            &system,
+            "long.desktop",
+            &format!("Name={}\n", "x".repeat(129)),
+        );
+        write_entry(&system, ".desktop", "Name=Blank\n");
+        fs::write(
+            system.join("link.desktop"),
+            "[Desktop Entry]\nType=Link\nName=L\n",
+        )
+        .unwrap();
+        fs::write(system.join("notes.txt"), "Name=Notes\n").unwrap();
+
+        let apps = desktop_apps_in(&[user, system]);
+        let listed: Vec<(&str, &str)> = apps
+            .iter()
+            .map(|app| (app.id.as_str(), app.name.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![("ptyxis.desktop", "Ptyxis"), ("zed.desktop", "Zed")]
+        );
+    }
+
+    #[test]
+    fn custom_desktop_entry_uses_the_first_root_and_honours_hidden() {
+        let directory = tempfile::tempdir().unwrap();
+        let user = directory.path().join("user");
+        let system = directory.path().join("system");
+        fs::create_dir(&user).unwrap();
+        fs::create_dir(&system).unwrap();
+        let ptyxis = write_entry(&system, "ptyxis.desktop", "Name=Ptyxis\nExec=ptyxis\n");
+        write_entry(&user, "gone.desktop", "Name=Gone\nHidden=true\n");
+        write_entry(&system, "gone.desktop", "Name=Gone\nExec=gone\n");
+        let roots = [user, system];
+
+        assert_eq!(custom_desktop_entry(&roots, "ptyxis.desktop"), Some(ptyxis));
+        assert_eq!(custom_desktop_entry(&roots, "gone.desktop"), None);
+        assert_eq!(custom_desktop_entry(&roots, "missing.desktop"), None);
+        assert_eq!(custom_desktop_entry(&roots, "../ptyxis.desktop"), None);
+    }
+
+    #[test]
+    fn known_terminals_take_their_catalogue_cwd_args() {
+        let ghostty = DetectedApp::known(
+            spec_for("ghostty").unwrap(),
+            LaunchTarget::Cli(PathBuf::from("/snap/bin/ghostty-wrapper")),
+        );
+        assert_eq!(
+            known_terminal_cwd(&ghostty, Path::new("/snap/bin/ghostty-wrapper")),
+            Some(CwdArgs::Joined("--working-directory="))
+        );
+        let custom = DetectedApp::custom(
+            AppKind::Terminal,
+            "konsole.desktop",
+            "Konsole",
+            LaunchTarget::Cli(PathBuf::from("/usr/bin/konsole")),
+        );
+        assert_eq!(
+            known_terminal_cwd(&custom, Path::new("/usr/bin/konsole")),
+            Some(CwdArgs::Flags(&["--workdir"]))
+        );
     }
 
     #[test]

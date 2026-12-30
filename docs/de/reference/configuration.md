@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `44`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `45`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -66,16 +66,17 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `laravel_go` | Tabelle             | Loopback-Ports von Laravel-Go-Sites.                              | leer           |
 | `web_tools` | Tabelle              | Domains der Web-Tools, die Yerd selbst ausliefert (Adminer).      | leer           |
 | `lan_ports` | Tabelle              | Der eigene LAN-Port jeder mit [`yerd lan open`](cli/lan) geöffneten Site. | leer |
+| `external_apps` | Tabelle              | Bevorzugter Editor und bevorzugtes Terminal für die Desktop-App und `yerd edit` / `yerd term`. | leer |
 
 ::: warning Unbekannte Schlüssel werden abgelehnt
-Der Parser nutzt auf jeder Ebene `deny_unknown_fields`. Ein vertippter oder überzähliger Schlüssel (auf oberster Ebene oder in `[ports]`, `[php]`, `[parked]`, einem Eintrag `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, einem Eintrag `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, einem Eintrag `[[proxies]]`, einer Tabelle `[services.<id>]`, einem Eintrag `[[linked]]`, einem Eintrag `[[overrides]]` oder einem Eintrag `[[php.extensions.<version>]]`) ist ein harter Parse-Fehler: Der Daemon lädt die Datei dann gar nicht, statt den Schlüssel stillschweigend zu ignorieren.
+Der Parser nutzt auf jeder Ebene `deny_unknown_fields`. Ein vertippter oder überzähliger Schlüssel (auf oberster Ebene oder in `[ports]`, `[php]`, `[parked]`, einem Eintrag `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, einem Eintrag `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, `[external_apps]`, `[external_apps.editor]`, `[external_apps.terminal]`, `[external_apps.site_editors.<name>]`, einem Eintrag `[[proxies]]`, einer Tabelle `[services.<id>]`, einem Eintrag `[[linked]]`, einem Eintrag `[[overrides]]` oder einem Eintrag `[[php.extensions.<version>]]`) ist ein harter Parse-Fehler: Der Daemon lädt die Datei dann gar nicht, statt den Schlüssel stillschweigend zu ignorieren.
 
 Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[services.<id>.overrides]` nimmt (wie `[php.directives."<version>"]`) beliebige Direktivennamen an, daher gilt `deny_unknown_fields` *innerhalb* davon nicht: Die Schlüssel werden stattdessen nur auf ihre Form geprüft, und ein ungültiger wird verworfen, statt das Laden scheitern zu lassen. Für die umschließende Tabelle `[services.<id>]` gilt es weiterhin.
 :::
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `44`, und Yerd schreibt immer `version = 44`. Ältere Dateien von `version = 1` bis `version = 43` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `45`, und Yerd schreibt immer `version = 45`. Ältere Dateien von `version = 1` bis `version = 44` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -1015,16 +1016,50 @@ geschrieben (siehe [Atomares Speichern](#atomic-saves)). Du verwaltest das mit
 [`yerd network proxy`](cli/network) oder auf der Karte **Netzwerk** in den
 Einstellungen der Desktop-App.
 
+### `[external_apps]` {#external-apps}
+
+Der bevorzugte Editor und das bevorzugte Terminal (Schema v45), festgelegt in der Desktop-App unter Einstellungen › Externe Anwendungen. Die Buttons **Editor** und **Terminal**, das Schnellpanel und [`yerd edit` / `yerd term`](cli/sites#yerd-edit-and-yerd-term) nutzen sie alle. **Weggelassen**, solange nichts gesetzt ist.
+
+| Schlüssel | Bedeutung |
+| --- | --- |
+| `editor` | Der bevorzugte Editor. Fehlt er, wird automatisch erkannt. |
+| `terminal` | Das bevorzugte Terminal. Fehlt es, gilt das Standard-Terminal des Systems. |
+| `site_editors.<name>` | Der Editor für eine einzelne Site, mit dem kleingeschriebenen Site-Namen als Schlüssel. |
+
+Jeder Eintrag ist eine Tabelle mit einem `kind`:
+
+| `kind` | Weitere Schlüssel | Bedeutung |
+| --- | --- | --- |
+| `system` | keine | Der Systemstandard: der Dateimanager für einen Editor, das Standard-Terminal für ein Terminal. |
+| `known` | `id` | Eine App, die Yerd kennt, etwa `phpstorm`, `zed`, `nova`, `iterm2` oder `ghostty`. |
+| `custom` | `target`, `name` | Eine App, die du ausgewählt hast. `target` ist ein absoluter Pfad zu einem `.app`-Bundle (macOS) oder die ID einer `.desktop`-Datei wie `org.gnome.Ptyxis.desktop` (Linux); `name`, höchstens 128 Zeichen, ist der Name, den Yerd anzeigt. |
+
+```toml
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+Wie bei `[favourites]` werden Site-Schlüssel nicht gegen bestehende Sites geprüft; benennst du eine geparkte Site um, zieht ihr Editor mit. Eine App, die auf diesem Rechner nicht installiert ist, ist kein Fehler: Yerd zeigt sie als nicht installiert an und greift auf die nächste Wahl zurück. Ein fehlerhaftes `target` (ein relativer Pfad oder ein Name, der weder ein `.app`-Pfad noch eine `.desktop`-ID ist) besteht die Validierung nicht.
+
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `44`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `45`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (44)   →  parse directly
-found  < CURRENT (44)   →  walk forward migration steps, then parse
+found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (45)   →  parse directly
+found  < CURRENT (45)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:
@@ -1072,6 +1107,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v41 → v42`** ist eine reine Versionserhöhung: v42 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v42 → v43`** ist eine reine Versionserhöhung: v43 hat `php` in einem `[[linked]]`-Eintrag **optional** gemacht, sodass eine Site ohne diesen Schlüssel `[php] default` folgt. Bestehende Einträge behalten ihr `php` und bleiben festgelegt.
 - **`v43 → v44`** ist eine reine Versionserhöhung: v44 hat den optionalen Schlüssel `secondary_port` in einem `[services.<id>]`-Eintrag **hinzugefügt** (ClickHouses nativer Port), der ohne Angabe den Standard des Typs bedeutet.
+- **`v44 → v45`** ist eine reine Versionserhöhung: v45 hat die optionale Tabelle `[external_apps]` **hinzugefügt** (bevorzugter Editor und bevorzugtes Terminal sowie Editoren pro Site), die ohne Angabe leer ist.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 

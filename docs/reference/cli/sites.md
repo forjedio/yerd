@@ -15,6 +15,8 @@ A directory tree is served in one of two ways: **park** a parent directory so ea
 | `yerd root <NAME> <PATH>` | Set the served directory (web root) for a site, relative to its folder. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Reset a site to automatic web-root detection. | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | Import every site Herd, Valet, Lerd or Flock knows on this machine. | `yerd migrate lerd` |
+| `yerd edit [NAME]` | Open a site's folder in your preferred editor. Without a name, the site containing the current directory. | `yerd edit blog` |
+| `yerd term [NAME]` | Open a terminal at a site's folder in your preferred terminal. | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -51,6 +53,44 @@ Yerd auto-detects the directory each site is served from (e.g. `public/` for Lar
 ::: warning About `unpark`
 The daemon stores parked roots by their canonical path and matches `unpark` against that stored string **exactly**. `yerd` best-effort canonicalises the path you type (resolving symlinks and relative paths) so it matches. If the directory has been deleted from disk it can't be canonicalised, so pass the exact stored path instead. Run `yerd list parked` to see the canonical paths the daemon holds, including empty roots that produce no sites and therefore don't show up in `yerd sites`.
 :::
+
+## `yerd edit` and `yerd term`
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` opens a site's folder in your preferred editor, and `yerd term` opens a terminal at it in your preferred terminal. Both use the choices you made in the desktop app's [Settings › External applications](../../guide/desktop-app#settings), which the daemon stores (see [`[external_apps]`](../configuration#external-apps)); there are no CLI commands to change them.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` | The site to open, matched without regard to case. Without it, the site whose folder contains the current directory (the deepest one when sites nest). |
+
+The editor is picked the way the desktop app's **Editor** button picks it: the site's own editor override, then the preferred editor, then the best editor Yerd detects, then your file manager. The terminal is the preferred terminal, or the system default terminal when none is set. The app is started on your machine by the CLI, detached from your shell, so closing the shell or pressing Ctrl-C leaves it open.
+
+If a chosen app is no longer installed, the next one in that order opens and a note on stderr names the missing app, for example `yerd: Nova is not installed, so Zed was used instead; choose another app in Settings`.
+
+With `--json`, it prints the site, its folder, the app that opened (`null` for the system default) and the missing app, if any:
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Opened. |
+| `1` | No site has that name, the daemon returned an error, or the app failed to start. |
+| `2` | No name was given and the current directory is not inside a site. |
+| `69` | The daemon isn't running. |
+| `74` | Another transport or I/O failure. |
 
 ## `yerd migrate`
 

@@ -191,6 +191,10 @@ pub use schema::{
 /// port). It defaults to the type's second port when absent, so v43→v44 is a
 /// bare bump.
 ///
+/// v45 added the optional `[external_apps]` table ([`Config::external_apps`]),
+/// the preferred editor and terminal plus per-site editor overrides. It
+/// defaults to empty when absent, so v44→v45 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 44;
+pub const CURRENT_VERSION: u32 = 45;

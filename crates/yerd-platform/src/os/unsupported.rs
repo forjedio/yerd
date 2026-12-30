@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 
 use crate::error::ops;
-use crate::ide::{DetectedIde, IdeLauncher};
+use crate::external_app::AppLauncher;
 use crate::libvips::LibvipsProbe;
 use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
@@ -17,6 +17,7 @@ use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
 use crate::port_redirect::PortRedirector;
 use crate::process_table::ProcessTable;
+use crate::pure::external_app::{DesktopApp, DetectedApp};
 use crate::pure::locale::locale_from_env;
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
@@ -24,6 +25,7 @@ use crate::terminal::TerminalLauncher;
 use crate::trust_store::{CaFingerprint, NssOutcome, TrustStore};
 use crate::PlatformError;
 use yerd_core::network::{ProxySource, SystemProxy};
+use yerd_core::AppKind;
 
 /// Stub terminal launcher for unsupported OSes.
 #[derive(Debug, Default, Clone, Copy)]
@@ -45,11 +47,12 @@ impl TerminalLauncher for UnsupportedTerminalLauncher {
     }
 }
 
-/// Stub IDE launcher for unsupported OSes.
+/// Stub editor and terminal launcher for unsupported OSes: detects nothing and
+/// refuses every launch.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct UnsupportedIdeLauncher;
+pub struct UnsupportedAppLauncher;
 
-impl UnsupportedIdeLauncher {
+impl UnsupportedAppLauncher {
     /// Construct.
     #[must_use]
     pub const fn new() -> Self {
@@ -57,15 +60,25 @@ impl UnsupportedIdeLauncher {
     }
 }
 
-impl IdeLauncher for UnsupportedIdeLauncher {
-    fn detect(&self) -> Vec<DetectedIde> {
+impl AppLauncher for UnsupportedAppLauncher {
+    fn detect(&self, _: AppKind) -> Vec<DetectedApp> {
         Vec::new()
     }
 
-    fn launch(&self, _: &DetectedIde, _: &Path) -> Result<(), PlatformError> {
-        Err(PlatformError::Unsupported {
-            operation: ops::OPEN_IDE,
-        })
+    fn custom(&self, _: AppKind, _: &str, _: &str) -> Option<DetectedApp> {
+        None
+    }
+
+    fn desktop_apps(&self) -> Vec<DesktopApp> {
+        Vec::new()
+    }
+
+    fn launch(&self, app: &DetectedApp, _: &Path) -> Result<(), PlatformError> {
+        let operation = match app.kind {
+            AppKind::Editor => ops::OPEN_IDE,
+            AppKind::Terminal => ops::OPEN_TERMINAL,
+        };
+        Err(PlatformError::Unsupported { operation })
     }
 }
 

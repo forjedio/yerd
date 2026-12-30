@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const openInBrowser = vi.fn();
 const openPath = vi.fn();
 const openInTerminal = vi.fn();
-const openInIde = vi.fn();
-const openInSystemDefault = vi.fn();
-const getInstalledIdes = vi.fn();
-const getPreferredIde = vi.fn();
-const getSiteIdeOverrides = vi.fn();
-const setSiteIdeOverride = vi.fn();
+const openSiteInEditor = vi.fn();
+const getExternalApps = vi.fn();
+const getExternalAppPrefs = vi.fn();
+const setExternalApp = vi.fn();
+const chooseAppBundle = vi.fn();
+const listDesktopApps = vi.fn();
+const setDesktopApp = vi.fn();
 const pickDirectory = vi.fn();
 const routerPush = vi.fn();
 const emitEvent = vi.fn(async (..._args: unknown[]) => {});
@@ -35,12 +36,13 @@ vi.mock("@/ipc/client", () => ({
   openInBrowser: (...args: unknown[]) => openInBrowser(...args),
   openPath: (...args: unknown[]) => openPath(...args),
   openInTerminal: (...args: unknown[]) => openInTerminal(...args),
-  openInIde: (...args: unknown[]) => openInIde(...args),
-  openInSystemDefault: (...args: unknown[]) => openInSystemDefault(...args),
-  getInstalledIdes: (...args: unknown[]) => getInstalledIdes(...args),
-  getPreferredIde: (...args: unknown[]) => getPreferredIde(...args),
-  getSiteIdeOverrides: (...args: unknown[]) => getSiteIdeOverrides(...args),
-  setSiteIdeOverride: (...args: unknown[]) => setSiteIdeOverride(...args),
+  openSiteInEditor: (...args: unknown[]) => openSiteInEditor(...args),
+  getExternalApps: (...args: unknown[]) => getExternalApps(...args),
+  getExternalAppPrefs: (...args: unknown[]) => getExternalAppPrefs(...args),
+  setExternalApp: (...args: unknown[]) => setExternalApp(...args),
+  chooseAppBundle: (...args: unknown[]) => chooseAppBundle(...args),
+  listDesktopApps: (...args: unknown[]) => listDesktopApps(...args),
+  setDesktopApp: (...args: unknown[]) => setDesktopApp(...args),
   pickDirectory: (...args: unknown[]) => pickDirectory(...args),
   mintWordPressLoginToken: (...args: unknown[]) => mintWordPressLoginToken(...args),
   wordpressAdminUsers: (...args: unknown[]) => wordpressAdminUsers(...args),
@@ -63,8 +65,9 @@ vi.mock("@/ipc/client", () => ({
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 vi.mock("@/composables/useToast", () => ({
-  useToast: () => ({ success: toastSuccess, error: toastError }),
+  useToast: () => ({ success: toastSuccess, error: toastError, info: toastInfo }),
 }));
 
 vi.mock("vue-router", () => ({
@@ -90,7 +93,7 @@ vi.mock("@/composables/usePlatform", () => ({
   }),
 }));
 
-import { resetIdes } from "@/composables/useIdes";
+import { resetApps } from "@/composables/useExternalApps";
 import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
 import SiteInspector from "./SiteInspector.vue";
 
@@ -184,6 +187,7 @@ function mountInspector(
   s: SiteEntry | null = site(),
   extraProps: Record<string, unknown> = {},
   options: { attachTo?: Element } = {},
+  extraStubs: Record<string, unknown> = {},
 ) {
   const wrapper = mount(SiteInspector, {
     props: {
@@ -200,7 +204,7 @@ function mountInspector(
       parentDir: null,
       ...extraProps,
     },
-    global: { stubs },
+    global: { stubs: { ...stubs, ...extraStubs } },
     ...options,
   });
   mounted.push(wrapper);
@@ -229,10 +233,14 @@ async function pick(w: Inspector, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getInstalledIdes.mockResolvedValue([]);
-  getPreferredIde.mockResolvedValue(null);
-  getSiteIdeOverrides.mockResolvedValue({});
-  setSiteIdeOverride.mockResolvedValue(undefined);
+  getExternalApps.mockResolvedValue({ editors: [], terminals: [] });
+  getExternalAppPrefs.mockResolvedValue({ editor: null, terminal: null, site_editors: {} });
+  setExternalApp.mockResolvedValue(undefined);
+  chooseAppBundle.mockResolvedValue(null);
+  listDesktopApps.mockResolvedValue([]);
+  setDesktopApp.mockResolvedValue(undefined);
+  openSiteInEditor.mockResolvedValue({ app: null, missing: null });
+  openInTerminal.mockResolvedValue({ app: null, missing: null });
   wordpressAdminUsers.mockResolvedValue([]);
   addDomain.mockResolvedValue(undefined);
   listRoutes.mockResolvedValue([]);
@@ -253,7 +261,7 @@ beforeEach(() => {
   });
   clipboardWriteText.mockResolvedValue(undefined);
   hostPlatform.value = "linux";
-  resetIdes();
+  resetApps();
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: { writeText: clipboardWriteText },
@@ -567,11 +575,18 @@ describe("SiteInspector menu", () => {
   });
 
   it("lists editors, checks the current one and stores a pick", async () => {
-    getInstalledIdes.mockResolvedValue([
-      { id: "vscode", label: "VS Code" },
-      { id: "zed", label: "Zed" },
-    ]);
-    getSiteIdeOverrides.mockResolvedValue({ blog: "zed" });
+    getExternalApps.mockResolvedValue({
+      editors: [
+        { id: "vscode", label: "VS Code" },
+        { id: "zed", label: "Zed" },
+      ],
+      terminals: [],
+    });
+    getExternalAppPrefs.mockResolvedValue({
+      editor: null,
+      terminal: null,
+      site_editors: { blog: { kind: "known", id: "zed", label: "Zed", installed: true } },
+    });
     const w = mountInspector();
     await flushPromises();
     const ide = (id: string) => w.get(`[data-ide="${id}"]`);
@@ -579,9 +594,51 @@ describe("SiteInspector menu", () => {
     expect(ide("zed").find("svg").classes()).not.toContain("opacity-0");
     await ide("vscode").trigger("click");
     await flushPromises();
-    expect(setSiteIdeOverride).toHaveBeenCalledWith("blog", "vscode");
+    expect(setExternalApp).toHaveBeenCalledWith("editor", "blog", "vscode");
     await button(w, "Editor").trigger("click");
-    expect(openInIde).toHaveBeenCalledWith("blog", "vscode");
+    expect(openSiteInEditor).toHaveBeenCalledWith("blog");
+  });
+
+  it("opens the Linux app picker from Choose another app", async () => {
+    listDesktopApps.mockResolvedValue([{ id: "org.gnome.TextEditor.desktop", name: "Text Editor" }]);
+    const w = mountInspector(site(), {}, {}, { DialogPortal: Pass });
+    await flushPromises();
+    await w.get('[data-testid="choose-ide"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-desktop-app="org.gnome.TextEditor.desktop"]').trigger("click");
+    await flushPromises();
+    expect(setDesktopApp).toHaveBeenCalledWith("editor", "blog", "org.gnome.TextEditor.desktop");
+    expect(getExternalAppPrefs).toHaveBeenCalledTimes(2);
+  });
+
+  it("stores a Linux pick for the site the picker was opened for", async () => {
+    listDesktopApps.mockResolvedValue([{ id: "org.kde.kate.desktop", name: "Kate" }]);
+    const w = mountInspector(site(), {}, {}, { DialogPortal: Pass });
+    await flushPromises();
+    await w.get('[data-testid="choose-ide"]').trigger("click");
+    await flushPromises();
+    await w.setProps({ site: site({ name: "shop", document_root: "/srv/shop" }) });
+    await flushPromises();
+    await w.get('[data-desktop-app="org.kde.kate.desktop"]').trigger("click");
+    await flushPromises();
+    expect(setDesktopApp).toHaveBeenCalledWith("editor", "blog", "org.kde.kate.desktop");
+  });
+
+  it("picks a bundle on macOS from Choose another app", async () => {
+    hostPlatform.value = "macos";
+    const w = mountInspector();
+    await flushPromises();
+    await w.get('[data-testid="choose-ide"]').trigger("click");
+    await flushPromises();
+    expect(chooseAppBundle).toHaveBeenCalledWith("editor", "blog");
+  });
+
+  it("toasts a terminal that fell back to the system default", async () => {
+    openInTerminal.mockResolvedValue({ app: null, missing: "Ghostty" });
+    const w = mountInspector();
+    await button(w, "Terminal").trigger("click");
+    await flushPromises();
+    expect(toastInfo).toHaveBeenCalledWith("Ghostty isn't installed, so the system default opened instead");
   });
 
   it("hides the Editor button and submenu on a platform with no launcher", async () => {

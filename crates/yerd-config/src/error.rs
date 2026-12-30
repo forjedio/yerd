@@ -82,6 +82,16 @@ pub enum ConfigError {
         #[source]
         source: std::io::Error,
     },
+
+    /// An `[external_apps]` choice is malformed.
+    #[error("config failed validation: {slot} is invalid: {reason}")]
+    InvalidExternalApp {
+        /// The dotted path of the slot, such as `external_apps.editor` or
+        /// `external_apps.site_editors.blog`.
+        slot: String,
+        /// Why the choice was rejected.
+        reason: yerd_core::AppChoiceErrorReason,
+    },
 }
 
 /// Errors from parsing, validating, loading or saving a `.yerd.toml` project

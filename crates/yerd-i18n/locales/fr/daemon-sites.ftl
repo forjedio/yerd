@@ -83,6 +83,9 @@ daemon-mutate-site-ungrouped = { $site } retiré de son groupe
 daemon-mutate-site-name-empty = le nom du site ne doit pas être vide
 daemon-mutate-site-starred = { $site } ajouté aux favoris
 daemon-mutate-site-unstarred = { $site } retiré des favoris
+daemon-mutate-external-app-invalid = choix d'application invalide : { $error }
+daemon-mutate-external-app-terminal-global = la préférence de terminal est globale et ne peut pas être définie par site
+daemon-mutate-external-app-set = préférence { $kind } mise à jour pour { $slot }
 daemon-mutate-group-renamed = groupe { $from } renommé en { $to }
 
 ## Project file (.yerd.toml) export and apply jobs (project_file.rs).

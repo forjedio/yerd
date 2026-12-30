@@ -34,7 +34,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 
 | Grupo | Comandos |
 | --- | --- |
-| [Sitios](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root` |
+| [Sitios](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root`, `edit`, `term` |
 | [Init](./init) | `init` (aplica o crea el `.yerd.toml` de un proyecto) |
 | [Dominios](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
 | [Proxies](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |

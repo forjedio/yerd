@@ -38,7 +38,7 @@ tauri-plugin-dialog           = "2"
 tauri-plugin-autostart        = "2"
 
 interprocess = { workspace = true }
-tokio        = { workspace = true, features = ["rt", "rt-multi-thread", "io-util", "net", "time"] }
+tokio        = { workspace = true, features = ["rt", "rt-multi-thread", "io-util", "net", "sync", "time"] }
 serde        = { workspace = true }
 serde_json   = { workspace = true }
 # Per-session GUI diagnostic log (logging.rs): a truncate-on-launch tracing
@@ -109,7 +109,7 @@ pem                    = { workspace = true }
 tauri-nspanel          = "2.1"
 
 [dev-dependencies]
-tokio       = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
+tokio       = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "test-util"] }
 tempfile    = { workspace = true }
 
 # This crate wraps a macro-heavy framework (Tauri). It deliberately does NOT opt

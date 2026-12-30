@@ -1,18 +1,25 @@
 import { computed, ref, watch } from "vue";
 
-import { loadIdes, useIdes } from "@/composables/useIdes";
+import { loadApps, useExternalApps } from "@/composables/useExternalApps";
 import { t } from "@/i18n";
 import { useToast } from "@/composables/useToast";
 import {
-  getPreferredIde,
-  getSiteIdeOverrides,
+  chooseAppBundle,
+  getExternalAppPrefs,
   IpcError,
-  openInIde,
-  openInSystemDefault,
-  setSiteIdeOverride,
+  openSiteInEditor as openSiteInEditorOnHost,
+  setExternalApp,
 } from "@/ipc/client";
-import type { SiteEntry } from "@/ipc/types";
-import { resolveIde, systemLabel } from "@/lib/ideChoice";
+import type { PrefView, SiteEntry } from "@/ipc/types";
+import {
+  CUSTOM,
+  notifyOutcome,
+  optionsFor,
+  resolveEditorLabel,
+  selectedValue,
+  SYSTEM,
+  UNSET,
+} from "@/lib/externalAppChoice";
 
 /**
  * The per-site editor choice the Sites inspector shows: the global preference,
@@ -23,43 +30,42 @@ import { resolveIde, systemLabel } from "@/lib/ideChoice";
  */
 export function useSiteEditor(site: () => SiteEntry | null) {
   const toast = useToast();
-  const { installedIdes } = useIdes();
-  const globalIde = ref<string | null>(null);
-  const siteIdeOverride = ref<string | null>(null);
+  const { editors } = useExternalApps();
+  const globalEditor = ref<PrefView | null>(null);
+  const siteOverride = ref<PrefView | null>(null);
   let editorPreferenceRequestId = 0;
 
   /** What this site's editor button resolves to right now: its own override,
    *  else the global preference, else the best-ranked detected editor, else the
-   *  folder. */
+   *  folder. The host makes the same walk when it opens the site. */
   const editorChoice = computed(() =>
-    resolveIde(siteIdeOverride.value, globalIde.value, installedIdes.value),
+    resolveEditorLabel(siteOverride.value, globalEditor.value, editors.value),
   );
 
   const editorLabel = computed(() => editorChoice.value.label);
 
   const editorTooltip = computed(() =>
-    editorChoice.value.kind === "system"
+    editorChoice.value.system
       ? t("sites.editor.openFolder")
       : t("sites.editor.openFolderIn", { editor: editorChoice.value.label }),
   );
 
-  const ideOptions = computed(() => [
-    {
-      value: "default",
-      label: t("sites.editor.useDefault", {
-        editor: resolveIde(null, globalIde.value, installedIdes.value).label,
+  const ideOptions = computed(() =>
+    optionsFor(
+      "editor",
+      siteOverride.value,
+      editors.value,
+      t("sites.editor.useDefault", {
+        editor: resolveEditorLabel(null, globalEditor.value, editors.value).label,
       }),
-    },
-    ...installedIdes.value.map((ide) => ({ value: ide.id, label: ide.label })),
-    { value: "system", label: systemLabel() },
-  ]);
+    ),
+  );
 
-  /** An override naming an editor that isn't installed here shows as the
-   *  default entry while the stored preference is left untouched. */
-  const selectedIde = computed(() => {
-    const stored = siteIdeOverride.value ?? "default";
-    return ideOptions.value.some((option) => option.value === stored) ? stored : "default";
-  });
+  const selectedIde = computed(() => selectedValue("editor", siteOverride.value));
+
+  function isCurrent(requestId: number, siteName: string): boolean {
+    return requestId === editorPreferenceRequestId && site()?.name === siteName;
+  }
 
   /** Read the global preference and this site's override. The request id guards
    *  against a fast site switch resolving out of order and applying one site's
@@ -67,16 +73,25 @@ export function useSiteEditor(site: () => SiteEntry | null) {
   async function loadEditorPreferences(siteName: string): Promise<void> {
     const requestId = ++editorPreferenceRequestId;
     try {
-      const [global, overrides] = await Promise.all([getPreferredIde(), getSiteIdeOverrides()]);
+      const prefs = await getExternalAppPrefs();
       if (requestId !== editorPreferenceRequestId) return;
-      globalIde.value = global;
-      siteIdeOverride.value = overrides[siteName] ?? null;
+      globalEditor.value = prefs.editor;
+      siteOverride.value = prefs.site_editors[siteName.toLowerCase()] ?? null;
     } catch (error) {
       if (requestId !== editorPreferenceRequestId) return;
-      globalIde.value = null;
-      siteIdeOverride.value = null;
+      globalEditor.value = null;
+      siteOverride.value = null;
       toast.error(t("sites.editor.loadFailed"), (error as IpcError).message);
     }
+  }
+
+  /** The override a picked submenu value stands for, shown until the host
+   *  reports back. */
+  function optimistic(value: string): PrefView | null {
+    if (value === UNSET) return null;
+    if (value === SYSTEM) return { kind: "system", id: null, label: "", installed: true };
+    const label = editors.value.find((app) => app.id === value)?.label ?? value;
+    return { kind: "known", id: value, label, installed: true };
   }
 
   /** Store this site's override, showing it optimistically. The rollback on
@@ -84,77 +99,82 @@ export function useSiteEditor(site: () => SiteEntry | null) {
    *  `loadEditorPreferences`: a write that rejects after the user has moved on
    *  must not stamp the old site's value onto the new one. */
   async function changeIde(target: SiteEntry, value: string): Promise<void> {
+    if (value === CUSTOM) return;
     const requestId = editorPreferenceRequestId;
-    const previous = siteIdeOverride.value;
-    const next = value === "default" ? null : value;
-    siteIdeOverride.value = next;
+    const previous = siteOverride.value;
+    siteOverride.value = optimistic(value);
     try {
-      await setSiteIdeOverride(target.name, next);
+      await setExternalApp("editor", target.name, value === UNSET ? null : value);
     } catch (error) {
-      if (requestId === editorPreferenceRequestId && site()?.name === target.name) {
-        siteIdeOverride.value = previous;
-      }
+      if (isCurrent(requestId, target.name)) siteOverride.value = previous;
       toast.error(t("sites.editor.changeFailed"), (error as IpcError).message);
     }
   }
 
-  async function openEditor(target: SiteEntry): Promise<void> {
+  /** macOS: pick any `.app` bundle as this site's editor. */
+  async function chooseBundle(target: SiteEntry): Promise<void> {
+    const requestId = editorPreferenceRequestId;
     try {
-      const choice = editorChoice.value;
-      if (choice.kind === "system") {
-        await openInSystemDefault(target.name);
-      } else {
-        await openInIde(target.name, choice.id);
-      }
+      const picked = await chooseAppBundle("editor", target.name);
+      if (picked && isCurrent(requestId, target.name)) siteOverride.value = picked;
     } catch (error) {
-      toast.error(t("sites.editor.openFailed"), (error as IpcError).message);
+      toast.error(t("settings.externalApps.errors.choose"), (error as IpcError).message);
     }
   }
 
+  /** Re-read the preferences of the site in view, after a change made
+   *  elsewhere (the Linux app picker). */
+  function reload(): void {
+    const name = site()?.name;
+    if (name) void loadEditorPreferences(name);
+  }
+
+  async function openEditor(target: SiteEntry): Promise<void> {
+    await openSiteInEditor(target.name);
+  }
+
   /** The request id is invalidated and the previous site's state cleared in the
-   *  same tick: leaving it in place would let the Editor button open the new
-   *  site's folder in the old site's editor until the host calls resolve. */
+   *  same tick, so the Editor button never shows the old site's editor for the
+   *  new site while its preferences load. */
   watch(
     () => site()?.name,
     (name) => {
       editorPreferenceRequestId += 1;
-      globalIde.value = null;
-      siteIdeOverride.value = null;
+      globalEditor.value = null;
+      siteOverride.value = null;
       if (!name) return;
-      void loadIdes();
+      void loadApps();
       void loadEditorPreferences(name);
     },
     { immediate: true },
   );
 
   return {
-    globalIde,
-    siteIdeOverride,
+    globalEditor,
+    siteOverride,
     editorChoice,
     editorLabel,
     editorTooltip,
     ideOptions,
     selectedIde,
     changeIde,
+    chooseBundle,
+    reload,
     openEditor,
   };
 }
 
 /**
- * Open `siteName` in its resolved editor without holding any state: used by the
- * list's ⌘E and the New site dialog's Done screen. Resolves the same chain as
- * the inspector (site override, global preference, best detected editor, the
- * system default) and toasts on failure. Resolves to whether it opened.
+ * Open `siteName` in its preferred editor without holding any state: used by
+ * the inspector's Editor button, the list's ⌘E, the New site dialog's Done
+ * screen and the tray panel. The host resolves the site override, the global
+ * preference, the best detected editor and the system default; a stored editor
+ * that is not installed is toasted. Resolves to whether it opened.
  */
 export async function openSiteInEditor(siteName: string): Promise<boolean> {
   const toast = useToast();
-  const { installedIdes } = useIdes();
   try {
-    await loadIdes();
-    const [global, overrides] = await Promise.all([getPreferredIde(), getSiteIdeOverrides()]);
-    const choice = resolveIde(overrides[siteName] ?? null, global, installedIdes.value);
-    if (choice.kind === "system") await openInSystemDefault(siteName);
-    else await openInIde(siteName, choice.id);
+    notifyOutcome(await openSiteInEditorOnHost(siteName), toast);
     return true;
   } catch (error) {
     toast.error(t("sites.editor.openFailed"), (error as IpcError).message);

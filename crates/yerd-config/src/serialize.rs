@@ -149,6 +149,51 @@ struct WireSer<'a> {
     // `None` (skipped) when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     lan_ports: Option<LaravelRustSectionSer<'a>>,
+    // v45: optional `[external_apps]` table, emitted after `[lan_ports]`.
+    // `None` (skipped) when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_apps: Option<ExternalAppsSectionSer<'a>>,
+}
+
+#[derive(Serialize)]
+struct ExternalAppsSectionSer<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    editor: Option<AppChoiceSer<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terminal: Option<AppChoiceSer<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    site_editors: BTreeMap<&'a str, AppChoiceSer<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum AppChoiceSer<'a> {
+    System,
+    Known { id: &'a str },
+    Custom { target: &'a str, name: &'a str },
+}
+
+impl<'a> From<&'a yerd_core::AppChoice> for AppChoiceSer<'a> {
+    fn from(choice: &'a yerd_core::AppChoice) -> Self {
+        match choice {
+            yerd_core::AppChoice::System => Self::System,
+            yerd_core::AppChoice::Known { id } => Self::Known { id },
+            yerd_core::AppChoice::Custom { target, name } => Self::Custom { target, name },
+        }
+    }
+}
+
+fn external_apps_ser(c: &Config) -> Option<ExternalAppsSectionSer<'_>> {
+    let prefs = &c.external_apps;
+    (!prefs.is_empty()).then(|| ExternalAppsSectionSer {
+        editor: prefs.editor.as_ref().map(Into::into),
+        terminal: prefs.terminal.as_ref().map(Into::into),
+        site_editors: prefs
+            .site_editors
+            .iter()
+            .map(|(name, choice)| (name.as_str(), choice.into()))
+            .collect(),
+    })
 }
 
 #[derive(Serialize)]
@@ -773,6 +818,7 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
             linked: &c.lan_ports.linked,
             parked: &c.lan_ports.parked,
         }),
+        external_apps: external_apps_ser(c),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -1106,8 +1152,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 44\n"),
-            "expected `version = 44` first line; got: {s}"
+            s.starts_with("version = 45\n"),
+            "expected `version = 45` first line; got: {s}"
         );
     }
 

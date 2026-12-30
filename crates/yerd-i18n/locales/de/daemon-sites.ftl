@@ -83,6 +83,9 @@ daemon-mutate-site-ungrouped = { $site } aus der Gruppe entfernt
 daemon-mutate-site-name-empty = Site-Name darf nicht leer sein
 daemon-mutate-site-starred = { $site } mit Stern markiert
 daemon-mutate-site-unstarred = Stern von { $site } entfernt
+daemon-mutate-external-app-invalid = ungültige App-Auswahl: { $error }
+daemon-mutate-external-app-terminal-global = die Terminal-Einstellung gilt global und kann nicht pro Site gesetzt werden
+daemon-mutate-external-app-set = { $kind }-Einstellung für { $slot } aktualisiert
 daemon-mutate-group-renamed = Gruppe { $from } in { $to } umbenannt
 
 ## Project file (.yerd.toml) export and apply jobs (project_file.rs).

@@ -193,6 +193,61 @@ struct Wire {
     // earlier → empty.
     #[serde(default)]
     lan_ports: LaravelRustSectionWire,
+    // v45: optional `[external_apps]` table; absent in v44 and earlier → empty.
+    #[serde(default)]
+    external_apps: ExternalAppsSectionWire,
+}
+
+/// The `[external_apps]` table. Strict, unlike the permissive core
+/// [`yerd_core::ExternalAppPrefs`] it converts into, so a typo in a
+/// hand-edited file is a parse error rather than a silently ignored key.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalAppsSectionWire {
+    #[serde(default)]
+    editor: Option<AppChoiceWire>,
+    #[serde(default)]
+    terminal: Option<AppChoiceWire>,
+    #[serde(default)]
+    site_editors: BTreeMap<String, AppChoiceWire>,
+}
+
+/// One `[external_apps.*]` choice. `System` is a struct variant so
+/// `deny_unknown_fields` rejects extra keys on it too: an internally tagged
+/// unit variant would ignore them.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum AppChoiceWire {
+    System {},
+    Known { id: String },
+    Custom { target: String, name: String },
+}
+
+impl From<AppChoiceWire> for yerd_core::AppChoice {
+    fn from(w: AppChoiceWire) -> Self {
+        match w {
+            AppChoiceWire::System {} => Self::System,
+            AppChoiceWire::Known { id } => Self::Known { id },
+            AppChoiceWire::Custom { target, name } => Self::Custom { target, name },
+        }
+    }
+}
+
+/// Site keys are trimmed and lowercased, and empty keys dropped, like
+/// `[favourites]`.
+impl From<ExternalAppsSectionWire> for yerd_core::ExternalAppPrefs {
+    fn from(w: ExternalAppsSectionWire) -> Self {
+        Self {
+            editor: w.editor.map(Into::into),
+            terminal: w.terminal.map(Into::into),
+            site_editors: w
+                .site_editors
+                .into_iter()
+                .map(|(name, choice)| (name.trim().to_ascii_lowercase(), choice.into()))
+                .filter(|(name, _)| !name.is_empty())
+                .collect(),
+        }
+    }
 }
 
 /// The `[web_tools]` table: one sub-table per web tool.
@@ -1056,6 +1111,7 @@ impl TryFrom<Wire> for Config {
                 linked: w.lan_ports.linked,
                 parked: w.lan_ports.parked,
             },
+            external_apps: w.external_apps.into(),
         })
     }
 }
@@ -1458,6 +1514,7 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
     validate_site_processes(c)?;
     validate_laravel_rust(c)?;
     validate_lan_ports(c)?;
+    validate_external_apps(c)?;
     c.site_process_defaults.validate()?;
     if c.web_tools
         .adminer
@@ -1598,6 +1655,29 @@ fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
         }
     }
     Ok(())
+}
+
+/// `[external_apps]`: every stored choice has a valid shape. Site keys are not
+/// checked against live sites, matching `[favourites]`. The error names the
+/// slot, such as `external_apps.editor` or `external_apps.site_editors.blog`.
+fn validate_external_apps(c: &Config) -> Result<(), ConfigError> {
+    let prefs = &c.external_apps;
+    let globals = [("editor", &prefs.editor), ("terminal", &prefs.terminal)]
+        .into_iter()
+        .filter_map(|(slot, choice)| Some((format!("external_apps.{slot}"), choice.as_ref()?)));
+    let sites = prefs
+        .site_editors
+        .iter()
+        .map(|(site, choice)| (format!("external_apps.site_editors.{site}"), choice));
+    globals
+        .chain(sites)
+        .try_for_each(|(slot, choice)| match choice.validate() {
+            Ok(()) => Ok(()),
+            Err(yerd_core::CoreError::InvalidAppChoice { reason, .. }) => {
+                Err(ConfigError::InvalidExternalApp { slot, reason })
+            }
+            Err(other) => Err(ConfigError::Core(other)),
+        })
 }
 
 /// `[lan_ports]`: linked keys name a `[[linked]]` site, every port is
@@ -2178,7 +2258,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 44,
+                current: 45,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

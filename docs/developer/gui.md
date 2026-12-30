@@ -40,6 +40,7 @@ apps/yerd-gui/
 │       ├── elevate.rs      OS-elevated `yerd <verb> <target>` (pkexec / osascript)
 │       ├── daemon.rs       locate / download-install / start / stop yerdd (host-side)
 │       ├── autostart.rs    per-user service + autostart plugin + gui-settings.json
+│       ├── external_apps.rs  preferred editor/terminal commands: detection cache, prefs views, one-time import, launch
 │       └── error.rs        GuiError { code, message }
 └── src/                    Vue FRONTEND
     ├── main.ts             createApp + router; initTheme(); initDesktopChrome()
@@ -49,7 +50,7 @@ apps/yerd-gui/
     │   ├── types.ts        TypeScript mirror of the yerd-ipc wire JSON
     │   ├── client.ts       typed wrappers around invoke() + IpcError
     │   └── client.test.ts  command-mapping + error-categorisation tests
-    ├── composables/        useDaemon (singleton poller), usePoll, useToast, useWideLayout, useIdes, useSiteEditor,
+    ├── composables/        useDaemon (singleton poller), usePoll, useToast, useWideLayout, useExternalApps, useSiteEditor,
     │                       useUpdateCheck (Settings ▸ About self-update state, owned by the Settings view),
     │                       useAutoScroll (pins a streamed log box to its bottom),
     │                       useElevation (OS-privilege Fix / Fix all / Revert, shared by Welcome and Doctor),
@@ -111,7 +112,7 @@ apps/yerd-gui/
                             tooling (Tooling categories, tabs, filter, descriptions, Composer gate, PATH copy),
                             createSite (the New site command preview and durations),
                             siteFilter (match a query against a site's domains and path),
-                            ideChoice (resolve "auto"/"system"/an id to a label), wpAdmin,
+                            externalAppChoice (editor label, selector options, fallback toast), wpAdmin,
                             phpSettings (client-side pool/setting shape checks), windowState,
                             windowZoom (double-click-to-zoom shared by TitleBar and PageHeader)
 ```
@@ -549,27 +550,38 @@ and `elevate` (the `elevate` command above), typed to the
 `ElevateTarget = "trust" | "resolver" | "ports"` union.
 
 A second group of host-only commands backs the **editor and terminal** launchers
-in the Sites inspector, implemented over
-[`yerd-platform`](./crates/yerd-platform)'s `IdeLauncher` / `SystemOpener` /
-`TerminalLauncher` seams rather than any daemon request:
+(the Sites inspector, the Sites list, the tray panel and Settings ▸ External
+applications), implemented in `src-tauri/src/external_apps.rs` over
+[`yerd-platform`](./crates/yerd-platform)'s `AppLauncher` / `SystemOpener` /
+`TerminalLauncher` seams. The preferences themselves live in the daemon's
+`[external_apps]` config table, read and written with `GetExternalApps` /
+`SetExternalApp`; detecting and launching stay on the host, through the same
+`yerd_platform::open_with_preference` chain `yerd edit` / `yerd term` use.
 
 | Wrapper | Command | Purpose |
 | --- | --- | --- |
-| `getInstalledIdes` | `get_installed_ides` | rank-sorted detected editors (id + display label) |
-| `openInIde` | `open_in_ide` | open a site's folder in the editor with this id |
-| `openInSystemDefault` | `open_in_default` | open it with the desktop's default handler |
-| `openInTerminal` | `open_terminal` | open a terminal with that directory as its cwd |
-| `getPreferredIde` / `setPreferredIde` | `get_preferred_ide` / `set_preferred_ide` | the app-wide preference (`null` = auto-detect) |
-| `getSiteIdeOverrides` / `setSiteIdeOverride` | `get_site_ide_overrides` / `set_site_ide_override` | per-site overrides of that preference |
+| `getExternalApps(rescan)` | `get_external_apps` | detected editors and terminals (id + label), cached per session; `rescan` re-detects |
+| `getExternalAppPrefs` | `get_external_app_prefs` | the stored editor, terminal and per-site editors as `PrefView { kind, id?, label, installed }` |
+| `setExternalApp(kind, site, value)` | `set_external_app` | store `null` (auto / default), `"system"` or a catalogue id; the host checks the id belongs to `kind` |
+| `chooseAppBundle(kind, site)` | `choose_app_bundle` | macOS: pick any `.app` bundle in a native dialog and store it as a custom app |
+| `listDesktopApps` / `setDesktopApp(kind, site, id)` | `list_desktop_apps` / `set_desktop_app` | Linux: list installed `.desktop` applications and store one, re-validated against a fresh listing |
+| `openSiteInEditor(site)` | `open_site_in_editor` | open a site's folder in its resolved editor; returns `LaunchOutcome { app, missing }` |
+| `openInTerminal(path)` | `open_terminal` | open the preferred terminal at that directory; returns `LaunchOutcome` |
 
-`open_in_ide` / `open_in_default` take a **site name**, not a path: the host
-resolves the directory from the daemon's site list, so no absolute path is
-handed back and forth across the webview boundary. The editor preference and the
-per-site overrides persist host-side in `gui-settings.json`, alongside the tray
-icon variant and title-bar style. Preferences are stored as **raw ids**, so an id
-this host can't currently see (an uninstalled editor, or one set on another
-machine) survives untouched and simply renders as auto-detect - `lib/ideChoice.ts`
-does that resolution.
+`open_site_in_editor` takes a **site name**, not a path: the host resolves the
+directory from the daemon's site list, so no absolute path is handed back and
+forth across the webview boundary. A stored custom app reaches the webview only
+as its label, never its bundle path or desktop id; the Linux picker lists
+desktop ids, and the host re-validates the one sent back. When a stored app is no longer
+installed, the launch falls back and `LaunchOutcome.missing` names it, which
+`notifyOutcome` (`lib/externalAppChoice.ts`) turns into a toast.
+
+Earlier versions kept the preferred editor and per-site overrides in
+`gui-settings.json` (`preferred_ide`, `site_ide_overrides`). The host imports
+them into the daemon once (`ensure_imported`, run by the tray poller and before
+the prefs and launch commands), writing only the slots the daemon reports as
+unset, and then sets `external_apps_imported` in `gui-settings.json`. The legacy fields are left
+in place so a downgraded app still reads them.
 
 ### Composables
 
@@ -579,7 +591,7 @@ does that resolution.
 | `useDaemonStart` | **Singleton** "start the daemon, wait for it to connect, diagnose on failure" flow shared by onboarding step 1, `DaemonDownHero`, and Doctor. `phase` (click-driven, fed by the Rust `daemon-start-phase` event) and `backgroundBusy` (fed by macOS's launch-time self-repair thread's `daemon-self-repair` event, see above) both OR into `starting`/`activeLabel` so every consumer's button reflects either kind of in-flight work - but `start()`'s own re-entrancy guard reads `phase` alone, so a same-tick self-repair no-op can never suppress `App.vue`'s automatic start. |
 | `usePoll` | Generic mount-scoped poller. Never overlaps in-flight calls, **pauses while the document is hidden** (background tab / tray), refreshes on becoming visible, and clears its timer on unmount. Default cadence 4s; callers should not go below ~3s for `status`. |
 | `useToast` | Module-level toast store rendered by the single `<Toaster>` in `App.vue`. Errors linger (8s), success/info auto-dismiss (4s). |
-| `useIdes` | **Singleton** cache of the host's detected editors, in rank order. Detection is a filesystem scan, so it runs once per session (`loadIdes`) and every editor picker reads the same list rather than re-probing on open; `rescanIdes` backs the Settings **Rescan** button. Each run carries a monotonic generation token and publishes only while it is still the newest, so a slow initial load can never overwrite a rescan the user triggered after it. |
+| `useExternalApps` | **Singleton** cache of the host's detected editors and terminals, in rank order. Detection is a filesystem scan, so it runs once per session (`loadApps`) and every picker reads the same lists rather than re-probing on open; `rescanApps` backs the Settings **Rescan** button. Each run carries a monotonic generation token and publishes only while it is still the newest, so a slow initial load can never overwrite a rescan the user triggered after it. |
 | `useUpdateCheck` | The About section's self-update flow (channel, cached and live checks, apply). `GeneralView` owns one instance and passes it to whichever `AboutSection` layout is showing, so crossing the wide breakpoint mid-check keeps the spinner and the result; a stale or superseded check never overwrites a newer one. |
 
 Both pollers gate on `document.visibilityState === "hidden"` to avoid hammering

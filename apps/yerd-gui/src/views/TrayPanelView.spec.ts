@@ -47,6 +47,7 @@ let report: StatusReport = REPORT;
 let statusFails = false;
 let sitesFail = false;
 let statusPending = false;
+let terminalOutcome: { app: string | null; missing: string | null } = { app: null, missing: null };
 const mounted: VueWrapper[] = [];
 
 function calls(cmd: string): unknown[][] {
@@ -75,6 +76,7 @@ beforeEach(() => {
   statusFails = false;
   sitesFail = false;
   statusPending = false;
+  terminalOutcome = { app: null, missing: null };
   openUrl.mockReset();
   openUrl.mockResolvedValue(undefined);
   revealItemInDir.mockReset();
@@ -96,6 +98,8 @@ beforeEach(() => {
         return Promise.resolve("macos");
       case "set_site_favourite":
         return Promise.resolve({ type: "ok" });
+      case "open_terminal":
+        return Promise.resolve(terminalOutcome);
       default:
         return Promise.resolve(undefined);
     }
@@ -235,6 +239,24 @@ describe("TrayPanelView", () => {
     await row(w, "beta").get('[data-action="terminal"]').trigger("click");
     await flushPromises();
     expect(invokeMock).toHaveBeenCalledWith("open_terminal", { path: "/Users/me/Code/beta" });
+  });
+
+  it("hides the panel once the preferred terminal opened", async () => {
+    const w = await mountView();
+    await row(w, "alpha").get('[data-action="terminal"]').trigger("click");
+    await flushPromises();
+    expect(calls("hide_tray_panel")).toHaveLength(1);
+  });
+
+  it("keeps the panel open with a toast when the terminal fell back", async () => {
+    terminalOutcome = { app: null, missing: "Ghostty" };
+    const w = await mountView();
+    await row(w, "alpha").get('[data-action="terminal"]').trigger("click");
+    await flushPromises();
+    expect(useToast().toasts.value.map((t) => t.title)).toContain(
+      "Ghostty isn't installed, so the system default opened instead",
+    );
+    expect(calls("hide_tray_panel")).toHaveLength(0);
   });
 
   it("opens the site in its editor", async () => {

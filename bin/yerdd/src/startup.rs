@@ -1553,6 +1553,12 @@ fn rekey_parked_name(cfg: &mut yerd_config::Config, rename: &ParkedRename) -> bo
         &rename.legacy,
         &rename.new,
     );
+    changed |= move_key(
+        &mut cfg.external_apps.site_editors,
+        "site editor",
+        &rename.legacy,
+        &rename.new,
+    );
     let host_key = format!("{}.{}", rename.legacy, cfg.tld.as_str());
     for key in [rename.legacy.as_str(), host_key.as_str()] {
         changed |= move_key(&mut cfg.tunnel.sites, "tunnel hostname", key, &rename.new);
@@ -2663,6 +2669,29 @@ mod tests {
         assert_eq!(delta.suppressed, vec![yerd_core::Domain::apex("laravel")]);
         assert_eq!(delta.primary, Some(yerd_core::Domain::apex("laravel")));
 
+        assert!(!rekey_parked_names(&mut cfg, &renames));
+    }
+
+    #[test]
+    fn rekey_parked_names_moves_a_site_editor_override() {
+        let mut cfg = yerd_config::Config::default();
+        cfg.external_apps.site_editors.insert(
+            "laravel-com".to_owned(),
+            yerd_core::AppChoice::Known {
+                id: "zed".to_owned(),
+            },
+        );
+        let renames = [rename("laravel-com", "laravel", "/srv/laravel.com")];
+
+        assert!(rekey_parked_names(&mut cfg, &renames));
+
+        assert_eq!(
+            cfg.external_apps.site_editors.get("laravel"),
+            Some(&yerd_core::AppChoice::Known {
+                id: "zed".to_owned()
+            })
+        );
+        assert!(!cfg.external_apps.site_editors.contains_key("laravel-com"));
         assert!(!rekey_parked_names(&mut cfg, &renames));
     }
 

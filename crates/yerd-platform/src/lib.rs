@@ -1,7 +1,7 @@
 //! OS abstraction layer for Yerd.
 //!
 //! The core traits live here - [`Paths`], [`TrustStore`], [`ResolverInstaller`],
-//! [`PortBinder`], [`PortRedirector`], [`TerminalLauncher`], [`IdeLauncher`],
+//! [`PortBinder`], [`PortRedirector`], [`TerminalLauncher`], [`AppLauncher`],
 //! [`SystemOpener`], and [`ProcessTable`] - each with a single thin
 //! implementation per OS selected by `#[cfg(target_os = ...)]`. macOS and Linux
 //! ship in Phase 1;
@@ -26,8 +26,8 @@
 
 pub mod detect;
 pub mod error;
+pub mod external_app;
 pub mod helper;
-pub mod ide;
 pub mod import_fs;
 pub mod install_mode;
 pub mod lan_ip;
@@ -55,8 +55,10 @@ pub use error::{
     BindPairErrorReason, IdeErrorReason, OpenErrorReason, PlatformError, ResolverErrorReason,
     TerminalErrorReason, TrustStoreErrorReason,
 };
+pub use external_app::{
+    available_apps, open_with_preference, AppLauncher, FakeAppLauncher, LaunchOutcome,
+};
 pub use helper::{ArgvParseError, HelperInvocation};
-pub use ide::{DetectedIde, FakeIdeLauncher, IdeLauncher, LaunchTarget};
 pub use import_fs::{DirEntryInfo, EntryKind, FakeImportFs, FsImportFs, ImportFs, ReadOutcome};
 pub use lan_ip::{ActiveLanIpProvider, FakeLanIpProvider, LanIpProvider};
 pub use libvips::{FakeLibvipsProbe, LibvipsProbe};
@@ -67,16 +69,17 @@ pub use paths::{Paths, PlatformDirs};
 pub use port_binder::{BoundPort, PortBinder, PortPair};
 pub use port_redirect::PortRedirector;
 pub use process_table::{FakeProcessTable, ProcessTable, RecordedSignal};
+pub use pure::external_app::{AppRef, DesktopApp, DetectedApp, LaunchTarget};
 pub use resolver::{FakeResolverInstaller, InstalledResolver, ResolverInstaller};
 pub use system_proxy::{FakeSystemProxySource, SystemProxySource};
-pub use terminal::TerminalLauncher;
+pub use terminal::{FakeTerminalLauncher, TerminalLauncher};
 pub use tool_root::{single_top_level_dir, RootDirError};
 pub use trust_store::{
     BrowserCaTrust, CaFingerprint, FingerprintParseError, NssFailure, NssOutcome, TrustStore,
 };
 
 pub use os::active::{
-    ActiveIdeLauncher, ActiveLibvipsProbe, ActiveLocaleSource, ActivePaths, ActivePortBinder,
+    ActiveAppLauncher, ActiveLibvipsProbe, ActiveLocaleSource, ActivePaths, ActivePortBinder,
     ActivePortRedirector, ActiveProcessTable, ActiveResolverInstaller, ActiveSystemMetrics,
     ActiveSystemOpener, ActiveSystemProxySource, ActiveTerminalLauncher, ActiveTrustStore,
 };

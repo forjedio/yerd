@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `44` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `45` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -66,16 +66,17 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `laravel_go` | table               | Loopback ports of Laravel Go sites.                               | empty          |
 | `web_tools` | table                | Domains of the web tools Yerd serves itself (Adminer).            | empty          |
 | `lan_ports` | table                | The own LAN port of each site opened with [`yerd lan open`](cli/lan). | empty     |
+| `external_apps` | table              | Preferred editor and terminal for the desktop app and `yerd edit` / `yerd term`. | empty          |
 
 ::: warning Unknown keys are rejected
-The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
+The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, `[external_apps]`, `[external_apps.editor]`, `[external_apps.terminal]`, `[external_apps.site_editors.<name>]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
 
 The free-form maps are the exception, because their keys *are* the data. `[services.<id>.overrides]` (like `[php.directives."<version>"]`) takes arbitrary directive names, so `deny_unknown_fields` does not apply *inside* it - the keys are shape-checked instead, and a bad one is dropped rather than failing the load. It still applies to the enclosing `[services.<id>]` table.
 :::
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `44`, and Yerd always writes `version = 44`. Older `version = 1` through `version = 43` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `45`, and Yerd always writes `version = 45`. Older `version = 1` through `version = 44` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -993,16 +994,50 @@ is one reason the file is written owner-only (see [Atomic saves](#atomic-saves))
 Manage this with [`yerd network proxy`](cli/network) or the **Network** card in
 the desktop app's Settings.
 
+### `[external_apps]`
+
+The preferred editor and terminal (schema v45), set in the desktop app under Settings › External applications. The **Editor** and **Terminal** buttons, the tray panel and [`yerd edit` / `yerd term`](cli/sites#yerd-edit-and-yerd-term) all use them. **Omitted** while nothing is set.
+
+| Key | Meaning |
+| --- | --- |
+| `editor` | The preferred editor. Absent means auto-detect. |
+| `terminal` | The preferred terminal. Absent means the system default terminal. |
+| `site_editors.<name>` | An editor override for one site, keyed by lowercased site name. |
+
+Each entry is a table with a `kind`:
+
+| `kind` | Other keys | Meaning |
+| --- | --- | --- |
+| `system` | none | The system default: your file manager for an editor, the default terminal for a terminal. |
+| `known` | `id` | An app Yerd knows, such as `phpstorm`, `zed`, `nova`, `iterm2` or `ghostty`. |
+| `custom` | `target`, `name` | An app you picked. `target` is an absolute path to a `.app` bundle (macOS) or a `.desktop` file id such as `org.gnome.Ptyxis.desktop` (Linux); `name`, at most 128 characters, is the name Yerd shows. |
+
+```toml
+[external_apps.editor]
+kind = "known"
+id = "phpstorm"
+
+[external_apps.terminal]
+kind = "custom"
+target = "/Applications/Ghostty.app"
+name = "Ghostty"
+
+[external_apps.site_editors.blog]
+kind = "system"
+```
+
+Like `[favourites]`, site keys are not checked against live sites; renaming a parked site carries its override along. An app that isn't installed on this machine is not an error: Yerd shows it as not installed and falls back to the next choice. A malformed `target` (a relative path, or a name that is neither a `.app` path nor a `.desktop` id) fails validation.
+
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `44`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `45`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (44)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (44)   →  parse directly
-found  < CURRENT (44)   →  walk forward migration steps, then parse
+found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (45)   →  parse directly
+found  < CURRENT (45)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -1050,6 +1085,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v41 → v42`** is a bare version bump: v42 **added** the optional `[lan_ports]` table (the own LAN port of each site open on the LAN), which defaults to empty when absent.
 - **`v42 → v43`** is a bare version bump: v43 made `php` **optional** on a `[[linked]]` entry, so a site without it follows `[php] default`. Existing entries keep their `php` and stay pinned.
 - **`v43 → v44`** is a bare version bump: v44 **added** the optional `secondary_port` key on a `[services.<id>]` entry (ClickHouse's native port), which means the type's default when absent.
+- **`v44 → v45`** is a bare version bump: v45 **added** the optional `[external_apps]` table (the preferred editor and terminal, and per-site editors), which defaults to empty when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

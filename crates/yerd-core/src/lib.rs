@@ -12,6 +12,7 @@ pub mod node;
 pub mod detect;
 mod domain;
 mod error;
+pub mod external_app;
 mod host;
 pub mod lan;
 pub mod language;
@@ -60,10 +61,12 @@ pub const CA_COMMON_NAME: &str = "Yerd Local CA";
 pub use detect::{detect, detect_framework, Detection, ProjectSignals, SiteFramework};
 pub use domain::{choose_primary, effective_domains, Domain};
 pub use error::{
-    CoreError, DomainErrorReason, PhpVersionErrorReason, ProxyNameErrorReason,
-    ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason, RouteRuleErrorReason,
-    SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason, UpstreamTargetErrorReason,
+    AppChoiceErrorReason, CoreError, DomainErrorReason, PhpVersionErrorReason,
+    ProxyNameErrorReason, ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason,
+    RouteRuleErrorReason, SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason,
+    UpstreamTargetErrorReason,
 };
+pub use external_app::{AppChoice, AppKind, CustomTarget, ExternalAppPrefs};
 pub use host::normalise_host;
 pub use language::Language;
 pub use net::is_lan_source;

@@ -15,6 +15,8 @@
 | `yerd root <NAME> <PATH>` | 设置站点提供服务的目录（Web 根目录），相对于其目录。 | `yerd root blog public` |
 | `yerd root <NAME> --auto` | 将站点重置为自动检测 Web 根目录。 | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | 导入本机上 Herd、Valet、Lerd 或 Flock 已知的所有站点。 | `yerd migrate lerd` |
+| `yerd edit [NAME]` | 在首选编辑器中打开站点文件夹。不指定名称时，使用包含当前目录的站点。 | `yerd edit blog` |
+| `yerd term [NAME]` | 在首选终端中打开站点文件夹。 | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -47,6 +49,44 @@ Yerd 会自动检测每个站点提供服务的目录（例如 Laravel 的 `publ
 ::: warning 关于 `unpark`
 守护进程按规范路径存储托管根目录，并将 `unpark` 与存储的字符串进行**精确**匹配。`yerd` 会尽力将你输入的路径规范化（解析符号链接和相对路径），使其能够匹配。如果该目录已从磁盘上删除，就无法规范化，此时请传入存储的确切路径。运行 `yerd list parked` 可查看守护进程保存的规范路径，其中包括不产生任何站点、因而不会出现在 `yerd sites` 中的空根目录。
 :::
+
+## `yerd edit` 和 `yerd term` {#yerd-edit-and-yerd-term}
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` 在首选编辑器中打开站点文件夹，`yerd term` 在首选终端中打开该文件夹。两者都使用你在桌面应用 [设置 › 外部应用](../../guide/desktop-app#settings) 中做出的选择，这些选择由守护进程保存（见 [`[external_apps]`](../configuration#external-apps)）；CLI 没有用于更改它们的命令。
+
+| 参数 | 含义 |
+| --- | --- |
+| `NAME` | 要打开的站点，不区分大小写。不指定时，使用其文件夹包含当前目录的站点（站点嵌套时取最深的一个）。 |
+
+编辑器的选择方式与桌面应用的 **编辑器** 按钮相同：先用站点自己的编辑器，再用首选编辑器，再用 Yerd 检测到的最佳编辑器，最后用系统的文件管理器。终端为首选终端；未设置时使用系统默认终端。应用由 CLI 在你的电脑上启动，并与当前 shell 分离，因此关闭 shell 或按 Ctrl-C 都不会关闭它。
+
+如果所选应用已不再安装，会按上述顺序打开下一个应用，并在 stderr 上给出提示，说明缺少哪个应用，例如 `yerd: Nova 未安装，已改用 Zed；可在设置中选择其他应用`。
+
+使用 `--json` 时，会输出站点、其文件夹、实际打开的应用（系统默认时为 `null`）以及缺少的应用（如有）：
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| 代码 | 含义 |
+| --- | --- |
+| `0` | 已打开。 |
+| `1` | 没有该名称的站点、守护进程返回了错误，或应用无法启动。 |
+| `2` | 未指定名称，且当前目录不在任何站点内。 |
+| `69` | 守护进程未运行。 |
+| `74` | 其他传输或 I/O 故障。 |
 
 ## `yerd migrate` {#yerd-migrate}
 

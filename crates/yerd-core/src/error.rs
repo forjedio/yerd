@@ -156,6 +156,48 @@ pub enum CoreError {
         /// Why it failed.
         reason: SiteProcessErrorReason,
     },
+
+    /// A stored external-app choice (see [`crate::external_app`]) failed
+    /// validation.
+    #[error("invalid app choice {input:?}: {reason}")]
+    InvalidAppChoice {
+        /// The id, custom target or custom name that broke the rule.
+        input: String,
+        /// Why it failed.
+        reason: AppChoiceErrorReason,
+    },
+}
+
+/// Specific failure modes for an [`AppChoice`](crate::AppChoice).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AppChoiceErrorReason {
+    /// A catalogue choice had an empty id.
+    EmptyId,
+    /// A custom target is neither an absolute `.app` path nor a desktop-file id.
+    InvalidTarget,
+    /// A custom app name was empty.
+    EmptyName,
+    /// A custom app name was longer than
+    /// [`MAX_CUSTOM_NAME_CHARS`](crate::external_app::MAX_CUSTOM_NAME_CHARS).
+    NameTooLong,
+}
+
+impl fmt::Display for AppChoiceErrorReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyId => f.write_str("app id must not be empty"),
+            Self::InvalidTarget => {
+                f.write_str("custom app target must be an absolute .app path or a .desktop id")
+            }
+            Self::EmptyName => f.write_str("custom app name must not be empty"),
+            Self::NameTooLong => write!(
+                f,
+                "custom app name is longer than {} characters",
+                crate::external_app::MAX_CUSTOM_NAME_CHARS
+            ),
+        }
+    }
 }
 
 /// Specific failure modes for [`crate::site_process`] validation.
@@ -647,6 +689,18 @@ mod tests {
         };
         let _ = CoreError::DuplicateSite { name: "x".into() };
         let _ = CoreError::SiteNotFound { name: "x".into() };
+        for reason in [
+            AppChoiceErrorReason::EmptyId,
+            AppChoiceErrorReason::InvalidTarget,
+            AppChoiceErrorReason::EmptyName,
+            AppChoiceErrorReason::NameTooLong,
+        ] {
+            let error = CoreError::InvalidAppChoice {
+                input: "x".into(),
+                reason,
+            };
+            assert!(error.to_string().contains(&reason.to_string()));
+        }
         let _ = CoreError::InvalidSiteName {
             name: "x".into(),
             reason: SiteNameErrorReason::Empty,

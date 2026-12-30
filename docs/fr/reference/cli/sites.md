@@ -15,6 +15,8 @@ Une arborescence de répertoires est servie de deux façons : **parquez** un ré
 | `yerd root <NAME> <PATH>` | Définit le répertoire servi (racine web) d'un site, relatif à son dossier. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Rétablit la détection automatique de la racine web pour un site. | `yerd root blog --auto` |
 | `yerd migrate <TOOL>` | Importe tous les sites que Herd, Valet, Lerd ou Flock connaît sur cette machine. | `yerd migrate lerd` |
+| `yerd edit [NAME]` | Ouvre le dossier d'un site dans votre éditeur préféré. Sans nom, le site qui contient le dossier courant. | `yerd edit blog` |
+| `yerd term [NAME]` | Ouvre un terminal dans le dossier d'un site avec votre terminal préféré. | `yerd term` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -51,6 +53,44 @@ Yerd détecte automatiquement le répertoire depuis lequel chaque site est servi
 ::: warning À propos de `unpark`
 Le démon enregistre les racines parquées par leur chemin canonique et compare `unpark` à cette chaîne enregistrée **exactement**. `yerd` canonicalise au mieux le chemin que vous saisissez (en résolvant les liens symboliques et les chemins relatifs) pour qu'il corresponde. Si le répertoire a été supprimé du disque, il ne peut pas être canonicalisé : passez alors le chemin enregistré exact. Lancez `yerd list parked` pour voir les chemins canoniques que détient le démon, y compris les racines vides qui ne produisent aucun site et n'apparaissent donc pas dans `yerd sites`.
 :::
+
+## `yerd edit` et `yerd term` {#yerd-edit-and-yerd-term}
+
+```sh
+yerd edit            # the site containing the current directory
+yerd edit blog       # a named site
+yerd term
+yerd term blog
+```
+
+`yerd edit` ouvre le dossier d'un site dans votre éditeur préféré, et `yerd term` y ouvre un terminal avec votre terminal préféré. Les deux utilisent les choix faits dans les [Réglages › Applications externes](../../guide/desktop-app#settings) de l'application de bureau, que le daemon conserve (voir [`[external_apps]`](../configuration#external-apps)) ; aucune commande CLI ne permet de les modifier.
+
+| Argument | Signification |
+| --- | --- |
+| `NAME` | Le site à ouvrir, sans tenir compte de la casse. Sans lui, le site dont le dossier contient le dossier courant (le plus profond quand des sites sont imbriqués). |
+
+L'éditeur est choisi comme pour le bouton **Éditeur** de l'application de bureau : l'éditeur propre au site, puis l'éditeur préféré, puis le meilleur éditeur détecté par Yerd, puis le gestionnaire de fichiers du système. Le terminal est le terminal préféré, ou le terminal par défaut du système s'il n'y en a pas. L'application est lancée sur votre machine par la CLI, détachée de votre shell : fermer le shell ou appuyer sur Ctrl-C la laisse ouverte.
+
+Si une application choisie n'est plus installée, la suivante dans cet ordre s'ouvre et une note sur stderr nomme l'application manquante, par exemple `yerd: Nova n'est pas installé, Zed a donc été utilisé à la place ; choisissez une autre application dans les Réglages`.
+
+Avec `--json`, la commande affiche le site, son dossier, l'application ouverte (`null` pour celle par défaut du système) et l'application manquante, le cas échéant :
+
+```json
+{
+  "site": "blog",
+  "path": "/Users/you/code/blog",
+  "app": "Zed",
+  "missing": null
+}
+```
+
+| Code | Signification |
+| --- | --- |
+| `0` | Ouvert. |
+| `1` | Aucun site ne porte ce nom, le daemon a renvoyé une erreur, ou l'application n'a pas pu démarrer. |
+| `2` | Aucun nom n'a été donné et le dossier courant n'est dans aucun site. |
+| `69` | Le daemon ne tourne pas. |
+| `74` | Autre échec de transport ou d'E/S. |
 
 ## `yerd migrate` {#yerd-migrate}
 

@@ -1769,10 +1769,56 @@ export interface AppLifecycle {
   stopDaemonOnQuit: boolean;
 }
 
-/** Host-detected IDE option returned by `get_installed_ides`. */
-export interface IdeOption {
+/** Which external application preference: the editor or the terminal. */
+export type AppKind = "editor" | "terminal";
+
+/** One host-detected editor or terminal (host command `get_external_apps`). */
+export interface AppOption {
+  /** Catalogue id, such as `phpstorm` or `iterm2`. */
   id: string;
   label: string;
+}
+
+/** The editors and terminals detected on the host, best first. */
+export interface AppsView {
+  editors: AppOption[];
+  terminals: AppOption[];
+}
+
+/**
+ * One stored preference slot (host command `get_external_app_prefs`). A custom
+ * app carries only its name: its path or desktop id stays on the host.
+ */
+export interface PrefView {
+  kind: "system" | "known" | "custom";
+  /** The catalogue id, for `known` only. */
+  id: string | null;
+  /** The app's name; empty for `system`. */
+  label: string;
+  /** Whether the app can be launched on this host. */
+  installed: boolean;
+}
+
+/** Every stored preference slot; `null` is unset (auto, or the default). */
+export interface PrefsView {
+  editor: PrefView | null;
+  terminal: PrefView | null;
+  /** Per-site editor overrides keyed by lowercase site name. */
+  site_editors: Record<string, PrefView>;
+}
+
+/** What an open-in-editor or open-terminal action launched. */
+export interface LaunchOutcome {
+  /** The app launched, or `null` for the system default. */
+  app: string | null;
+  /** A stored choice skipped because it is not installed. */
+  missing: string | null;
+}
+
+/** An installed application entry offered by the Linux app picker. */
+export interface DesktopApp {
+  id: string;
+  name: string;
 }
 
 /**

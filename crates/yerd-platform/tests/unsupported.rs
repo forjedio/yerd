@@ -13,10 +13,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 mod common;
 
+use yerd_core::AppKind;
 use yerd_platform::{
-    ActiveIdeLauncher, ActivePaths, ActivePortBinder, ActiveResolverInstaller, ActiveSystemOpener,
-    ActiveTerminalLauncher, ActiveTrustStore, DetectedIde, IdeLauncher, LaunchTarget, Paths,
-    PlatformError, PortBinder, ResolverInstaller, SystemOpener, TerminalLauncher, TrustStore,
+    pure::external_app::spec_for, ActiveAppLauncher, ActivePaths, ActivePortBinder,
+    ActiveResolverInstaller, ActiveSystemOpener, ActiveTerminalLauncher, ActiveTrustStore,
+    AppLauncher, DetectedApp, LaunchTarget, Paths, PlatformError, PortBinder, ResolverInstaller,
+    SystemOpener, TerminalLauncher, TrustStore,
 };
 
 use common::random_fingerprint;
@@ -102,19 +104,25 @@ fn terminal_launcher_unsupported() {
 
 #[test]
 fn ide_launcher_unsupported() {
-    let launcher = ActiveIdeLauncher;
-    assert!(launcher.detect().is_empty());
-    let ide = DetectedIde {
-        id: "vscode",
-        display_name: "VS Code",
-        launch: LaunchTarget::Cli(std::path::PathBuf::from("/usr/bin/code")),
-    };
-    assert!(matches!(
-        launcher
-            .launch(&ide, std::path::Path::new("/srv/site"))
-            .unwrap_err(),
-        PlatformError::Unsupported { .. }
-    ));
+    let launcher = ActiveAppLauncher;
+    assert!(launcher.detect(AppKind::Editor).is_empty());
+    assert!(launcher.detect(AppKind::Terminal).is_empty());
+    assert!(launcher.desktop_apps().is_empty());
+    assert!(launcher
+        .custom(AppKind::Editor, "/Applications/Nova.app", "Nova")
+        .is_none());
+    for id in ["vscode", "kitty"] {
+        let app = DetectedApp::known(
+            spec_for(id).unwrap(),
+            LaunchTarget::Cli(std::path::PathBuf::from("/usr/bin/app")),
+        );
+        assert!(matches!(
+            launcher
+                .launch(&app, std::path::Path::new("/srv/site"))
+                .unwrap_err(),
+            PlatformError::Unsupported { .. }
+        ));
+    }
 }
 
 #[test]

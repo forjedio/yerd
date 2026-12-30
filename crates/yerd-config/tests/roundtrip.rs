@@ -357,7 +357,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 44\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 44\n"));
+    assert!(s.starts_with("version = 45\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -401,7 +401,7 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 44\n"));
+    assert!(s.starts_with("version = 45\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
 }
 
@@ -413,7 +413,7 @@ fn v40_config_migrates_to_v41_with_no_web_tools() {
     assert_eq!(migrated, Config::from_toml(&v41).unwrap());
     assert!(migrated.web_tools.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 44\n"));
+    assert!(s.starts_with("version = 45\n"));
     assert!(!s.contains("web_tools"), "got: {s}");
 }
 
@@ -471,8 +471,97 @@ fn v41_config_migrates_to_v42_with_no_lan_ports() {
     assert_eq!(migrated, Config::from_toml(&v42).unwrap());
     assert!(migrated.lan_ports.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 44\n"));
+    assert!(s.starts_with("version = 45\n"));
     assert!(!s.contains("lan_ports"), "got: {s}");
+}
+
+#[test]
+fn v44_config_migrates_to_v45_with_empty_external_apps() {
+    let v44 = "version = 44\ntld = \"test\"\n";
+    let migrated = Config::from_toml(v44).unwrap();
+    assert!(migrated.external_apps.is_empty());
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 45\n"));
+    assert!(!s.contains("external_apps"), "got: {s}");
+}
+
+#[test]
+fn external_apps_round_trip_and_canonicalise_site_keys() {
+    let src = "version = 45\n[external_apps.editor]\nkind = \"custom\"\ntarget = \"/Applications/Nova.app\"\nname = \"Nova\"\n[external_apps.terminal]\nkind = \"known\"\nid = \"iterm2\"\n[external_apps.site_editors.\" Blog \"]\nkind = \"known\"\nid = \"zed\"\n[external_apps.site_editors.\" \"]\nkind = \"system\"\n";
+    let c = Config::from_toml(src).unwrap();
+    assert_eq!(
+        c.external_apps.editor,
+        Some(yerd_core::AppChoice::Custom {
+            target: "/Applications/Nova.app".to_owned(),
+            name: "Nova".to_owned(),
+        })
+    );
+    assert_eq!(
+        c.external_apps.terminal,
+        Some(yerd_core::AppChoice::Known {
+            id: "iterm2".to_owned()
+        })
+    );
+    assert_eq!(
+        c.external_apps.site_editors.keys().collect::<Vec<_>>(),
+        vec!["blog"]
+    );
+    let back = Config::from_toml(&c.to_toml().unwrap()).unwrap();
+    assert_eq!(back, c);
+}
+
+#[test]
+fn external_apps_reject_unknown_keys_on_every_variant() {
+    for entry in [
+        "kind = \"system\"\nextra = 1\n",
+        "kind = \"known\"\nid = \"zed\"\nextra = 1\n",
+        "kind = \"custom\"\ntarget = \"/Applications/Nova.app\"\nname = \"Nova\"\nextra = 1\n",
+    ] {
+        let src = format!("version = 45\n[external_apps.editor]\n{entry}");
+        assert!(
+            matches!(
+                Config::from_toml(&src),
+                Err(yerd_config::ConfigError::Parse(_))
+            ),
+            "{entry}"
+        );
+    }
+    let unknown_table = "version = 45\n[external_apps]\nbrowser = 1\n";
+    assert!(matches!(
+        Config::from_toml(unknown_table),
+        Err(yerd_config::ConfigError::Parse(_))
+    ));
+}
+
+#[test]
+fn external_apps_invalid_choices_name_the_slot_and_reason() {
+    use yerd_core::AppChoiceErrorReason;
+    let cases = [
+        (
+            "[external_apps.terminal]\nkind = \"custom\"\ntarget = \"Applications/Nova.app\"\nname = \"Nova\"\n",
+            "external_apps.terminal",
+            AppChoiceErrorReason::InvalidTarget,
+        ),
+        (
+            "[external_apps.editor]\nkind = \"custom\"\ntarget = \"/Applications/Nova.app\"\nname = \"\"\n",
+            "external_apps.editor",
+            AppChoiceErrorReason::EmptyName,
+        ),
+        (
+            "[external_apps.site_editors.blog]\nkind = \"known\"\nid = \"\"\n",
+            "external_apps.site_editors.blog",
+            AppChoiceErrorReason::EmptyId,
+        ),
+    ];
+    for (table, want_slot, want_reason) in cases {
+        let src = format!("version = 45\n{table}");
+        match Config::from_toml(&src) {
+            Err(yerd_config::ConfigError::InvalidExternalApp { slot, reason }) => {
+                assert_eq!((slot.as_str(), reason), (want_slot, want_reason), "{table}");
+            }
+            other => panic!("{table}: unexpected {other:?}"),
+        }
+    }
 }
 
 #[test]

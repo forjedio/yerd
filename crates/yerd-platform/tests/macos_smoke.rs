@@ -13,14 +13,16 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 
+use yerd_core::AppKind;
+
 mod common;
 
 use yerd_platform::{
-    pure::ide_spec::{
-        ide_cli_candidates_macos, mac_app_name_matches, mac_application_locations, IDE_SPECS,
+    pure::external_app::{
+        ide_cli_candidates_macos, mac_app_name_matches, mac_application_locations, spec_for,
     },
-    ActiveIdeLauncher, ActivePaths, ActivePortBinder, ActiveResolverInstaller, ActiveTrustStore,
-    IdeLauncher, Paths, PlatformError, PortBinder, ResolverInstaller, TrustStore,
+    ActiveAppLauncher, ActivePaths, ActivePortBinder, ActiveResolverInstaller, ActiveTrustStore,
+    AppLauncher, Paths, PlatformError, PortBinder, ResolverInstaller, TrustStore,
 };
 
 use common::random_fingerprint;
@@ -31,18 +33,19 @@ fn loopback(port: u16) -> SocketAddr {
 
 #[test]
 fn ide_launcher_smoke_returns_known_unique_rank_sorted_ides() {
-    let detected = ActiveIdeLauncher.detect();
-    let mut seen: Vec<&str> = Vec::new();
-    let mut previous_rank = 0u8;
-    for ide in &detected {
-        let spec = IDE_SPECS
-            .iter()
-            .find(|spec| spec.id == ide.id)
-            .expect("every detected id must exist in IDE_SPECS");
-        assert!(!seen.contains(&ide.id), "duplicate detected id {}", ide.id);
-        assert!(spec.rank >= previous_rank, "detection must be rank sorted");
-        previous_rank = spec.rank;
-        seen.push(ide.id);
+    for kind in [AppKind::Editor, AppKind::Terminal] {
+        let detected = ActiveAppLauncher.detect(kind);
+        let mut seen: Vec<&str> = Vec::new();
+        let mut previous_rank = 0u8;
+        for app in &detected {
+            let id = app.id.as_str();
+            let spec = spec_for(id).expect("every detected id must exist in APP_SPECS");
+            assert_eq!(spec.kind, kind, "{id} detected under the wrong kind");
+            assert!(!seen.contains(&id), "duplicate detected id {id}");
+            assert!(spec.rank >= previous_rank, "detection must be rank sorted");
+            previous_rank = spec.rank;
+            seen.push(id);
+        }
     }
 }
 
