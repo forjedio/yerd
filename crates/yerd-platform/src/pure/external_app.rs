@@ -650,18 +650,71 @@ fn desktop_exec_matches(id: &str, exec: &str) -> bool {
 /// The `[Desktop Entry]` fields Yerd reads from an application entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DesktopEntry {
-    /// The untranslated `Name`.
+    /// The untranslated `Name`, with string escapes decoded.
     pub name: Option<String>,
-    /// The raw `Exec` line.
+    /// The `Exec` line, with string escapes decoded.
     pub exec: Option<String>,
+    /// The `Icon` name or path.
+    pub icon: Option<String>,
     /// `NoDisplay=true`: the entry is not meant for menus.
     pub no_display: bool,
     /// `Hidden=true`: the entry counts as deleted.
     pub hidden: bool,
 }
 
+impl DesktopEntry {
+    /// The values `Exec` field codes expand to, for the entry read from
+    /// `desktop_file` when that path is known.
+    #[must_use]
+    pub fn exec_context<'a>(&'a self, desktop_file: Option<&'a Path>) -> ExecContext<'a> {
+        ExecContext {
+            name: self.name.as_deref(),
+            icon: self.icon.as_deref().filter(|icon| !icon.is_empty()),
+            desktop_file,
+        }
+    }
+}
+
+/// What the `%c`, `%i` and `%k` field codes of an `Exec` line expand to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExecContext<'a> {
+    /// The entry's `Name`, for `%c`.
+    pub name: Option<&'a str>,
+    /// The entry's `Icon`, for `%i`.
+    pub icon: Option<&'a str>,
+    /// The desktop file's location, for `%k`.
+    pub desktop_file: Option<&'a Path>,
+}
+
+/// Decode the string-value escapes of the desktop entry spec: `\s`, `\n`,
+/// `\t`, `\r` and `\\`. Any other backslash pair is kept as written, so the
+/// `Exec` quoting rules still see it.
+fn decode_escapes(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('\\') | None => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+        }
+    }
+    out
+}
+
 /// Parse the `[Desktop Entry]` group of a desktop file. Returns `None` unless
-/// it declares `Type=Application`. Other groups (actions) are ignored.
+/// it declares `Type=Application`. Other groups (actions) are ignored. String
+/// escapes in `Name`, `Exec` and `Icon` are decoded.
 #[must_use]
 pub fn parse_desktop_entry(text: &str) -> Option<DesktopEntry> {
     let mut in_desktop_entry = false;
@@ -683,8 +736,9 @@ pub fn parse_desktop_entry(text: &str) -> Option<DesktopEntry> {
         let value = value.trim();
         match key.trim() {
             "Type" => is_application = value == "Application",
-            "Name" => entry.name = Some(value.to_owned()),
-            "Exec" => entry.exec = Some(value.to_owned()),
+            "Name" => entry.name = Some(decode_escapes(value)),
+            "Exec" => entry.exec = Some(decode_escapes(value)),
+            "Icon" => entry.icon = Some(decode_escapes(value)),
             "NoDisplay" => entry.no_display = value == "true",
             "Hidden" => entry.hidden = value == "true",
             _ => {}
@@ -711,11 +765,10 @@ pub fn desktop_entry_matches(id: &str, file_name: &str, text: &str) -> bool {
             .is_some_and(|value| desktop_exec_matches(id, value))
 }
 
-/// Desktop-entry field codes that expand to file, URL or icon arguments. Yerd
-/// passes none of them, so they are dropped.
-const FIELD_CODES: &[char] = &[
-    'f', 'F', 'u', 'U', 'd', 'D', 'n', 'N', 'i', 'c', 'k', 'v', 'm',
-];
+/// Desktop-entry field codes for file and URL arguments, plus deprecated ones.
+/// Yerd passes no files, so they are dropped. `%i` is here for when it sits
+/// inside a longer argument, where it can't expand to its two arguments.
+const DROPPED_FIELD_CODES: &[char] = &['f', 'F', 'u', 'U', 'd', 'D', 'n', 'N', 'i', 'v', 'm'];
 
 fn split_exec(exec: &str) -> Vec<String> {
     let mut args = Vec::new();
@@ -749,7 +802,13 @@ fn split_exec(exec: &str) -> Vec<String> {
     args
 }
 
-fn expand_field_codes(arg: &str) -> Option<String> {
+fn expand_field_codes(arg: &str, context: &ExecContext<'_>) -> Vec<String> {
+    if arg == "%i" {
+        return context
+            .icon
+            .map(|icon| vec!["--icon".to_owned(), icon.to_owned()])
+            .unwrap_or_default();
+    }
     let mut out = String::new();
     let mut had_code = false;
     let mut chars = arg.chars();
@@ -760,7 +819,17 @@ fn expand_field_codes(arg: &str) -> Option<String> {
         }
         match chars.next() {
             Some('%') | None => out.push('%'),
-            Some(code) if FIELD_CODES.contains(&code) => had_code = true,
+            Some('c') => {
+                had_code = true;
+                out.push_str(context.name.unwrap_or_default());
+            }
+            Some('k') => {
+                had_code = true;
+                if let Some(path) = context.desktop_file {
+                    out.push_str(&path.to_string_lossy());
+                }
+            }
+            Some(code) if DROPPED_FIELD_CODES.contains(&code) => had_code = true,
             Some(other) => {
                 out.push('%');
                 out.push(other);
@@ -768,20 +837,23 @@ fn expand_field_codes(arg: &str) -> Option<String> {
         }
     }
     if had_code && out.is_empty() {
-        None
+        Vec::new()
     } else {
-        Some(out)
+        vec![out]
     }
 }
 
-/// Split a desktop-entry `Exec` value into argv: double-quoted arguments may
-/// contain spaces and backslash escapes, the file and URL field codes
-/// (`%f %F %u %U` and the rest) are dropped, and `%%` becomes `%`.
+/// Split a decoded desktop-entry `Exec` value into argv. Double-quoted
+/// arguments may contain spaces and backslash escapes. `%c` becomes the entry
+/// name, `%k` the desktop file's path and a standalone `%i` becomes
+/// `--icon <Icon>`; each is dropped when its value is unknown. The file and URL
+/// codes (`%f %F %u %U` and the deprecated ones) are dropped, and `%%` becomes
+/// `%`.
 #[must_use]
-pub fn desktop_exec_argv(exec: &str) -> Vec<String> {
+pub fn desktop_exec_argv(exec: &str, context: &ExecContext<'_>) -> Vec<String> {
     split_exec(exec)
         .iter()
-        .filter_map(|arg| expand_field_codes(arg))
+        .flat_map(|arg| expand_field_codes(arg, context))
         .collect()
 }
 
@@ -799,8 +871,12 @@ const WINDOW_SELECTION_FLAGS: &[&str] = &["--window", "--tab", "--new-window", "
 /// line is left untouched, since its arguments may be a subcommand or a
 /// command to run that the folder arguments would break.
 #[must_use]
-pub fn linux_custom_terminal_command(exec: &str, dir: &Path) -> Option<(String, Vec<OsString>)> {
-    let words = desktop_exec_argv(exec);
+pub fn linux_custom_terminal_command(
+    exec: &str,
+    context: &ExecContext<'_>,
+    dir: &Path,
+) -> Option<(String, Vec<OsString>)> {
+    let words = desktop_exec_argv(exec, context);
     let (program, rest) = words.split_first()?;
     let appended = linux_terminal_cwd_args(program)
         .filter(|cwd| cwd_args_appendable(*cwd, rest))
@@ -1459,6 +1535,7 @@ mod tests {
             Some(DesktopEntry {
                 name: Some("Ptyxis".to_owned()),
                 exec: Some("ptyxis --new-window".to_owned()),
+                icon: None,
                 no_display: true,
                 hidden: false,
             })
@@ -1557,7 +1634,7 @@ mod tests {
             ("%F", None),
         ];
         for (exec, expected) in cases {
-            let actual = linux_custom_terminal_command(exec, dir);
+            let actual = linux_custom_terminal_command(exec, &ExecContext::default(), dir);
             let expected = expected.as_ref().map(|(program, args)| {
                 (
                     (*program).to_owned(),
@@ -1602,13 +1679,70 @@ mod tests {
             ),
             ("printf 100%% %F", vec!["printf", "100%"]),
             ("term \"say \\\"hi\\\"\"", vec!["term", "say \"hi\""]),
-            ("app --icon %i %c %k", vec!["app", "--icon"]),
+            ("app %i %c %k", vec!["app"]),
             ("app --file=%f", vec!["app", "--file="]),
             ("  spaced   out  ", vec!["spaced", "out"]),
             ("", vec![]),
         ];
         for (exec, expected) in cases {
-            assert_eq!(desktop_exec_argv(exec), expected, "exec: {exec}");
+            assert_eq!(
+                desktop_exec_argv(exec, &ExecContext::default()),
+                expected,
+                "exec: {exec}"
+            );
+        }
+    }
+
+    #[test]
+    fn desktop_exec_argv_expands_name_icon_and_location() {
+        let context = ExecContext {
+            name: Some("My Term"),
+            icon: Some("my-term"),
+            desktop_file: Some(Path::new("/usr/share/applications/my.desktop")),
+        };
+        let cases = [
+            (
+                "term %i --title %c %k",
+                vec![
+                    "term",
+                    "--icon",
+                    "my-term",
+                    "--title",
+                    "My Term",
+                    "/usr/share/applications/my.desktop",
+                ],
+            ),
+            ("term --class=%c", vec!["term", "--class=My Term"]),
+            ("term --x%i", vec!["term", "--x"]),
+        ];
+        for (exec, expected) in cases {
+            assert_eq!(desktop_exec_argv(exec, &context), expected, "exec: {exec}");
+        }
+    }
+
+    #[test]
+    fn desktop_file_text_becomes_argv_with_escapes_decoded() {
+        let cases = [
+            (
+                "Exec=\"/opt/My\\sTerm/term\" --title %c\nName=Tab\\tTerm\n",
+                vec!["/opt/My Term/term", "--title", "Tab\tTerm"],
+            ),
+            (
+                "Exec=term \"a\\\\\\\\b\" plain\\\\x\n",
+                vec!["term", "a\\b", "plain\\x"],
+            ),
+            (
+                "Exec=term %i\nIcon=utilities\\sterminal\n",
+                vec!["term", "--icon", "utilities terminal"],
+            ),
+            ("Exec=term %i %k\nIcon=\n", vec!["term", "/apps/t.desktop"]),
+        ];
+        for (body, expected) in cases {
+            let text = format!("[Desktop Entry]\nType=Application\n{body}");
+            let entry = parse_desktop_entry(&text).unwrap();
+            let context = entry.exec_context(Some(Path::new("/apps/t.desktop")));
+            let argv = desktop_exec_argv(entry.exec.as_deref().unwrap(), &context);
+            assert_eq!(argv, expected, "{body}");
         }
     }
 

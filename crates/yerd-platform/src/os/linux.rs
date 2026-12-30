@@ -429,10 +429,13 @@ fn desktop_apps_in(roots: &[PathBuf]) -> Vec<DesktopApp> {
 fn launch_custom_terminal(desktop_entry: &Path, dir: &Path) -> std::io::Result<()> {
     let invalid = |message: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, message);
     let text = fs::read_to_string(desktop_entry)?;
-    let exec = parse_desktop_entry(&text)
-        .and_then(|entry| entry.exec)
+    let entry = parse_desktop_entry(&text).ok_or_else(|| invalid("not an application entry"))?;
+    let exec = entry
+        .exec
+        .as_deref()
         .ok_or_else(|| invalid("desktop entry has no Exec line"))?;
-    let (program, arguments) = linux_custom_terminal_command(&exec, dir)
+    let context = entry.exec_context(Some(desktop_entry));
+    let (program, arguments) = linux_custom_terminal_command(exec, &context, dir)
         .ok_or_else(|| invalid("desktop entry has an empty Exec line"))?;
     let mut command = Command::new(&program);
     command.args(arguments).current_dir(dir);

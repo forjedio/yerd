@@ -534,22 +534,33 @@ fn external_apps_reject_unknown_keys_on_every_variant() {
 }
 
 #[test]
-fn external_apps_invalid_choices_fail_validation() {
-    for entry in [
-        "kind = \"custom\"\ntarget = \"Applications/Nova.app\"\nname = \"Nova\"\n",
-        "kind = \"custom\"\ntarget = \"/Applications/Nova.app\"\nname = \"\"\n",
-        "kind = \"known\"\nid = \"\"\n",
-    ] {
-        let src = format!("version = 45\n[external_apps.terminal]\n{entry}");
-        assert!(
-            matches!(
-                Config::from_toml(&src),
-                Err(yerd_config::ConfigError::Validate {
-                    reason: yerd_config::ValidateErrorReason::ExternalAppInvalid,
-                })
-            ),
-            "{entry}"
-        );
+fn external_apps_invalid_choices_name_the_slot_and_reason() {
+    use yerd_core::AppChoiceErrorReason;
+    let cases = [
+        (
+            "[external_apps.terminal]\nkind = \"custom\"\ntarget = \"Applications/Nova.app\"\nname = \"Nova\"\n",
+            "external_apps.terminal",
+            AppChoiceErrorReason::InvalidTarget,
+        ),
+        (
+            "[external_apps.editor]\nkind = \"custom\"\ntarget = \"/Applications/Nova.app\"\nname = \"\"\n",
+            "external_apps.editor",
+            AppChoiceErrorReason::EmptyName,
+        ),
+        (
+            "[external_apps.site_editors.blog]\nkind = \"known\"\nid = \"\"\n",
+            "external_apps.site_editors.blog",
+            AppChoiceErrorReason::EmptyId,
+        ),
+    ];
+    for (table, want_slot, want_reason) in cases {
+        let src = format!("version = 45\n{table}");
+        match Config::from_toml(&src) {
+            Err(yerd_config::ConfigError::InvalidExternalApp { slot, reason }) => {
+                assert_eq!((slot.as_str(), reason), (want_slot, want_reason), "{table}");
+            }
+            other => panic!("{table}: unexpected {other:?}"),
+        }
     }
 }
 

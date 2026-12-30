@@ -138,14 +138,20 @@ function changeIde(value: string): void {
   if (props.site) void editor.changeIde(props.site, value);
 }
 
-const idePickerOpen = ref(false);
+/** The site the Linux app picker was opened for, captured at open so a pick
+ *  made after the inspector moved on still lands on that site. */
+const idePickerSite = ref<string | null>(null);
 
 /** "Choose another app…": the bundle dialog on macOS, the application list on
  *  Linux. */
 function chooseIde(): void {
   if (!props.site) return;
   if (isMac.value) void editor.chooseBundle(props.site);
-  else if (isLinux.value) idePickerOpen.value = true;
+  else if (isLinux.value) idePickerSite.value = props.site.name;
+}
+
+function onIdePickerOpen(open: boolean): void {
+  if (!open) idePickerSite.value = null;
 }
 
 onMounted(() => {
@@ -275,10 +281,11 @@ onMounted(() => {
             @choose-ide="chooseIde"
           />
           <DesktopAppPickerDialog
-            v-if="idePickerOpen"
-            v-model:open="idePickerOpen"
+            v-if="idePickerSite !== null"
+            :open="idePickerSite !== null"
             kind="editor"
-            :site="site.name"
+            :site="idePickerSite"
+            @update:open="onIdePickerOpen"
             @chosen="editor.reload()"
           />
         </div>

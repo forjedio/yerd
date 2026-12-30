@@ -19,36 +19,52 @@ use yerd_platform::{
 use crate::map::Rendered;
 use crate::transport;
 
-/// Run `yerd edit` (`kind` = editor) or `yerd term` (`kind` = terminal).
+/// Run `yerd edit` (`kind` = editor) or `yerd term` (`kind` = terminal). The
+/// filesystem lookup, detection and launch run on blocking threads; only the
+/// daemon exchanges stay on the async runtime.
 pub async fn run(kind: AppKind, site: Option<&str>, json: bool) -> ExitCode {
     let sites = match transport::exchange(&Request::ListSites).await {
         Ok(Response::Sites { sites }) => sites,
         other => return report_failure(other),
     };
-    let cwd = std::env::current_dir().ok();
-    let (name, dir) = match locate(&sites, site, cwd.as_deref()) {
-        Ok(found) => found,
-        Err(rendered) => return print(&rendered),
+    let wanted = site.map(str::to_owned);
+    let located = tokio::task::spawn_blocking(move || {
+        let cwd = std::env::current_dir().ok();
+        locate(&sites, wanted.as_deref(), cwd.as_deref())
+    })
+    .await;
+    let (name, dir) = match located {
+        Ok(Ok(found)) => found,
+        Ok(Err(rendered)) => return print(&rendered),
+        Err(_) => return unexpected(),
     };
     let prefs = match transport::exchange(&Request::GetExternalApps).await {
         Ok(Response::ExternalApps { prefs }) => *prefs,
         other => return report_failure(other),
     };
-    print(&launch(
-        kind,
-        &name,
-        &dir,
-        &prefs,
-        json,
-        &yerd_platform::ActiveAppLauncher::new(),
-        &yerd_platform::ActiveTerminalLauncher::new(),
-        &yerd_platform::ActiveSystemOpener::new(),
-    ))
+    let launched = tokio::task::spawn_blocking(move || {
+        launch(
+            kind,
+            &name,
+            &dir,
+            &prefs,
+            json,
+            &yerd_platform::ActiveAppLauncher::new(),
+            &yerd_platform::ActiveTerminalLauncher::new(),
+            &yerd_platform::ActiveSystemOpener::new(),
+        )
+    })
+    .await;
+    match launched {
+        Ok(rendered) => print(&rendered),
+        Err(_) => unexpected(),
+    }
 }
 
 /// The named site (matched case-insensitively), or the site containing `cwd`,
 /// with its document root. An unknown name exits 1; a directory outside every
-/// site exits 2.
+/// site exits 2. Paths are canonicalized on the filesystem, so call this off
+/// the async runtime.
 ///
 /// # Errors
 /// The rendered message and exit code when no site matches.
@@ -57,20 +73,38 @@ pub fn locate(
     name: Option<&str>,
     cwd: Option<&Path>,
 ) -> Result<(String, PathBuf), Rendered> {
+    locate_with(sites, name, cwd, |path| std::fs::canonicalize(path).ok())
+}
+
+/// [`locate`] with the canonicalization injected, so the selection is tested
+/// without a filesystem. A path `canonicalize` can't resolve matches nothing.
+///
+/// # Errors
+/// The rendered message and exit code when no site matches.
+pub fn locate_with(
+    sites: &[SiteEntry],
+    name: Option<&str>,
+    cwd: Option<&Path>,
+    canonicalize: impl Fn(&Path) -> Option<PathBuf>,
+) -> Result<(String, PathBuf), Rendered> {
     let found = if let Some(wanted) = name {
         sites
             .iter()
             .find(|entry| entry.site.name().eq_ignore_ascii_case(wanted))
             .ok_or_else(|| failure(crate::t!("cli-open-unknown-site", site = wanted), 1))?
     } else {
-        let here = cwd.and_then(|dir| {
-            crate::tinker_cmd::site_containing(
-                sites
-                    .iter()
-                    .map(|entry| (entry.site.name(), entry.site.document_root())),
-                dir,
-            )
-        });
+        let roots: Vec<(String, PathBuf)> = sites
+            .iter()
+            .filter_map(|entry| {
+                Some((
+                    entry.site.name().to_owned(),
+                    canonicalize(entry.site.document_root())?,
+                ))
+            })
+            .collect();
+        let here = cwd
+            .and_then(&canonicalize)
+            .and_then(|dir| crate::tinker_cmd::site_for_dir(&roots, &dir).map(str::to_owned));
         here.and_then(|here| sites.iter().find(|entry| entry.site.name() == here))
             .ok_or_else(|| failure(crate::t!("cli-open-no-site-here"), 2))?
     };
@@ -186,15 +220,18 @@ fn report_failure(reply: Result<Response, crate::ClientError>) -> ExitCode {
             eprintln!("yerd: {message}");
             ExitCode::from(1)
         }
-        Ok(_) => {
-            eprintln!("yerd: {}", crate::t!("cli-open-unexpected"));
-            ExitCode::from(74)
-        }
+        Ok(_) => unexpected(),
         Err(e) => {
             eprintln!("yerd: {}", e.user_message());
             ExitCode::from(if e.is_daemon_down() { 69 } else { 74 })
         }
     }
+}
+
+/// An unexpected daemon reply or a failed blocking task: exit 74.
+fn unexpected() -> ExitCode {
+    eprintln!("yerd: {}", crate::t!("cli-open-unexpected"));
+    ExitCode::from(74)
 }
 
 fn print(r: &Rendered) -> ExitCode {
@@ -267,19 +304,35 @@ mod tests {
     }
 
     #[test]
-    fn locate_finds_the_site_containing_the_directory() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("blog");
-        std::fs::create_dir_all(root.join("routes")).unwrap();
-        std::fs::create_dir_all(tmp.path().join("elsewhere")).unwrap();
-        let sites = vec![site_entry("blog", &root)];
+    fn locate_finds_the_deepest_site_containing_the_directory() {
+        let sites = vec![
+            site_entry("blog", Path::new("/link/blog")),
+            site_entry("docs", Path::new("/srv/blog/docs")),
+            site_entry("gone", Path::new("/missing/gone")),
+        ];
+        let canonicalize = |path: &Path| -> Option<PathBuf> {
+            if path.starts_with("/missing") {
+                return None;
+            }
+            Some(match path.strip_prefix("/link") {
+                Ok(rest) => Path::new("/srv").join(rest),
+                Err(_) => path.to_path_buf(),
+            })
+        };
 
-        let (name, dir) = locate(&sites, None, Some(&root.join("routes"))).unwrap();
-        assert_eq!((name.as_str(), dir), ("blog", root.clone()));
-
-        let outside = locate(&sites, None, Some(&tmp.path().join("elsewhere"))).unwrap_err();
-        assert_eq!(outside.code, 2);
-        assert_eq!(locate(&sites, None, None).unwrap_err().code, 2);
+        let cases = [
+            (Some("/link/blog/routes"), Ok("blog")),
+            (Some("/srv/blog/docs/guide"), Ok("docs")),
+            (Some("/srv/elsewhere"), Err(2)),
+            (Some("/missing/gone"), Err(2)),
+            (None, Err(2)),
+        ];
+        for (cwd, want) in cases {
+            let got = locate_with(&sites, None, cwd.map(Path::new), canonicalize)
+                .map(|(name, _)| name)
+                .map_err(|rendered| rendered.code);
+            assert_eq!(got.as_deref().map_err(|code| *code), want, "{cwd:?}");
+        }
     }
 
     #[test]

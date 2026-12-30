@@ -1658,16 +1658,26 @@ fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
 }
 
 /// `[external_apps]`: every stored choice has a valid shape. Site keys are not
-/// checked against live sites, matching `[favourites]`.
+/// checked against live sites, matching `[favourites]`. The error names the
+/// slot, such as `external_apps.editor` or `external_apps.site_editors.blog`.
 fn validate_external_apps(c: &Config) -> Result<(), ConfigError> {
     let prefs = &c.external_apps;
-    prefs
-        .editor
+    let globals = [("editor", &prefs.editor), ("terminal", &prefs.terminal)]
+        .into_iter()
+        .filter_map(|(slot, choice)| Some((format!("external_apps.{slot}"), choice.as_ref()?)));
+    let sites = prefs
+        .site_editors
         .iter()
-        .chain(prefs.terminal.iter())
-        .chain(prefs.site_editors.values())
-        .try_for_each(yerd_core::AppChoice::validate)
-        .map_err(|_| ve(ValidateErrorReason::ExternalAppInvalid))
+        .map(|(site, choice)| (format!("external_apps.site_editors.{site}"), choice));
+    globals
+        .chain(sites)
+        .try_for_each(|(slot, choice)| match choice.validate() {
+            Ok(()) => Ok(()),
+            Err(yerd_core::CoreError::InvalidAppChoice { reason, .. }) => {
+                Err(ConfigError::InvalidExternalApp { slot, reason })
+            }
+            Err(other) => Err(ConfigError::Core(other)),
+        })
 }
 
 /// `[lan_ports]`: linked keys name a `[[linked]]` site, every port is

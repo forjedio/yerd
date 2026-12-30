@@ -611,6 +611,19 @@ describe("SiteInspector menu", () => {
     expect(getExternalAppPrefs).toHaveBeenCalledTimes(2);
   });
 
+  it("stores a Linux pick for the site the picker was opened for", async () => {
+    listDesktopApps.mockResolvedValue([{ id: "org.kde.kate.desktop", name: "Kate" }]);
+    const w = mountInspector(site(), {}, {}, { DialogPortal: Pass });
+    await flushPromises();
+    await w.get('[data-testid="choose-ide"]').trigger("click");
+    await flushPromises();
+    await w.setProps({ site: site({ name: "shop", document_root: "/srv/shop" }) });
+    await flushPromises();
+    await w.get('[data-desktop-app="org.kde.kate.desktop"]').trigger("click");
+    await flushPromises();
+    expect(setDesktopApp).toHaveBeenCalledWith("editor", "blog", "org.kde.kate.desktop");
+  });
+
   it("picks a bundle on macOS from Choose another app", async () => {
     hostPlatform.value = "macos";
     const w = mountInspector();

@@ -122,6 +122,26 @@ describe("ExternalAppsCard", () => {
     expect(mocks.getExternalAppPrefs).toHaveBeenCalledTimes(3);
   });
 
+  it("ignores a preferences read superseded by a newer one", async () => {
+    let releaseFirst!: (value: PrefsView) => void;
+    mocks.getExternalAppPrefs.mockReturnValueOnce(
+      new Promise<PrefsView>((resolve) => {
+        releaseFirst = resolve;
+      }),
+    );
+    mocks.getExternalAppPrefs.mockResolvedValue(
+      prefs({ kind: "known", id: "phpstorm", label: "PhpStorm", installed: true }),
+    );
+    const w = await mountCard();
+    await select(w, "editor").setValue("phpstorm");
+    await flushPromises();
+    expect(select(w, "editor").element.value).toBe("phpstorm");
+
+    releaseFirst(prefs());
+    await flushPromises();
+    expect(select(w, "editor").element.value).toBe("phpstorm");
+  });
+
   it("rolls a failed change back and toasts", async () => {
     mocks.setExternalApp.mockRejectedValue(new Error("daemon said no"));
     const w = await mountCard();

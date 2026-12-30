@@ -50,7 +50,7 @@ kind = "system"
 
 **Migration from v44:** bare version bump - the table reads as empty when absent.
 
-**To downgrade to v44:** stop the daemon, delete the `[external_apps.*]` tables, and change `version = 45` to `version = 44` (a v44 daemon rejects the unknown table under `deny_unknown_fields`).
+**To downgrade to v44:** stop the daemon, delete the whole `external_apps` table (an explicit `[external_apps]` header if there is one, and every `[external_apps.*]` table under it, such as `[external_apps.editor]`, `[external_apps.terminal]` and `[external_apps.site_editors.*]`), and change `version = 45` to `version = 44` (a v44 daemon rejects the unknown table under `deny_unknown_fields`).
 
 ### v44
 

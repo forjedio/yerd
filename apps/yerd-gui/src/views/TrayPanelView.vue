@@ -106,8 +106,10 @@ async function openEditor(site: SiteEntry): Promise<void> {
   if (await openSiteInEditor(site.name)) recent.value = rememberRecent(recent.value, site.name);
 }
 
-/** A fallback toast must stay visible, so the panel only hides when the
- *  preferred terminal opened. */
+/** The panel is hidden explicitly only when the preferred terminal opened.
+ *  After a fallback it is left to the native blur handler, which usually hides
+ *  it once the fallback terminal takes focus, so the toast may not stay in
+ *  view; Settings' "(not installed)" marker is the lasting signal. */
 async function openTerminal(site: SiteEntry): Promise<void> {
   const outcome = await openTerminalAt(site.document_root, t("sites.inspector.openTerminalFailed"));
   if (!outcome) return;

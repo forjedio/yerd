@@ -15,8 +15,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::error::{AppChoiceErrorReason, CoreError};
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 /// Longest accepted custom-app display name, in characters.
 pub const MAX_CUSTOM_NAME_CHARS: usize = 128;
@@ -72,23 +72,6 @@ pub enum CustomTarget<'a> {
     DesktopId(&'a str),
 }
 
-/// Why an [`AppChoice`] was rejected.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum AppChoiceError {
-    /// A catalogue choice had an empty id.
-    #[error("app id must not be empty")]
-    EmptyId,
-    /// A custom target is neither an absolute `.app` path nor a desktop-file id.
-    #[error("custom app target {0:?} must be an absolute .app path or a .desktop id")]
-    InvalidTarget(String),
-    /// A custom app name was empty.
-    #[error("custom app name must not be empty")]
-    EmptyName,
-    /// A custom app name was longer than [`MAX_CUSTOM_NAME_CHARS`].
-    #[error("custom app name is longer than {MAX_CUSTOM_NAME_CHARS} characters")]
-    NameTooLong,
-}
-
 impl AppChoice {
     /// The resolvable form of a custom target, or `None` for any other choice
     /// or a target of neither shape.
@@ -103,14 +86,16 @@ impl AppChoice {
     /// Check the choice's shape.
     ///
     /// # Errors
-    /// [`AppChoiceError`] naming the first rule the choice breaks.
-    pub fn validate(&self) -> Result<(), AppChoiceError> {
+    /// [`CoreError::InvalidAppChoice`] naming the first rule the choice breaks.
+    pub fn validate(&self) -> Result<(), CoreError> {
         match self {
-            Self::Known { id } if id.trim().is_empty() => Err(AppChoiceError::EmptyId),
+            Self::Known { id } if id.trim().is_empty() => {
+                Err(invalid(id, AppChoiceErrorReason::EmptyId))
+            }
             Self::System | Self::Known { .. } => Ok(()),
             Self::Custom { target, name } => {
                 if classify_custom_target(target).is_none() {
-                    return Err(AppChoiceError::InvalidTarget(target.clone()));
+                    return Err(invalid(target, AppChoiceErrorReason::InvalidTarget));
                 }
                 validate_custom_name(name)
             }
@@ -122,15 +107,23 @@ impl AppChoice {
 /// [`MAX_CUSTOM_NAME_CHARS`] characters.
 ///
 /// # Errors
-/// [`AppChoiceError::EmptyName`] or [`AppChoiceError::NameTooLong`].
-pub fn validate_custom_name(name: &str) -> Result<(), AppChoiceError> {
+/// [`CoreError::InvalidAppChoice`] with [`AppChoiceErrorReason::EmptyName`] or
+/// [`AppChoiceErrorReason::NameTooLong`].
+pub fn validate_custom_name(name: &str) -> Result<(), CoreError> {
     if name.trim().is_empty() {
-        return Err(AppChoiceError::EmptyName);
+        return Err(invalid(name, AppChoiceErrorReason::EmptyName));
     }
     if name.chars().count() > MAX_CUSTOM_NAME_CHARS {
-        return Err(AppChoiceError::NameTooLong);
+        return Err(invalid(name, AppChoiceErrorReason::NameTooLong));
     }
     Ok(())
+}
+
+fn invalid(input: &str, reason: AppChoiceErrorReason) -> CoreError {
+    CoreError::InvalidAppChoice {
+        input: input.to_owned(),
+        reason,
+    }
 }
 
 /// Whether `id` has the shape of a desktop-file id: no `/`, and a non-empty
@@ -217,49 +210,48 @@ mod tests {
             ),
             (
                 AppChoice::Known { id: String::new() },
-                Err(AppChoiceError::EmptyId),
+                Err(AppChoiceErrorReason::EmptyId),
             ),
             (custom("/Applications/Nova.app", "Nova"), Ok(())),
             (custom("/Applications/Nova.APP", "Nova"), Ok(())),
             (custom("org.gnome.Ptyxis.desktop", "Ptyxis"), Ok(())),
             (
                 custom("Applications/Nova.app", "Nova"),
-                Err(AppChoiceError::InvalidTarget(
-                    "Applications/Nova.app".to_owned(),
-                )),
+                Err(AppChoiceErrorReason::InvalidTarget),
             ),
             (
                 custom("foo.desktop/x", "Foo"),
-                Err(AppChoiceError::InvalidTarget("foo.desktop/x".to_owned())),
+                Err(AppChoiceErrorReason::InvalidTarget),
             ),
             (
                 custom("foo.txt", "Foo"),
-                Err(AppChoiceError::InvalidTarget("foo.txt".to_owned())),
+                Err(AppChoiceErrorReason::InvalidTarget),
             ),
             (
                 custom(".desktop", "Foo"),
-                Err(AppChoiceError::InvalidTarget(".desktop".to_owned())),
+                Err(AppChoiceErrorReason::InvalidTarget),
             ),
-            (
-                custom("", "Foo"),
-                Err(AppChoiceError::InvalidTarget(String::new())),
-            ),
+            (custom("", "Foo"), Err(AppChoiceErrorReason::InvalidTarget)),
             (
                 custom("/Applications/Nova.app", ""),
-                Err(AppChoiceError::EmptyName),
+                Err(AppChoiceErrorReason::EmptyName),
             ),
             (
                 custom("/Applications/Nova.app", "   "),
-                Err(AppChoiceError::EmptyName),
+                Err(AppChoiceErrorReason::EmptyName),
             ),
             (custom("/Applications/Nova.app", &max_name), Ok(())),
             (
                 custom("/Applications/Nova.app", &long_name),
-                Err(AppChoiceError::NameTooLong),
+                Err(AppChoiceErrorReason::NameTooLong),
             ),
         ];
         for (choice, expected) in cases {
-            assert_eq!(choice.validate(), expected, "{choice:?}");
+            let got = choice.validate().map_err(|error| match error {
+                CoreError::InvalidAppChoice { reason, .. } => reason,
+                other => panic!("unexpected error {other:?}"),
+            });
+            assert_eq!(got, expected, "{choice:?}");
         }
     }
 

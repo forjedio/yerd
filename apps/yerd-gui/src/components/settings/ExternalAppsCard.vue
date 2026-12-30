@@ -59,11 +59,19 @@ const rows = computed(() =>
   }),
 );
 
+let prefsRequestId = 0;
+
+/** Read the stored preferences. Only the newest request may publish, so a slow
+ *  read that started before a later write can't show stale values. */
 async function loadPrefs(): Promise<void> {
+  const requestId = ++prefsRequestId;
   try {
-    prefs.value = await getExternalAppPrefs();
+    const next = await getExternalAppPrefs();
+    if (requestId === prefsRequestId) prefs.value = next;
   } catch (e) {
-    toast.error(t("settings.externalApps.errors.load"), (e as IpcError).message);
+    if (requestId === prefsRequestId) {
+      toast.error(t("settings.externalApps.errors.load"), (e as IpcError).message);
+    }
   }
 }
 

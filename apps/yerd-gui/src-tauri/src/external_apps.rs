@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -144,18 +145,39 @@ fn keep_present(apps: Vec<DetectedApp>, exists: impl Fn(&Path) -> bool) -> Vec<D
         .collect()
 }
 
-/// The most recent host detection, so a launch never re-scans and launch paths
-/// stay host-side.
-static DETECTED: Mutex<Option<DetectedLists>> = Mutex::new(None);
+/// The most recent host detection with the sequence number of the scan that
+/// produced it, so a launch never re-scans and launch paths stay host-side.
+static DETECTED: Mutex<Option<(u64, DetectedLists)>> = Mutex::new(None);
+
+/// The start sequence of the next scan. A scan that finishes after a newer one
+/// has been stored must not replace it.
+static SCAN_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// A poisoned cache still holds a usable detection, so recover rather than
 /// propagate: this is a memo, not a correctness boundary.
-fn detected_guard() -> MutexGuard<'static, Option<DetectedLists>> {
+fn detected_guard() -> MutexGuard<'static, Option<(u64, DetectedLists)>> {
     DETECTED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Store `lists` from the scan started as `seq` unless a newer scan is already
+/// stored, and return the lists the cache now holds.
+fn publish(
+    cache: &mut Option<(u64, DetectedLists)>,
+    seq: u64,
+    lists: DetectedLists,
+) -> DetectedLists {
+    match cache {
+        Some((stored, newer)) if *stored > seq => newer.clone(),
+        _ => {
+            *cache = Some((seq, lists.clone()));
+            lists
+        }
+    }
 }
 
 /// Detect both kinds off the async runtime and refresh the cache.
 async fn detect() -> Result<DetectedLists, GuiError> {
+    let seq = SCAN_SEQ.fetch_add(1, Ordering::SeqCst);
     let lists = tokio::task::spawn_blocking(|| {
         let launcher = yerd_platform::ActiveAppLauncher::new();
         DetectedLists {
@@ -165,12 +187,11 @@ async fn detect() -> Result<DetectedLists, GuiError> {
     })
     .await
     .map_err(|error| GuiError::internal(format!("detecting applications failed: {error}")))?;
-    *detected_guard() = Some(lists.clone());
-    Ok(lists)
+    Ok(publish(&mut detected_guard(), seq, lists))
 }
 
 async fn cached_or_detected() -> Result<DetectedLists, GuiError> {
-    let cached = detected_guard().clone();
+    let cached = detected_guard().as_ref().map(|(_, lists)| lists.clone());
     match cached {
         Some(lists) => Ok(lists),
         None => detect().await,
@@ -290,14 +311,33 @@ pub async fn get_external_app_prefs() -> Result<PrefsView, GuiError> {
     .map_err(|error| GuiError::internal(format!("reading the app preferences failed: {error}")))
 }
 
+/// Send one `SetExternalApp` while holding `lock`, the import lock, so a
+/// user's write can't land between the legacy import's read and its writes
+/// and then be overwritten by them.
+async fn store_with<F, Fut>(
+    lock: &tokio::sync::Mutex<()>,
+    exchange: F,
+    request: Request,
+) -> Result<ExternalAppPrefs, GuiError>
+where
+    F: FnOnce(Request) -> Fut,
+    Fut: Future<Output = Result<Response, GuiError>>,
+{
+    let _guard = lock.lock().await;
+    prefs_from(finish(exchange(request).await?)?)
+}
+
 async fn store(
     kind: AppKind,
     site: Option<String>,
     choice: Option<AppChoice>,
 ) -> Result<ExternalAppPrefs, GuiError> {
-    prefs_from(finish(
-        exchange(&Request::SetExternalApp { kind, site, choice }).await?,
-    )?)
+    store_with(
+        &IMPORT_LOCK,
+        |request| async move { exchange(&request).await },
+        Request::SetExternalApp { kind, site, choice },
+    )
+    .await
 }
 
 /// Map a webview value to a stored choice: `None` clears the slot, `"system"`
@@ -732,6 +772,60 @@ mod tests {
             added_at: None,
             lan_port: None,
         }
+    }
+
+    fn lists(editor: &'static str) -> DetectedLists {
+        DetectedLists {
+            editors: vec![known(editor)],
+            terminals: vec![],
+        }
+    }
+
+    #[test]
+    fn an_older_scan_never_replaces_a_newer_one() {
+        let mut cache = None;
+
+        let newer = publish(&mut cache, 2, lists("zed"));
+        let older = publish(&mut cache, 1, lists("cursor"));
+
+        assert_eq!(newer.editors, vec![known("zed")]);
+        assert_eq!(older.editors, vec![known("zed")]);
+        assert_eq!(cache.map(|(seq, _)| seq), Some(2));
+
+        let mut cache = Some((1, lists("cursor")));
+        let latest = publish(&mut cache, 3, lists("zed"));
+        assert_eq!(latest.editors, vec![known("zed")]);
+        assert_eq!(cache.map(|(seq, _)| seq), Some(3));
+    }
+
+    #[tokio::test]
+    async fn a_store_waits_for_a_running_import() {
+        let lock = tokio::sync::Mutex::new(());
+        let sent = AtomicUsize::new(0);
+        let held = lock.lock().await;
+
+        let store = store_with(
+            &lock,
+            |_| async {
+                sent.fetch_add(1, Ordering::SeqCst);
+                Ok(empty_prefs())
+            },
+            set(None, AppChoice::System),
+        );
+        tokio::pin!(store);
+
+        assert!(finished_soon(store.as_mut()).await.is_none());
+        assert_eq!(sent.load(Ordering::SeqCst), 0);
+
+        drop(held);
+        store.await.unwrap();
+        assert_eq!(sent.load(Ordering::SeqCst), 1);
+    }
+
+    async fn finished_soon<F: Future + Unpin>(future: F) -> Option<F::Output> {
+        tokio::time::timeout(Duration::from_millis(20), future)
+            .await
+            .ok()
     }
 
     #[test]
