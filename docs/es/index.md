@@ -12,8 +12,8 @@ hero:
   # Shown in place of the pill while set; remove to bring the pill back.
   announce:
     badge: NUEVO
-    text: YERD 2.1.2 · DESCUBRE LAS NOVEDADES
-    link: /es/releases/v2-1-2
+    text: YERD 2.1.3 · DESCUBRE LAS NOVEDADES
+    link: /es/releases/v2-1-3
   lines:
     - PHP LOCAL,
     - SIN EL

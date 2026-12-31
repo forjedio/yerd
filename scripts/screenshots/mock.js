@@ -33,7 +33,7 @@
       { version: "8.4", installed_patch: "8.4.15", state: "running", pid: 2, listen: "x", rss_bytes: 1, update_available: null },
       { version: "8.5", installed_patch: "8.5.0", state: "running", pid: 3, listen: "x", rss_bytes: 1, update_available: null },
     ],
-    sites: { parked: 0, linked: 12, secured: 12 }, load_avg: [100, 100, 100], daemon_version: "2.1.2",
+    sites: { parked: 0, linked: 12, secured: 12 }, load_avg: [100, 100, 100], daemon_version: "2.x.x",
     services: [],
     mail: { enabled: true, port: 1025, listening: true, count: 5, unread: 2 },
     shared_sites: 1,
@@ -318,6 +318,13 @@
       svc("meilisearch", "Meilisearch", "1.15.2", 7700),
       svc("reverb:acme-shop", "Reverb", "1.6.0", 8080, { type_id: "reverb", site: "acme-shop", installed_versions: [], selected_version: null }),
     ];
+    if (shot.newEngines) {
+      services.splice(
+        4, 0,
+        svc("clickhouse", "ClickHouse", "26.8.78.4", 8123, { supports_databases: true, supports_overrides: true, secondary_port: 9000 }),
+        svc("elasticsearch", "Elasticsearch", "9.6.0", 9200, { supports_overrides: true }),
+      );
+    }
     if (shot.serviceUpdates) {
       services[0].update_available = "8.4.13.1";
       report.service_updates = 1;
@@ -367,14 +374,14 @@
     zone: "acme-dev.com",
   };
   const guiLog = [
-    "2026-11-27T05:49:00Z  INFO yerd_gui: Yerd 2.1.2 starting (macOS 15.6, aarch64)",
+    "2026-11-27T05:49:00Z  INFO yerd_gui: Yerd 2.x.x starting (macOS 15.6, aarch64)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::tray: tray icon ready (variant auto)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::autostart: daemon login item enabled (approved)",
-    "2026-11-27T05:49:00Z  INFO yerd_gui::ipc: connected to yerdd 2.1.2 (protocol 1)",
+    "2026-11-27T05:49:00Z  INFO yerd_gui::ipc: connected to yerdd 2.x.x (protocol 1)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::forward: port forwarder healthy (80 -> 8080, 443 -> 8443)",
     "2026-11-27T06:58:00Z  INFO yerd_gui::commands: open_in_browser https://acme-shop.test",
     "2026-11-27T08:02:00Z  INFO yerd_gui::commands: open_site_in_editor acme-shop (phpstorm)",
-    "2026-11-27T08:54:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.2)",
+    "2026-11-27T08:54:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.x.x)",
     "2026-11-27T09:02:00Z  INFO yerd_gui::commands: secure_site docs",
     "2026-11-27T09:03:00Z  INFO yerd_gui::commands: open_in_browser https://docs.test",
     "2026-11-27T09:27:00Z  INFO yerd_gui::commands: create_database acme_shop_testing (mysql)",
@@ -383,13 +390,13 @@
     "2026-11-27T10:03:00Z  INFO yerd_gui::commands: set_site_php legacy-app 7.4",
     "2026-11-27T10:04:00Z  INFO yerd_gui::commands: start_php_pool 7.4",
     "2026-11-27T10:18:00Z  INFO yerd_gui::commands: restart_service redis",
-    "2026-11-27T10:25:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.2)",
+    "2026-11-27T10:25:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.x.x)",
     "2026-11-27T10:27:00Z  INFO yerd_gui::commands: get_gui_logs",
   ];
   const diagnosticsJson = JSON.stringify({
-    schema: 1, generatedAtUnix: 1795516202, appVersion: "2.1.2", hostOs: "macos", arch: "aarch64",
+    schema: 1, generatedAtUnix: 1795516202, appVersion: "2.x.x", hostOs: "macos", arch: "aarch64",
     daemonReachable: true, serviceManager: "launchd (SMAppService)", serviceStatus: "state = running, pid = 3557",
-    pendingApproval: false, translocated: false, daemonRegisteredVersion: "2.1.2", daemonVersionConflict: null,
+    pendingApproval: false, translocated: false, daemonRegisteredVersion: "2.x.x", daemonVersionConflict: null,
     paths: {
       config: "/Users/alex/.yerd/config", data: "/Users/alex/.yerd", state: "/Users/alex/.yerd/state",
       cache: "/Users/alex/Library/Caches/yerd", runtime: "/Users/alex/.yerd/run", socket: "/Users/alex/.yerd/run/yerdd.sock",
@@ -463,6 +470,11 @@
     "api", "api_test_1", "api_test_2", "crm", "invoicing", "invoicing_test_1",
     "blog", "marketing", "portal", "legacy_app",
   ].map((name) => ({ name }));
+  const serviceOverrides = {
+    mysql: { max_allowed_packet: "256M", max_connections: "500", sql_mode: "STRICT_TRANS_TABLES,NO_ZERO_DATE" },
+    clickhouse: { max_concurrent_queries: "50", max_server_memory_usage: "4294967296" },
+    elasticsearch: { "action.destructive_requires_name": "false", "cluster.routing.allocation.disk.threshold_enabled": "false" },
+  };
   const mysqlLog = [
     "2026-11-24T06:21:04.741Z 0 [System] [MY-011323] [Server] X Plugin ready for connections. Socket: /tmp/yerd-mysqlx.sock",
     "2026-11-24T06:21:04.742Z 0 [System] [MY-010931] [Server] /Users/dev/.yerd/services/mysql/8.4.5/bin/mysqld: ready for connections. Version: '8.4.5'  socket: '/tmp/yerd-mysql.sock'  port: 3306  MySQL Community Server - GPL.",
@@ -552,7 +564,7 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
   const releaseNotes = {
     type: "release_notes",
     current: {
-      version: "2.1.2", tag: "v2.1.2", published_at: "2026-11-26T10:00:00Z", prerelease: false,
+      version: "2.x.x", tag: "v2.x.x", published_at: "2026-11-26T10:00:00Z", prerelease: false,
       summary: "Adminer, LAN QR codes, your own TLD and service updates",
       features: [
         ["Patch updates for installed services"], ["Adminer as a one-click database manager"],
@@ -599,6 +611,10 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
     addable("mongodb", "MongoDB", ["7.0.48", "8.0.38", "8.2.12", "8.3.17", "9.0.8"], 27017, {
       license_notice: "MongoDB Community Server is licensed by MongoDB, Inc. under the SSPL (https://www.mongodb.com/legal/licensing/server-side-public-license); Yerd downloads it directly from MongoDB's official servers and does not redistribute it.",
     }),
+    addable("clickhouse", "ClickHouse", ["26.3.9.8", "26.8.78.4", "26.12.2.5"], 8123),
+    addable("elasticsearch", "Elasticsearch", ["8.19.9", "9.6.0"], 9200, {
+      license_notice: "Elasticsearch is licensed by Elasticsearch B.V. under the Elastic License 2.0 (https://www.elastic.co/licensing/elastic-license); Yerd downloads it directly from Elastic's official servers and does not redistribute it.",
+    }),
     addable("versitygw", "S3 storage", ["1.0.20"], 7070),
     addable("reverb", "Reverb", [], 8080, { multiplicity: "per_site", requires_site: true, requires_version: false }),
   ];
@@ -633,7 +649,7 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
     if (cmd.includes("is_focused")) return true;
     if (cmd === "plugin:dialog|open") return shot.pickDir ?? null;
     if (cmd.startsWith("plugin:path")) return "/Users/dev";
-    if (cmd.startsWith("plugin:app|version")) return "2.1.2";
+    if (cmd.startsWith("plugin:app|version")) return "2.x.x";
     return null;
   };
   const availablePhp = () => {
@@ -654,6 +670,7 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
   ];
   const listDatabases = (args) => {
     if (!gui) return { type: "databases", databases: ["acme", "acme_shop", "crm", "invoicing"].map((name) => ({ name })) };
+    if (args?.service === "clickhouse") return { type: "databases", databases: ["analytics", "default", "events", "page_views"].map((name) => ({ name })) };
     return { type: "databases", databases: args?.service === "postgres" ? [] : guiDatabases };
   };
   const firstPage = (args, log) => ((args?.cursor ?? 0) === 0 ? log : []);
@@ -806,7 +823,7 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
       { major: 20, latest: "20.19.5", codename: "Iron", eol: false, update_available: false },
     ] }),
     install_tool_streamed: () => ({ type: "job_started", job_id: "job-tool" }),
-    cached_update_status: () => ({ type: "update_status", current: "2.1.2", latest_stable: "2.1.2", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 }),
+    cached_update_status: () => ({ type: "update_status", current: "2.x.x", latest_stable: "2.x.x", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 }),
     tunnel_status: () => ({ type: "tunnels", tunnels, cloudflared: cloudflaredStatus }),
     list_tunnel_providers: () => tunnelProviders,
     list_named_tunnels: () => namedTunnels,
@@ -899,7 +916,7 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
       { id: "20261125T090002330Z", created_at: 1795597202, size_bytes: 16515072 },
     ] }),
     list_databases: listDatabases,
-    service_overrides: (args) => ({ type: "service_overrides", overrides: gui && args?.service === "mysql" ? { max_allowed_packet: "256M", max_connections: "500", sql_mode: "STRICT_TRANS_TABLES,NO_ZERO_DATE" } : {} }),
+    service_overrides: (args) => ({ type: "service_overrides", overrides: (gui && serviceOverrides[args?.service]) || {} }),
     service_logs: () => ({ type: "service_logs", lines: mysqlLog }),
     list_mails: () => ({ type: "mails", mails: gui ? guiMails : [] }),
     get_mail: (args) => ({ type: "mail", mail: mailDetail(args?.id) }),
