@@ -1,7 +1,8 @@
 # Init {#init}
 
 `yerd init` aplica el [`.yerd.toml`](../project-file) del directorio actual,
-o crea uno con un breve asistente y luego lo aplica. La
+o crea uno con un breve asistente y luego lo aplica. Con `--export`, en cambio, escribe los
+ajustes actuales del sitio en ese archivo. La
 [guía del archivo de proyecto](../../guide/project-file) cubre el flujo de trabajo; esta página
 es la referencia del comando.
 
@@ -10,6 +11,7 @@ es la referencia del comando.
 | Comando | Descripción | Ejemplo |
 | --- | --- | --- |
 | `yerd init` | Aplica `./.yerd.toml`, o ejecuta el asistente para crearlo cuando no existe. | `cd ~/code/shop && yerd init` |
+| `yerd init --export` | Escribe los ajustes actuales del sitio en `./.yerd.toml` y borra `./.yerd.local.toml`. | `yerd init --export` |
 
 ```sh
 # A teammate's clone: the file is committed, so this just applies it
@@ -21,15 +23,21 @@ yerd init
 
 # In CI or a script: apply and get one JSON object back
 yerd --json init
+
+# Share this machine's settings: write them to .yerd.toml, then commit it
+yerd init --export
 ```
 
 ## `yerd init` {#yerd-init}
 
-No acepta argumentos; siempre trabaja sobre el directorio actual. El demonio lee,
+Siempre trabaja sobre el directorio actual. El demonio lee,
 escribe y aplica el archivo, así que el resultado es el mismo que al aplicarlo desde la
 app de escritorio.
 
 ### Con un `.yerd.toml` {#with-a-yerd-toml}
+
+Aplica el archivo con los [ajustes locales](../project-file#local-overrides) de esta máquina,
+tomados de `.yerd.local.toml`, por encima; el archivo local prevalece donde coinciden.
 
 Imprime `Aplicando <path>` y luego una línea por elemento a medida que el demonio lo aplica:
 
@@ -49,8 +57,8 @@ líneas incluyen el comando que las corrige, como
 `yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
 `yerd xdebug on 8.4` o `yerd php ext add 8.4 <path-to.so>`.
 
-Un `.yerd.toml` no válido, que sea un enlace simbólico o que supere los 64 KiB se rechaza antes
-de aplicar nada, indicando el motivo (código de salida `1`).
+Un `.yerd.toml` o `.yerd.local.toml` no válido, que sea un enlace simbólico o que supere los
+64 KiB se rechaza antes de aplicar nada, indicando el motivo (código de salida `1`).
 
 ### Sin un `.yerd.toml` {#without-a-yerd-toml}
 
@@ -71,12 +79,15 @@ o del nombre de la carpeta y tu versión de PHP predeterminada si es un sitio nu
 En cada lista, `none` borra el valor precargado. Una respuesta no válida muestra el
 motivo y se vuelve a preguntar. Cuando la carpeta tiene un `.nvmrc` o `.node-version`, una nota
 antes de la pregunta de Node indica que tiene prioridad sobre una versión definida aquí. Los
-encabezados de respuesta y las reglas de proxy por ruta que ya tiene el sitio se incluyen sin
-preguntar.
+encabezados de respuesta, las reglas de proxy por ruta y el tiempo de inactividad que ya tiene el
+sitio se incluyen sin preguntar.
 
 Después, el asistente imprime el archivo y pregunta `¿Escribir .yerd.toml y aplicarlo? [S/n]`.
 Responder que sí escribe el archivo y lo aplica como se describe arriba. Responder que no imprime
 `No se escribió nada.` y sale con `1`.
+
+Un `.yerd.local.toml` que ya esté en la carpeta se conserva, y sus ajustes siguen prevaleciendo
+sobre el archivo nuevo después del asistente o de una importación.
 
 ### Importar los ajustes de otra herramienta {#importing-another-tool-s-settings}
 
@@ -100,6 +111,25 @@ El asistente necesita una terminal interactiva. Si stdin no es una terminal, o c
 stderr y sale con `2` (con `--json`, el objeto de fallo de abajo también se imprime en
 stdout). Terminar la entrada antes de tiempo (Ctrl-D) cancela sin escribir
 nada.
+
+### Exportar un sitio {#exporting-a-site}
+
+`yerd init --export` escribe en `.yerd.toml` los ajustes actuales del sitio que sirve el
+directorio actual: su versión de PHP, HTTPS, los dominios, los encabezados, las reglas de ruta,
+la preferencia de Node y el tiempo de inactividad, que se omite cuando el sitio no tiene uno
+propio. Crea el archivo cuando no existe y conserva el `name`, `services`, `extensions` y
+`[[processes]]` de un archivo existente. Después borra
+`.yerd.local.toml`, no pregunta nada y muestra una línea:
+
+```text
+$ yerd init --export
+Exported the settings of shop to /Users/me/Code/shop/.yerd.toml
+```
+
+Termina con `1` cuando ningún sitio sirve la carpeta o cuando se rechaza cualquiera de los dos
+archivos; en ambos casos no se cambia nada. Si `.yerd.toml` se escribe pero `.yerd.local.toml` no
+se puede borrar, también termina con `1` e indica el archivo local. Puedes ejecutarlo de nuevo
+sin riesgo.
 
 ### Salida JSON {#json-output}
 
@@ -131,18 +161,28 @@ aplicación. El mismo motivo también se imprime en stderr como `yerd: <reason>`
 { "state": "failed", "log": [], "error": "<reason>" }
 ```
 
+`yerd --json init --export` muestra el mismo objeto, con su única línea de éxito en `log`:
+
+```json
+{
+  "state": "succeeded",
+  "log": ["Exported the settings of shop to /Users/me/Code/shop/.yerd.toml"],
+  "error": null
+}
+```
+
 ### Códigos de salida {#exit-codes}
 
 | Código | Significado |
 | --- | --- |
-| `0` | Se aplicó el archivo (con advertencias incluidas). |
-| `1` | Falló un elemento, se canceló el trabajo, el demonio rechazó el archivo (incluido un `.yerd.toml` no válido), o se rechazó o canceló el asistente. |
+| `0` | Se aplicó el archivo (con advertencias incluidas) o se exportó. |
+| `1` | Falló un elemento, se canceló el trabajo, el demonio rechazó un archivo (incluido un `.yerd.toml` o `.yerd.local.toml` no válido), se rechazó o canceló el asistente, o una exportación falló o no encontró ningún sitio para la carpeta. |
 | `2` | No hay `.yerd.toml` ni terminal para ejecutar el asistente o la importación (o se usó `--json`). |
 | `69` | El demonio no está en ejecución. |
 | `74` | Otro fallo de transporte o de E/S. |
 
 ## Consulta también {#see-also}
 
-- [Guía del archivo de proyecto](../../guide/project-file): flujo de trabajo, sincronización de vuelta al archivo y limitaciones.
+- [Guía del archivo de proyecto](../../guide/project-file): flujo de trabajo, cambios locales y limitaciones.
 - [Referencia de `.yerd.toml`](../project-file): cada clave y regla.
 - [Sitios](./sites): `yerd link` y compañía.

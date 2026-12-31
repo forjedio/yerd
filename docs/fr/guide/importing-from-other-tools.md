@@ -158,6 +158,6 @@ processus.
 ## Voir aussi {#see-also}
 
 - [Passer à Yerd](./switching-to-yerd) - arrêter l'autre outil et confier les ports à Yerd
-- [Fichier de projet](./project-file) - ce que contient `.yerd.toml` et comment il reste synchronisé
+- [Fichier de projet](./project-file) - ce que contient `.yerd.toml` et où vont vos modifications locales
 - [Sites](./sites) - sites parqués et liés
 - [`yerd init`](../reference/cli/init) et [`yerd migrate`](../reference/cli/sites#yerd-migrate)

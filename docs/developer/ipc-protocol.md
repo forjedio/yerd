@@ -158,7 +158,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `Park { path }` | `{"type":"park","path":"/srv/foo"}` |
 | `Link { name, path }` | `{"type":"link","name":"foo","path":"/srv/foo"}` |
 | `SetPhp { name, version }` | `{"type":"set_php","name":"foo","version":"8.3"}` (pins the site's version) |
-| `ClearPhp { name }` | `{"type":"clear_php","name":"foo"}` (clears the pin so the site follows the global default: unpins a linked site, or drops `php` from a parked site's override; also removes `php` from the site's `.yerd.toml`) |
+| `ClearPhp { name }` | `{"type":"clear_php","name":"foo"}` (clears the pin so the site follows the global default: unpins a linked site, or drops `php` from a parked site's override; also recorded in the project's `.yerd.local.toml`, when it has a `.yerd.toml`) |
 | `SetSecure { name, secure }` | `{"type":"set_secure","name":"foo","secure":true}` |
 | `SetWebRoot { name, path: Option }` | `{"type":"set_web_root","name":"foo","path":"public"}` or `…,"path":null` (reset to auto-detect) |
 | `AddDomain { name, domain }` | `{"type":"add_domain","name":"foo","domain":"api.foo.test"}` (exact host or single-label wildcard `*.foo.test`) |
@@ -264,7 +264,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `WordpressAdminUsers { site }` | `{"type":"wordpress_admin_users","site":"blog"}` |
 | `ProjectConfigDraft { path }` | `{"type":"project_config_draft","path":"/p/acme"}` (replies `ProjectConfig`; the existing `.yerd.toml`, else a draft from the site at that folder, else defaults) |
 | `ApplyProjectConfig { path, contents: Option }` | `{"type":"apply_project_config","path":"/p/acme"}` or `…,"contents":"php = \"8.4\"\n"}` (`contents` skipped when `None`; replies `JobStarted`; poll `JobStatus`) |
-| `ExportProjectConfig { site }` | `{"type":"export_project_config","site":"acme"}` (writes the site's settings to its `.yerd.toml`; replies `ProjectConfig`) |
+| `ExportProjectConfig { site, dir: Option }` | `{"type":"export_project_config","site":"acme"}` or `…,"dir":"/p/acme"}` (`dir` skipped when `None`; writes the site's settings to its `.yerd.toml`, then deletes its `.yerd.local.toml`; replies `ProjectConfig`) |
 | `MigrationPreview { path, tool: Option }` | `{"type":"migration_preview","path":"/p/acme"}` or `…,"tool":"envkit"}` (another tool's settings for the folder as a `.yerd.toml`; replies `MigrationPreview`) |
 | `MigrationCandidates { root: Option }` | `{"type":"migration_candidates"}` or `{"type":"migration_candidates","root":"/u/Sites"}` (sites another tool has settings for; replies `MigrationCandidates`) |
 | `MigrationPlan { tool }` | `{"type":"migration_plan","tool":"lerd"}` (the bulk import dry run; replies `MigrationPlan`) |
@@ -529,7 +529,7 @@ Per-site [response headers](../reference/cli/headers) follow the same pattern: `
 ::: info Project files: `.yerd.toml` requests
 Three additive requests back [`yerd init`](../reference/cli/init) and the
 desktop app's [project file](../guide/project-file) actions.
-`ProjectConfigDraft { path }` and `ExportProjectConfig { site }` reply
+`ProjectConfigDraft { path }` and `ExportProjectConfig { site, dir }` reply
 `Response::ProjectConfig { file, exists, site, name, contents }`: `file` is the
 `.yerd.toml` path, `exists` whether it is on disk (always `true` after an
 export), `site` the site serving the folder (`null` when none), `name` the
@@ -541,10 +541,13 @@ file itself, or a rendered draft). `site` and `name` always serialise, as
 replies `JobStarted`. With `contents` (the wizard's output) the daemon parses it
 and writes `.yerd.toml` first, refusing with `AlreadyExists` when a file is
 already there; without it, the existing file is applied and a folder without one
-is `NotFound`. A file that fails to parse or validate, is a symlink, or is over
-64 KiB is `ErrorCode::ProjectFileInvalid`, as is invalid `contents`; a folder
+is `NotFound`. Either way the folder's `.yerd.local.toml` is merged on top. A file
+that fails to parse or validate, is a symlink, or is over
+64 KiB is `ErrorCode::ProjectFileInvalid`, for `.yerd.local.toml` as well (which
+`ExportProjectConfig` also checks), as is invalid `contents`; a folder
 whose name can't be slugged into a site name and a file without `name` is
-`InvalidPath`. `ExportProjectConfig` for an unknown site is `NotFound`. The job's
+`InvalidPath`. `ExportProjectConfig` for an unknown site is `NotFound`, and with the optional
+`dir` it is refused as `InvalidPath` unless the site still serves that folder. The job's
 log lines start with `applied:`, `installed:`, `started:`, `unchanged:`,
 `warning:` or `failed:`, followed by a `done: …` summary; any `failed:` line
 ends the job `Failed` with "N item(s) could not be applied". All additive, no
@@ -657,7 +660,7 @@ pub enum ErrorCode {
     LegacyRestricted,     // "legacy_restricted" - a legacy version used somewhere it's disallowed
     XdebugUnavailable,    // "xdebug_unavailable" - no bundled Xdebug for that version/platform, or its download failed or timed out
     InvalidSetting,       // "invalid_setting" - a setting value failed validation (e.g. an empty Xdebug mode list)
-    ProjectFileInvalid,   // "project_file_invalid" - a .yerd.toml (or wizard contents) failed to parse or validate
+    ProjectFileInvalid,   // "project_file_invalid" - a .yerd.toml, .yerd.local.toml or wizard contents failed to parse or validate
     Internal,             // "internal" - catch-all; expand the enum, don't overload this
 }
 ```

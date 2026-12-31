@@ -72,19 +72,21 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-Vorhandene Antwort-Header und Pfad-Proxy-Regeln der Site werden ohne Nachfrage
-in die Datei übernommen. Der Daemon schreibt die Datei und wendet sie sofort an.
-Der Assistent braucht ein Terminal: Ohne Terminal (oder mit `--json`) endet
-`yerd init` in einem Ordner ohne Datei mit einem Bedienungsfehler.
+Vorhandene Antwort-Header und Pfad-Proxy-Regeln sowie das Leerlauf-Timeout der
+Site werden ohne Nachfrage in die Datei übernommen. Der Daemon schreibt die
+Datei und wendet sie sofort an. Der Assistent braucht ein Terminal: Ohne
+Terminal (oder mit `--json`) endet `yerd init` in einem Ordner ohne Datei mit
+einem Bedienungsfehler.
 
 Um die Datei ohne Rückfragen aus den aktuellen Einstellungen einer Site zu
-schreiben, nutze **Nach .yerd.toml exportieren** in der Desktop-App (siehe
-[unten](#in-the-desktop-app)).
+schreiben, führe `yerd init --export` aus oder nutze **Nach .yerd.toml
+exportieren** in der Desktop-App (siehe [unten](#sharing-your-changes)).
 
 ## Eine Datei anwenden {#applying-one}
 
-Liegt eine `.yerd.toml` vor, wendet `yerd init` sie an und gibt pro Punkt eine
-Zeile aus. Die einzige Frage betrifft die
+Liegt eine `.yerd.toml` vor, wendet `yerd init` sie zusammen mit deinen
+[lokalen Änderungen](#local-changes) an, falls es welche gibt, und gibt pro Punkt
+eine Zeile aus. Die einzige Frage betrifft die
 [`[[processes]]`](./site-processes#sharing-processes-with-your-team) der Datei,
 und auch nur dann, wenn sie Befehle enthalten, die du noch nicht freigegeben
 hast:
@@ -194,12 +196,13 @@ bietet nur den neuesten Patch jeder Linie an, die es listet. Lege
 veröffentlichte 9.x und 8.19.x an. Das Anwenden
 legt keine Datenbanken an; nutze dafür [`yerd db create`](../reference/cli/db).
 
-## Die Datei synchron halten {#keeping-the-file-in-sync}
+## Lokale Änderungen {#local-changes}
 
-Sobald ein Projekt eine `.yerd.toml` hat, schreiben Änderungen an der Site über
-die üblichen Befehle oder in der Desktop-App die Änderung zurück in die Datei:
+`.yerd.toml` enthält, was das Team gemeinsam nutzt. Sobald ein Projekt eine hat,
+lassen Änderungen an der Site über die üblichen Befehle oder in der Desktop-App
+diese Datei unberührt und werden daneben in `.yerd.local.toml` gespeichert:
 
-| Änderung | Aktualisiert |
+| Änderung | In `.yerd.local.toml` gespeichert als |
 | --- | --- |
 | `yerd use`, die PHP-Auswahl | `php` |
 | `yerd secure` / `unsecure`, der HTTPS-Schalter | `secure` |
@@ -207,24 +210,70 @@ die üblichen Befehle oder in der Desktop-App die Änderung zurück in die Datei
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` für eine Pfadregel | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Bei Leerlauf stoppen nach** in der App | `idle_timeout` |
 
-Nur der geänderte Schlüssel wird angefasst. Die Datei wird nur aktualisiert,
-wenn sie bereits existiert (Yerd legt nie selbst eine an), und nur dann neu
-geschrieben, wenn sich ihr Inhalt tatsächlich ändert. Wird eine neue Domain zur
-primären gemacht, wird sie zu `domains` hinzugefügt (welche Domain primär ist,
-steht nicht in der Datei). Dienste, Erweiterungen, Prozesse und das
-Leerlauf-Timeout werden nicht zurückgeschrieben; ein Export der Site aus der
-Desktop-App enthält ihre Prozesse.
+Die lokale Datei gehört nur zu deinem Rechner. Yerd ändert deine `.gitignore`
+nicht, trag die Datei dort also einmal ein:
+
+```txt
+.yerd.local.toml
+```
+
+Sie enthält nur, was von `.yerd.toml` abweicht, alles andere folgt also weiter
+der committeten Datei. Setzt du einen Wert auf den committeten zurück,
+verschwindet er aus der lokalen Datei. Beim Anwenden des Projekts (`yerd init`
+oder **.yerd.toml anwenden** in der App) werden beide Dateien gelesen, und die
+lokale hat Vorrang, wo sie sich überschneiden.
+
+Yerd legt die lokale Datei nur in einem Ordner an, der eine `.yerd.toml` hat.
+Wird eine neue Domain zur primären gemacht, wird sie zu `domains` hinzugefügt
+(welche Domain primär ist, wird nicht gespeichert). Änderungen an Diensten,
+Erweiterungen und Prozessen werden in keiner der beiden Dateien gespeichert.
+
+### Entfernte Einträge {#removals}
+
+Entfernst du etwas, das `.yerd.toml` angibt, etwa eine Domain oder einen Header,
+führt die lokale Datei es unter `[removed]` auf, sodass ein erneutes Anwenden des
+Projekts es nicht zurückbringt. Fügst du es wieder hinzu, verschwindet der
+Eintrag.
+
+Ein Eintrag unter `[removed]` verhindert nur, dass das Anwenden ihn hinzufügt.
+Das Anwenden nimmt einer Site nie etwas weg: Was du von Hand unter `[removed]`
+einträgst, bleibt auf einer Site, die es bereits hat, bis du es auch dort
+entfernst.
+
+### Deine Änderungen teilen {#sharing-your-changes}
+
+Um die aktuellen Einstellungen der Site zu denen des Teams zu machen, exportiere
+sie: Wähle **Nach .yerd.toml exportieren** in der Desktop-App oder führe dies im
+Projektordner aus:
+
+```sh
+yerd init --export
+```
+
+Der Export schreibt die Einstellungen in `.yerd.toml` und löscht danach
+`.yerd.local.toml`. Lässt sich die lokale Datei nicht löschen, meldet der Export
+einen Fehler, aber `.yerd.toml` ist bereits geschrieben; du kannst gefahrlos
+erneut exportieren.
+
+Nur der Export löscht die lokale Datei. Liegt schon eine im Ordner, wenn der
+Assistent von `yerd init` oder ein [Import](./importing-from-other-tools) die
+`.yerd.toml` erstellt, bleibt sie erhalten und hat weiterhin Vorrang vor der
+neuen Datei.
 
 ::: warning Kommentare bleiben nicht erhalten
-Wenn Yerd die Datei neu schreibt, erzeugt es sie von Grund auf: Schlüssel in
-fester Reihenfolge, Arrays und Tabellen sortiert und der zweizeilige
-Kopfkommentar oben. Eigene Kommentare oder Formatierungen gehen beim ersten
-Zurückschreiben verloren.
+Wenn Yerd eine der beiden Dateien schreibt, erzeugt es sie von Grund auf:
+Schlüssel in fester Reihenfolge, Arrays und Tabellen sortiert und ein zweizeiliger
+Kopfkommentar oben. Beim Export gehen eigene Kommentare und Formatierungen in
+`.yerd.toml` verloren; eine spätere lokale Änderung verwirft sie in
+`.yerd.local.toml`.
 :::
 
-Eine `.yerd.toml`, die ein Symlink, größer als 64 KiB oder ungültig ist, wird
-nie neu geschrieben, und `yerd init` verweigert das Anwenden.
+Ist eine der beiden Dateien ein Symlink, größer als 64 KiB oder ungültig,
+verweigert `yerd init` das Anwenden des Projekts, und spätere Änderungen an der
+Site werden nicht gespeichert, bis du das behoben hast. Alle Schlüssel findest du
+in der [Referenz der lokalen Einstellungen](../reference/project-file#local-overrides).
 
 ## Node-Vorrang {#node-precedence}
 
@@ -254,8 +303,8 @@ weg, wenn Yerd Node für das Projekt gar nicht verwalten soll. Siehe
   **Site verknüpfen** wendet die Datei an, und eine Benachrichtigung meldet das
   Ergebnis samt Anzahl der Warnungen. Schalte den Schalter aus, um den Ordner
   unter einem selbst gewählten Namen zu verknüpfen, mit der Standard-PHP-Version
-  und ohne HTTPS; die Felder für PHP und HTTPS bleiben ausgeblendet, weil eine
-  spätere Änderung daran auch die committete `.yerd.toml` aktualisiert. Eine
+  und ohne HTTPS; die Felder für PHP und HTTPS bleiben ausgeblendet, und
+  spätere Änderungen daran werden in `.yerd.local.toml` gespeichert. Eine
   ungültige Datei wird im Dialog gemeldet, und du kannst trotzdem normal
   verknüpfen. Klickst du auf **Site verknüpfen**, bevor die Suche fertig ist,
   und sie findet eine Datei, wird noch nichts verknüpft: Der Dialog zeigt die
@@ -263,11 +312,14 @@ weg, wenn Yerd Node für das Projekt gar nicht verwalten soll. Siehe
 - Das **···**-Menü einer Site enthält **.yerd.toml anwenden**, das die Datei im
   Ordner der Site anwendet (nützlich für geparkte Sites, die nie durch den
   Verknüpfen-Dialog gehen), und **Nach .yerd.toml exportieren**, das die
-  aktuelle PHP-Version, HTTPS, Domains, Header, Pfadregeln und Node-Präferenz
-  der Site in die Datei schreibt. Der Export behält `name`, `[services]` und
-  `extensions` der Datei bei, ebenso einen `node`-Selektor, der zur
-  gespeicherten Präferenz passt (`node = "22"` bleibt also stehen, nachdem eine
-  neuere 22.x installiert wurde). Wurde ein geparkter Ordner zusätzlich unter
+  aktuelle PHP-Version, HTTPS, Domains, Header, Pfadregeln, Node-Präferenz und
+  das Leerlauf-Timeout der Site in die Datei schreibt und danach
+  `.yerd.local.toml` löscht. Das Leerlauf-Timeout wird weggelassen, wenn die Site
+  dem globalen Standard folgt. Der Export behält `name`, `[services]`,
+  `extensions` und `[[processes]]` der Datei bei, ebenso einen `node`-Selektor,
+  der zur gespeicherten Präferenz passt (`node = "22"` bleibt also stehen,
+  nachdem eine neuere 22.x installiert wurde). Prozesse, die die Datei nicht
+  schon angibt, fügt er nicht hinzu. Wurde ein geparkter Ordner zusätzlich unter
   einem anderen Namen verknüpft, gehört die Datei der verknüpften Site: Der
   Export der geparkten wird mit einem Fehler abgelehnt, der die verknüpfte Site
   nennt, die du stattdessen exportieren sollst.
@@ -294,9 +346,10 @@ weg, wenn Yerd Node für das Projekt gar nicht verwalten soll. Siehe
 - **Keine Dienste pro Site.** Der Reverb-Dienst einer Site (`reverb:<site>`) und
   andere Dienste pro Site sind nicht Teil der Datei.
 - **Primäre Domains** und unterdrückte Standard-Domains werden nicht abgebildet.
-- **Symlinks werden abgelehnt.** Eine `.yerd.toml`, die ein Symlink ist, wird
-  weder gelesen noch angewendet oder neu geschrieben.
-- **Kommentare gehen verloren**, wenn Yerd die Datei zurückschreibt (siehe oben).
+- **Symlinks werden abgelehnt.** Eine `.yerd.toml` oder `.yerd.local.toml`, die
+  ein Symlink ist, wird weder gelesen noch angewendet oder neu geschrieben.
+- **Kommentare gehen verloren**, wenn Yerd eine der beiden Dateien neu
+  schreibt (siehe oben).
 
 ## Siehe auch {#see-also}
 

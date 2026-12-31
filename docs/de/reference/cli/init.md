@@ -2,7 +2,8 @@
 
 `yerd init` wendet die [`.yerd.toml`](../project-file) des aktuellen
 Verzeichnisses an oder erstellt eine mit einem kurzen Assistenten und wendet sie
-dann an. Die [Anleitung zur Projektdatei](../../guide/project-file) beschreibt
+dann an. Mit `--export` schreibt der Befehl stattdessen die aktuellen
+Einstellungen der Site in diese Datei. Die [Anleitung zur Projektdatei](../../guide/project-file) beschreibt
 den Ablauf; diese Seite ist die Befehlsreferenz.
 
 ## Befehle {#commands}
@@ -10,6 +11,7 @@ den Ablauf; diese Seite ist die Befehlsreferenz.
 | Befehl | Beschreibung | Beispiel |
 | --- | --- | --- |
 | `yerd init` | `./.yerd.toml` anwenden oder, wenn es keine gibt, den Assistenten zum Erstellen ausführen. | `cd ~/code/shop && yerd init` |
+| `yerd init --export` | Die aktuellen Einstellungen der Site in `./.yerd.toml` schreiben und `./.yerd.local.toml` löschen. | `yerd init --export` |
 
 ```sh
 # A teammate's clone: the file is committed, so this just applies it
@@ -21,15 +23,22 @@ yerd init
 
 # In CI or a script: apply and get one JSON object back
 yerd --json init
+
+# Share this machine's settings: write them to .yerd.toml, then commit it
+yerd init --export
 ```
 
 ## `yerd init` {#yerd-init}
 
-Nimmt keine Argumente; arbeitet immer im aktuellen Verzeichnis. Der Daemon
+Arbeitet immer im aktuellen Verzeichnis. Der Daemon
 liest, schreibt und wendet die Datei an, sodass das Ergebnis dasselbe ist wie
 beim Anwenden aus der Desktop-App.
 
 ### Mit einer `.yerd.toml` {#with-a-yerd-toml}
+
+Wendet die Datei an und darüber die
+[lokalen Einstellungen](../project-file#local-overrides) dieses Rechners aus
+`.yerd.local.toml`; die lokale Datei hat Vorrang, wo sie sich überschneiden.
 
 Gibt `<path> wird angewendet` aus und dann eine Zeile pro Element, während der
 Daemon es anwendet:
@@ -51,9 +60,9 @@ Zeilen enthalten den Befehl, der das Problem behebt, etwa
 `yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
 `yerd xdebug on 8.4` oder `yerd php ext add 8.4 <path-to.so>`.
 
-Eine `.yerd.toml`, die ungültig, ein Symlink oder größer als 64 KiB ist, wird
-abgelehnt, bevor irgendetwas angewendet wird, mit Angabe des Grundes
-(Exit-Code `1`).
+Eine `.yerd.toml` oder `.yerd.local.toml`, die ungültig, ein Symlink oder größer
+als 64 KiB ist, wird abgelehnt, bevor irgendetwas angewendet wird, mit Angabe des
+Grundes (Exit-Code `1`).
 
 ### Ohne `.yerd.toml` {#without-a-yerd-toml}
 
@@ -76,12 +85,17 @@ Bei jeder Liste entfernt `none` den vorausgefüllten Wert. Eine ungültige
 Antwort gibt den Grund aus und fragt erneut. Hat der Ordner eine `.nvmrc` oder
 `.node-version`, weist ein Hinweis vor der Node-Frage darauf hin, dass sie
 Vorrang vor einer hier gesetzten Version hat. Die vorhandenen Antwort-Header
-und Pfad-Proxy-Regeln der Site werden ohne Nachfrage übernommen.
+und Pfad-Proxy-Regeln sowie das Leerlauf-Timeout der Site werden ohne Nachfrage
+übernommen.
 
 Der Assistent gibt dann die Datei aus und fragt
 `.yerd.toml schreiben und anwenden? [J/n]`. Bei Ja wird die Datei geschrieben
 und wie oben angewendet. Bei Nein wird `Nichts geschrieben.` ausgegeben und der
 Befehl endet mit `1`.
+
+Eine `.yerd.local.toml`, die schon im Ordner liegt, bleibt erhalten, und ihre
+Einstellungen haben nach dem Assistenten oder einem Import weiterhin Vorrang vor
+der neuen Datei.
 
 ### Einstellungen eines anderen Tools importieren {#importing-another-tool-s-settings}
 
@@ -105,6 +119,26 @@ wird `--json` verwendet, gibt `yerd init` in einem Ordner ohne `.yerd.toml`
 auf stderr aus und endet mit `2` (mit `--json` wird zusätzlich das unten
 gezeigte Fehlerobjekt auf stdout ausgegeben). Ein vorzeitiges Ende der Eingabe
 (Ctrl-D) bricht ab, ohne etwas zu schreiben.
+
+### Eine Site exportieren {#exporting-a-site}
+
+`yerd init --export` schreibt die aktuellen Einstellungen der Site, die das
+aktuelle Verzeichnis ausliefert, in `.yerd.toml`: PHP-Version, HTTPS, Domains,
+Header, Pfadregeln, Node-Präferenz und das Leerlauf-Timeout, das weggelassen
+wird, wenn die Site kein eigenes hat. Der Befehl erstellt die Datei, wenn es
+keine gibt, und behält `name`, `services`, `extensions` und `[[processes]]` einer
+vorhandenen Datei bei. Danach löscht er `.yerd.local.toml`, fragt nichts und gibt
+eine Zeile aus:
+
+```text
+$ yerd init --export
+Exported the settings of shop to /Users/me/Code/shop/.yerd.toml
+```
+
+Er endet mit `1`, wenn keine Site den Ordner ausliefert oder eine der beiden
+Dateien abgelehnt wird; in beiden Fällen wird nichts geändert. Wird `.yerd.toml`
+geschrieben, aber `.yerd.local.toml` lässt sich nicht löschen, endet er ebenfalls
+mit `1` und nennt die lokale Datei. Du kannst ihn gefahrlos erneut ausführen.
 
 ### JSON-Ausgabe {#json-output}
 
@@ -137,18 +171,29 @@ Derselbe Grund wird außerdem als `yerd: <reason>` auf stderr ausgegeben.
 { "state": "failed", "log": [], "error": "<reason>" }
 ```
 
+`yerd --json init --export` gibt dasselbe Objekt aus, mit der einen Erfolgszeile
+in `log`:
+
+```json
+{
+  "state": "succeeded",
+  "log": ["Exported the settings of shop to /Users/me/Code/shop/.yerd.toml"],
+  "error": null
+}
+```
+
 ### Exit-Codes {#exit-codes}
 
 | Code | Bedeutung |
 | --- | --- |
-| `0` | Die Datei wurde angewendet (Warnungen eingeschlossen). |
-| `1` | Ein Element ist fehlgeschlagen, der Job wurde abgebrochen, der Daemon hat die Datei abgelehnt (einschließlich einer ungültigen `.yerd.toml`), oder der Assistent wurde abgelehnt oder abgebrochen. |
+| `0` | Die Datei wurde angewendet (Warnungen eingeschlossen) oder exportiert. |
+| `1` | Ein Element ist fehlgeschlagen, der Job wurde abgebrochen, der Daemon hat eine Datei abgelehnt (einschließlich einer ungültigen `.yerd.toml` oder `.yerd.local.toml`), der Assistent wurde abgelehnt oder abgebrochen, oder ein Export ist fehlgeschlagen oder hat keine Site für den Ordner gefunden. |
 | `2` | Keine `.yerd.toml` und kein Terminal für den Assistenten oder den Import (oder `--json`). |
 | `69` | Der Daemon läuft nicht. |
 | `74` | Ein anderer Transport- oder I/O-Fehler. |
 
 ## Siehe auch {#see-also}
 
-- [Anleitung zur Projektdatei](../../guide/project-file) – Ablauf, Synchronisierung durch Zurückschreiben und Einschränkungen.
+- [Anleitung zur Projektdatei](../../guide/project-file) – Ablauf, lokale Änderungen und Einschränkungen.
 - [`.yerd.toml`-Referenz](../project-file) – jeder Schlüssel und jede Regel.
 - [Sites](./sites) – `yerd link` und Verwandte.

@@ -1082,7 +1082,8 @@ pub enum ErrorCode {
     /// `SetTld` and the site-process mutations (definitions, per-site settings
     /// and global defaults), so older clients never receive it.
     InvalidSetting,
-    /// A `.yerd.toml` (or wizard contents) failed to parse or validate; the
+    /// A `.yerd.toml` (or wizard contents) or `.yerd.local.toml` could not be
+    /// used: it failed to parse or validate, or is not a regular file; the
     /// message carries the parser's explanation. Returned only for the
     /// project-file requests, so older clients never receive it.
     ProjectFileInvalid,

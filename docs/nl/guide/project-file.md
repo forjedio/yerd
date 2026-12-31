@@ -71,19 +71,19 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-De bestaande response-headers en padregels voor proxy's van de site gaan zonder
-vraag mee in het bestand. De daemon schrijft het bestand en past het meteen toe.
-De wizard heeft een terminal nodig: zonder terminal (of met `--json`) stopt
-`yerd init` in een map zonder bestand met een gebruiksfout.
+De bestaande response-headers, padregels voor proxy's en inactiviteitstimeout van
+de site gaan zonder vraag mee in het bestand. De daemon schrijft het bestand en
+past het meteen toe. De wizard heeft een terminal nodig: zonder terminal (of met
+`--json`) stopt `yerd init` in een map zonder bestand met een gebruiksfout.
 
 Om het bestand zonder vragen vanuit de huidige instellingen van een site te
-schrijven, gebruik je **Exporteren naar .yerd.toml** in de desktop-app (zie
-[hieronder](#in-the-desktop-app)).
+schrijven, voer je `yerd init --export` uit of gebruik je **Exporteren naar
+.yerd.toml** in de desktop-app (zie [hieronder](#sharing-your-changes)).
 
 ## Er een toepassen {#applying-one}
 
-Als er een `.yerd.toml` is, past `yerd init` die toe en toont het één regel per
-onderdeel. De enige vraag die het stelt, is of de
+Als er een `.yerd.toml` is, past `yerd init` die toe, samen met eventuele
+[lokale wijzigingen](#local-changes), en toont het één regel per onderdeel. De enige vraag die het stelt, is of de
 [`[[processes]]`](./site-processes#sharing-processes-with-your-team) uit het
 bestand mogen draaien, en alleen als die opdrachten bevatten die je nog niet hebt
 goedgekeurd:
@@ -187,12 +187,13 @@ aan van elke lijn die het vermeldt. Zet voor `elasticsearch` een major of de
 nieuwste gepubliceerde 9.x en 8.19.x aan. Toepassen maakt geen databases
 aan; gebruik daarvoor [`yerd db create`](../reference/cli/db).
 
-## Het bestand synchroon houden {#keeping-the-file-in-sync}
+## Lokale wijzigingen {#local-changes}
 
-Zodra een project een `.yerd.toml` heeft, schrijft het wijzigen van de site met
-de gebruikelijke opdrachten of in de desktop-app de wijziging terug in het bestand:
+`.yerd.toml` bevat wat het team deelt. Zodra een project er een heeft, blijft dat
+bestand ongemoeid als je de site wijzigt met de gebruikelijke opdrachten of in de
+desktop-app. De wijziging wordt ernaast opgeslagen, in `.yerd.local.toml`:
 
-| Wijziging | Werkt bij |
+| Wijziging | Opgeslagen in `.yerd.local.toml` als |
 | --- | --- |
 | `yerd use`, de PHP-kiezer | `php` |
 | `yerd secure` / `unsecure`, de HTTPS-schakelaar | `secure` |
@@ -200,22 +201,68 @@ de gebruikelijke opdrachten of in de desktop-app de wijziging terug in het besta
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` voor een padregel | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Stoppen na inactiviteit van** in de app | `idle_timeout` |
 
-Alleen de sleutel die is gewijzigd, wordt aangepast. Het bestand wordt alleen
-bijgewerkt als het al bestaat (Yerd maakt er nooit zelf een aan), en wordt alleen
-herschreven als de inhoud echt verandert. Een nieuw domein primair maken voegt
-het toe aan `domains` (welk domein primair is, staat niet in het bestand).
-Services, extensies, processen en de inactiviteitstimeout worden niet
-teruggeschreven; een export van de site vanuit de desktop-app bevat wel de processen.
+Het lokale bestand hoort alleen bij jouw machine. Yerd past je `.gitignore` niet
+aan, dus voeg het bestand daar één keer aan toe:
+
+```txt
+.yerd.local.toml
+```
+
+Het bevat alleen wat afwijkt van `.yerd.toml`, dus al het andere blijft het
+gecommitte bestand volgen. Zet je een waarde terug naar de gecommitte, dan
+verdwijnt die uit het lokale bestand. Bij het toepassen van het project
+(`yerd init`, of **.yerd.toml toepassen** in de app) worden beide bestanden
+gelezen, en het lokale bestand gaat voor waar ze overlappen.
+
+Yerd maakt het lokale bestand alleen aan in een map met een `.yerd.toml`. Een
+nieuw domein primair maken voegt het toe aan `domains` (welk domein primair is,
+wordt niet opgeslagen). Wijzigingen aan services, extensies en processen worden
+in geen van beide bestanden opgeslagen.
+
+### Verwijderde onderdelen {#removals}
+
+Verwijder je iets dat in `.yerd.toml` staat, zoals een domein of een header, dan
+zet het lokale bestand het onder `[removed]`, zodat het project opnieuw toepassen
+het niet terugbrengt. Voeg je het weer toe, dan verdwijnt die vermelding.
+
+Een vermelding onder `[removed]` voorkomt alleen dat toepassen het onderdeel
+toevoegt. Toepassen haalt nooit iets van een site af, dus een onderdeel dat je
+zelf onder `[removed]` zet, blijft op een site die het al heeft totdat je het daar
+ook verwijdert.
+
+### Je wijzigingen delen {#sharing-your-changes}
+
+Wil je de huidige instellingen van de site de instellingen van het team maken,
+exporteer ze dan: kies **Exporteren naar .yerd.toml** in de desktop-app, of voer
+dit uit in de projectmap:
+
+```sh
+yerd init --export
+```
+
+Exporteren schrijft de instellingen naar `.yerd.toml` en verwijdert daarna
+`.yerd.local.toml`. Kan het lokale bestand niet worden verwijderd, dan meldt het
+exporteren een fout, maar `.yerd.toml` is dan al geschreven; je kunt veilig
+opnieuw exporteren.
+
+Alleen exporteren verwijdert het lokale bestand. Staat er al een in de map als de
+wizard van `yerd init` of een [import](./importing-from-other-tools) `.yerd.toml`
+aanmaakt, dan blijft het staan en gaat het nog steeds voor op het nieuwe bestand.
 
 ::: warning Opmerkingen blijven niet behouden
-Als Yerd het bestand herschrijft, bouwt het het opnieuw op: sleutels in een vaste
-volgorde, arrays en tabellen gesorteerd, en bovenaan de opmerking van twee regels.
-Je eigen opmerkingen of opmaak gaan bij de eerste terugschrijving verloren.
+Als Yerd een van beide bestanden schrijft, bouwt het dat opnieuw op: sleutels in
+een vaste volgorde, arrays en tabellen gesorteerd, en bovenaan een opmerking van
+twee regels. Bij exporteren gaan je eigen opmerkingen en opmaak in `.yerd.toml`
+verloren; een latere lokale wijziging doet hetzelfde in `.yerd.local.toml`.
 :::
 
-Een `.yerd.toml` die een symlink is, groter is dan 64 KiB of ongeldig is, wordt
-nooit herschreven, en `yerd init` weigert hem toe te passen.
+Is een van beide bestanden een symlink, groter dan 64 KiB of ongeldig, dan weigert
+`yerd init` het project toe te passen, en worden latere wijzigingen aan de site
+niet opgeslagen totdat je dat hebt opgelost. Zie de
+[referentie voor lokale instellingen](../reference/project-file#local-overrides)
+voor alle sleutels.
 
 ## Node-voorrang {#node-precedence}
 
@@ -243,8 +290,8 @@ Node voor het project helemaal niet moet beheren. Zie [Node.js](./node#per-site-
   **Site koppelen** past het bestand toe, en een melding toont het resultaat met
   het aantal waarschuwingen. Zet de schakelaar uit om de map te koppelen onder een
   naam die je zelf kiest, met de standaard-PHP-versie en HTTPS uit; de PHP- en
-  HTTPS-velden blijven verborgen, omdat het later wijzigen van een van beide ook
-  de gecommitte `.yerd.toml` bijwerkt. Een ongeldig bestand wordt in het
+  HTTPS-velden blijven verborgen, en latere wijzigingen aan een van beide worden
+  opgeslagen in `.yerd.local.toml`. Een ongeldig bestand wordt in het
   dialoogvenster gemeld, en je kunt dan nog gewoon koppelen. Klik je op
   **Site koppelen** voordat het zoeken klaar is en wordt er een bestand gevonden,
   dan wordt er nog niets gekoppeld: het dialoogvenster toont het bestand en wacht
@@ -252,10 +299,13 @@ Node voor het project helemaal niet moet beheren. Zie [Node.js](./node#per-site-
 - Het **···**-menu van een site bevat **.yerd.toml toepassen**, dat het bestand
   in de map van de site toepast (handig voor geparkeerde sites, die nooit door het
   koppeldialoogvenster gaan), en **Exporteren naar .yerd.toml**, dat de huidige
-  PHP, HTTPS, domeinen, headers, padregels en Node-voorkeur van de site naar het
-  bestand schrijft. Exporteren behoudt `name`, `[services]` en `extensions` uit
-  het bestand, en een `node`-selector die bij de opgeslagen voorkeur past (dus
-  `node = "22"` blijft staan nadat een nieuwere 22.x is geïnstalleerd). Als een
+  PHP, HTTPS, domeinen, headers, padregels, Node-voorkeur en inactiviteitstimeout
+  van de site naar het bestand schrijft en daarna `.yerd.local.toml` verwijdert.
+  De inactiviteitstimeout wordt weggelaten als de site de globale standaard volgt.
+  Exporteren behoudt `name`, `[services]`, `extensions` en `[[processes]]` uit het
+  bestand, en een `node`-selector die bij de opgeslagen voorkeur past (dus
+  `node = "22"` blijft staan nadat een nieuwere 22.x is geïnstalleerd).
+  Het voegt geen processen toe die niet al in het bestand staan. Als een
   geparkeerde map ook onder een andere naam is gekoppeld, hoort het bestand bij de
   gekoppelde site: exporteren van de geparkeerde site wordt geweigerd met een fout
   die de gekoppelde site noemt die je in plaats daarvan moet exporteren.
@@ -281,9 +331,10 @@ Node voor het project helemaal niet moet beheren. Zie [Node.js](./node#per-site-
 - **Geen services per site.** De Reverb-service van een site (`reverb:<site>`) en
   andere services per site maken geen deel uit van het bestand.
 - **Primaire domeinen** en onderdrukte standaarddomeinen worden niet vastgelegd.
-- **Symlinks worden geweigerd.** Een `.yerd.toml` die een symlink is, wordt niet
-  gelezen, toegepast of herschreven.
-- **Opmerkingen gaan verloren** als Yerd het bestand terugschrijft (zie hierboven).
+- **Symlinks worden geweigerd.** Een `.yerd.toml` of `.yerd.local.toml` die een
+  symlink is, wordt niet gelezen, toegepast of herschreven.
+- **Opmerkingen gaan verloren** als Yerd een van beide bestanden herschrijft (zie
+  hierboven).
 
 ## Zie ook {#see-also}
 

@@ -1275,7 +1275,7 @@
       "applyAfterLabel": "Apply .yerd.toml after linking",
       "siteName": "Site name",
       "fromFile": "PHP, HTTPS, Node, domains and services come from the file.",
-      "defaults": "The site is linked with the default PHP version and HTTPS off. Changing either later also updates {file}.",
+      "defaults": "The site is linked with the default PHP version and HTTPS off. Later changes to either are saved to {file}.",
       "phpVersion": "PHP version",
       "noPhp": "No PHP installed.",
       "serveHttps": "Serve over HTTPS",

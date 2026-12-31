@@ -46,19 +46,22 @@ ready = { file = "public/hot" }
 Todas las claves son opcionales. Un archivo vacío es válido y enlaza la carpeta con el nombre
 de la carpeta.
 
-| Clave | Tipo | Validación | Al aplicar | Se escribe de vuelta con |
+| Clave | Tipo | Validación | Al aplicar | Se guarda en el archivo local con |
 | --- | --- | --- | --- | --- |
-| `name` | string | Un [nombre de sitio](../guide/sites#site-name-rules). Se normaliza igual que el nombre de una carpeta estacionada (en minúsculas, con el resto de caracteres convertidos en guiones), y se rechaza un nombre que no deja nada válido. | Enlaza una carpeta nueva con este nombre; si falta, se usa el nombre de la carpeta. Una carpeta estacionada con otro nombre se enlaza con este. Una carpeta ya enlazada con otro nombre se deja como está, con una advertencia. | Nunca lo cambia la escritura de vuelta. La exportación solo lo rellena si falta. |
+| `name` | string | Un [nombre de sitio](../guide/sites#site-name-rules). Se normaliza igual que el nombre de una carpeta estacionada (en minúsculas, con el resto de caracteres convertidos en guiones), y se rechaza un nombre que no deja nada válido. | Enlaza una carpeta nueva con este nombre; si falta, se usa el nombre de la carpeta. Una carpeta estacionada con otro nombre se enlaza con este. Una carpeta ya enlazada con otro nombre se deja como está, con una advertencia. | Nunca. No se puede definir localmente; la exportación solo lo rellena si falta. |
 | `php` | string | Una versión de PHP, `"major.minor"` (por ejemplo `"8.3"`). | Instala la versión si falta (no las versiones antiguas) y luego la asigna al sitio. Si falta, no se toca el PHP del sitio. | `yerd use` |
 | `secure` | boolean | | Activa o desactiva HTTPS. Si falta, se deja como está. | `yerd secure` / `yerd unsecure` |
 | `node` | string | Un selector de Node: una versión mayor (`"22"`), una versión menor o completa (`"22.12.0"`), `"node"` (la más reciente), `"lts/*"` o `"lts/<codename>"`. | Instala una versión que coincida si no hay ninguna y luego la guarda como preferencia de Node del sitio. Si falta, Yerd no gestiona Node para el proyecto. | `yerd node use <v> --site` la define; `yerd node unset --site` la quita. |
 | `domains` | array de strings | Dominios **sin el TLD**: `"admin.acme"`, `"*.acme"`, `"acme-api"`. Los duplicados se descartan. Uno que termina en tu TLD (`"admin.acme.test"`) se rechaza antes de aplicar nada. | Cada uno se añade al sitio con tu TLD al final. Uno que sirve otro sitio genera una advertencia. | `yerd domain add` / `remove` / `reset`; `yerd domain primary` añade un dominio nuevo (cuál es el principal no se guarda) |
-| `extensions` | array de strings | Nombres de módulos de PHP con letras minúsculas, dígitos y `_`. Los duplicados se descartan. | Solo se comprueban, contra la versión de PHP del sitio. Una que falta genera una advertencia. | No se escribe de vuelta. |
+| `extensions` | array de strings | Nombres de módulos de PHP con letras minúsculas, dígitos y `_`. Los duplicados se descartan. | Solo se comprueban, contra la versión de PHP del sitio. Una que falta genera una advertencia. | No se guarda. |
 | `[headers]` | tabla, nombre = valor | Cada uno debe ser un [encabezado de respuesta](./cli/headers#validation) válido; se rechazan dos nombres que solo difieren en mayúsculas. | Cada uno se define en el sitio, sustituyendo a un encabezado con el mismo nombre. | `yerd header set` / `remove` |
 | `[proxy_rules]` | tabla, prefijo de ruta = URL | Un prefijo de ruta que empieza por `/` y un destino `http://` o `https://`, como en [`yerd proxy add`](./cli/proxies). Dos reglas no pueden compartir prefijo. | Cada una se añade; un prefijo que el sitio ya tiene con otro destino se redirige al nuevo. | `yerd proxy add` / `edit` / `remove` sobre una regla de ruta |
-| `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` o `elasticsearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se escribe de vuelta. |
-| `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | No se escribe de vuelta. La exportación lo incluye. |
-| `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se escribe de vuelta. La exportación los incluye. |
+| `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` o `elasticsearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se guarda. |
+| `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | `yerd processes settings --idle-timeout <MINUTES>` lo define; `--idle-timeout default` lo quita. |
+| `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se guarda. La exportación conserva los que el archivo ya declara y no añade los propios del sitio. |
+
+La última columna indica los comandos (o el mismo cambio en la app de escritorio) que guardan
+la clave en [`.yerd.local.toml`](#local-overrides). Nunca cambian el propio `.yerd.toml`.
 
 Cualquier otra clave es un error que nombra esa clave, así que una errata como `phpp` falla de forma visible
 en lugar de ignorarse. No hay clave de versión del esquema.
@@ -156,11 +159,72 @@ no se detectan, porque la comprobación ejecuta PHP sin archivos ini.
 En los demás casos la aplicación avisa con la solución:
 `yerd xdebug on <version>` para `xdebug`, o `yerd php ext add <version> <path-to.so>`.
 
-## Cómo escribe Yerd el archivo {#how-yerd-writes-the-file}
+## Ajustes locales {#local-overrides}
 
-Yerd escribe `.yerd.toml` cuando termina el asistente de `yerd init`, cuando exportas un
-sitio desde la app de escritorio y cuando un cambio en un sitio se escribe de vuelta. Cada
-escritura genera el archivo completo de la misma forma:
+`.yerd.local.toml`, en la misma carpeta, contiene lo que esta máquina tiene distinto de
+`.yerd.toml`. Yerd lo crea cuando cambias el sitio y el proyecto ya tiene un `.yerd.toml`, y
+puedes editarlo a mano. Mantenlo fuera del control de versiones: añade `.yerd.local.toml` a tu
+`.gitignore`.
+
+Este ejemplo muestra todas las claves. Un archivo real solo tiene lo que difiere, y nunca `php`
+y `removed.php` a la vez:
+
+```toml
+# Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
+# These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+php = "8.3"
+secure = false
+node = "20"
+domains = ["api.acme"]
+idle_timeout = 60
+
+[headers]
+X-Debug = "1"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:4000"
+
+[removed]
+php = true
+node = true
+domains = ["admin.acme"]
+idle_timeout = true
+headers = ["X-Frame-Options"]
+proxy_rules = ["/ws"]
+```
+
+Los valores usan la misma sintaxis y validación que en `.yerd.toml`. Al aplicar el proyecto se
+combinan los dos archivos, partiendo de `.yerd.toml`:
+
+| Clave | Definida en el archivo local | Solo incluida en `[removed]` |
+| --- | --- | --- |
+| `php`, `node`, `idle_timeout` | Se usa el valor local. | Se ignora, así que la aplicación no toca el valor del sitio. |
+| `secure` | Se usa el valor local. | No se puede eliminar. |
+| `domains` | Se añaden a los dominios versionados. | Se omiten. |
+| `[headers]` | Se añaden, o sustituyen al encabezado versionado con ese nombre (sin distinguir mayúsculas). | Se omiten. |
+| `[proxy_rules]` | Se añaden, o sustituyen a la regla versionada de ese prefijo. | Se omiten. |
+
+- Un elemento que está definido y también incluido en `[removed]` cuenta como definido.
+- Una eliminación que no coincide con nada en `.yerd.toml` no tiene efecto y se conserva, así que
+  sigue valiendo si el elemento vuelve, por ejemplo al cambiar de rama.
+- Una eliminación impide que la aplicación añada el elemento. No lo quita de un sitio que ya lo
+  tiene.
+
+Cualquier otra clave es un error que nombra esa clave, tanto en el nivel superior como en
+`[removed]`. Eso incluye `name`, `extensions`, `services` y `processes`, que solo
+`.yerd.toml` puede definir. Por tanto, el archivo local no puede añadir ni cambiar un
+[proceso](#processes), y no afecta a la confirmación.
+
+Un `.yerd.local.toml` sin un `.yerd.toml` no hace nada: `yerd init` trata la carpeta como si no
+tuviera archivo de proyecto.
+
+## Cómo escribe Yerd los archivos {#how-yerd-writes-the-files}
+
+Yerd solo escribe `.yerd.toml` cuando se lo pides: cuando el asistente de `yerd init` o una
+[importación](../guide/importing-from-other-tools) lo crea, y cuando exportas un sitio con
+[`yerd init --export`](./cli/init#exporting-a-site) o desde la app de escritorio. Cada escritura
+genera el archivo completo de la misma forma:
 
 - el comentario de cabecera de dos líneas;
 - `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, en
@@ -169,23 +233,31 @@ escritura genera el archivo completo de la misma forma:
   tablas `[[processes]]` al final, en el orden en que se declararon;
 - los arrays y las claves de tabla ordenados, y las claves y tablas vacías omitidas.
 
-Tus propios comentarios y formato no se conservan. Una escritura de vuelta solo ocurre
-cuando el archivo ya existe y su contenido analizado cambia, y solo difiere la
-clave que cambió. El archivo se escribe de forma atómica (un archivo temporal en la
-misma carpeta y luego un renombrado) con el modo `0644`.
+`.yerd.local.toml` se genera de la misma forma, con su propio comentario de cabecera y
+`[removed]` al final. Yerd lo escribe cuando un cambio en un sitio altera su contenido
+analizado, y solo si existe un `.yerd.toml`. Un cambio que devuelve todo a los valores
+versionados deja un archivo local existente solo con su cabecera. La exportación borra el
+archivo local una vez escrito `.yerd.toml`.
+
+Tus propios comentarios y formato no se conservan en ninguno de los dos archivos. Los archivos
+se escriben de forma atómica (un archivo temporal en la misma carpeta y luego un renombrado) con
+el modo `0644`.
 
 ## Archivos rechazados {#refused-files}
 
-Yerd no lee ni escribe un `.yerd.toml` que:
+Yerd no lee ni escribe un `.yerd.toml` o `.yerd.local.toml` que:
 
 - es un enlace simbólico o cualquier cosa que no sea un archivo normal;
 - ocupa más de 64 KiB;
-- no se puede analizar o validar (la escritura de vuelta tampoco lo toca).
+- no se puede analizar o validar.
 
-`yerd init` y la app de escritorio indican que ese archivo no es válido, con el motivo.
+`yerd init` y la app de escritorio indican que ese archivo no es válido, con el motivo. Un
+`.yerd.local.toml` rechazado detiene tanto la aplicación como la exportación antes de cambiar
+nada, y mientras se rechace cualquiera de los dos archivos, los cambios del sitio no se guardan
+en el archivo local.
 
 ## Consulta también {#see-also}
 
-- [Guía del archivo de proyecto](../guide/project-file): flujo de trabajo, sincronización y limitaciones.
+- [Guía del archivo de proyecto](../guide/project-file): flujo de trabajo, cambios locales y limitaciones.
 - [`yerd init`](./cli/init): el comando.
 - [Referencia de configuración](./configuration): el `yerd.toml` propio de Yerd.

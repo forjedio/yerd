@@ -106,6 +106,6 @@ Lerd 的 `custom_workers` 和 EnvKit 的 `processes` 等命令会按原样复制
 ## 另请参阅 {#see-also}
 
 - [切换到 Yerd](./switching-to-yerd)：停止其他工具，把端口交给 Yerd
-- [项目文件](./project-file)：`.yerd.toml` 包含什么，以及如何保持同步
+- [项目文件](./project-file)：`.yerd.toml` 包含什么，以及你的本地更改保存在哪里
 - [站点](./sites)：托管站点和关联站点
 - [`yerd init`](../reference/cli/init) 和 [`yerd migrate`](../reference/cli/sites#yerd-migrate)

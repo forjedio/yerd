@@ -124,7 +124,7 @@ The daemon's modules (`src/lib.rs` re-exports each as `pub mod`):
 | `services` | Service-instance lifecycle over IPC: add/remove/start/stop/restart, port and autostart changes, and the free-form [configuration overrides](../crates/yerd-services#configuration-overrides) (`SetServiceOverrides` / `ServiceOverrides`). |
 | `service_install` | Download + unpack prebuilt service builds per engine and version. |
 | `db_admin` | SQL database administration (`ListDatabases`, `CreateDatabase`, `DropDatabase`, backup/restore with `.sql.gz`, and the import and snapshot jobs). |
-| `project_file` | `.yerd.toml` project files: the `ProjectConfigDraft` / `ExportProjectConfig` replies, the `ApplyProjectConfig` job, and the write-back `sync` hook. See [Project files](#project-files-yerd-toml). |
+| `project_file` | `.yerd.toml` project files: the `ProjectConfigDraft` / `ExportProjectConfig` replies, the `ApplyProjectConfig` job, and the `sync` hook that records changes in `.yerd.local.toml`. See [Project files](#project-files-yerd-toml). |
 | `jobs` | The background-job registry behind `JobStarted` / `JobStatus` (site creation, streamed installs). A job can be private, which `AgentJobStatus` reports as unknown. |
 | `tinker` | `RunTinker`: runs a snippet through `php artisan tinker` as a private job, with the code on stdin and a fixed `--execute` driver that prints the last expression's value. |
 | `lan_setup` | The one-time LAN remote-device bootstrap endpoint (serves the public CA + installer script). |
@@ -287,16 +287,23 @@ The pure delta lives in `mutate::apply` (`mutate.rs`), which is deliberately I/O
 ### Project files (`.yerd.toml`)
 
 `project_file.rs` is the daemon side of [`yerd init`](../../reference/cli/init);
-the schema, plan and delta logic is pure and lives in
+the schema, plan, delta and merge logic is pure and lives in
 [`yerd_config::ProjectFile`](../crates/yerd-config#the-project-file-project-rs).
 
 - **Draft and export.** `draft` reads the folder's `.yerd.toml`, or renders one
   from the site serving the folder (`find_site_for_dir`, which prefers a linked
-  site over a parked twin) or from defaults. `export` writes the site's current
-  state under the `project_file_mutate` lock, keeping the file's `name`,
-  services, extensions and a still-matching `node` selector.
+  site over a parked twin) or from defaults; it never reads `.yerd.local.toml`.
+  `export` writes the site's current state to `.yerd.toml` under the
+  `project_file_mutate` lock, keeping the file's `name`, services, extensions,
+  processes and a still-matching `node` selector (the local one first), then
+  deletes `.yerd.local.toml`. An invalid local file is refused before anything
+  is written. If the delete fails, `.yerd.toml` is already written and the
+  export replies with the error; exporting again is safe.
+  With the optional `dir`, a site that no longer serves that folder is refused.
 - **Apply job.** `start_apply` validates synchronously (writing wizard
-  `contents` first, refused with `AlreadyExists` if a file is there), then
+  `contents` first, refused with `AlreadyExists` if a file is there) and merges
+  the folder's `.yerd.local.toml` over the committed file
+  (`ProjectFile::with_local`, all reads under `project_file_mutate`), then
   spawns a `jobs` job that reserves the site name in `reserved_names` and walks
   `yerd_config::plan`: link (or link a parked folder under the declared name),
   PHP (installing a missing non-legacy version), HTTPS, domains, headers, path
@@ -312,10 +319,12 @@ the schema, plan and delta logic is pure and lives in
 - **Write-back sync.** `handle_client` sends every request through
   `ipc_server::respond`, which computes `project_file::sync_target(&req)` before
   `dispatch` and, on `Response::Ok`, calls `project_file::sync`. `sync` resolves
-  the site through the router and applies that one request's `SyncDelta` to
-  `<document_root>/.yerd.toml` under `project_file_mutate`, only when the file
-  already exists and its parsed content changes. `SetPrimaryDomain` syncs as an
-  added domain, since it can add one; the apex is never written. Failures are
+  the site through the router and records that one request's `SyncDelta` in
+  `<document_root>/.yerd.local.toml` as a difference from the committed file
+  (`LocalFile::apply_delta`), under `project_file_mutate`, only when a
+  `.yerd.toml` exists and the local file's parsed content changes. `.yerd.toml`
+  is never written here. `SetPrimaryDomain` syncs as an added domain, since it
+  can add one; the apex is never stored as an added domain. Failures are
   logged and never change the reply. The apply job, create-site registration and export call
   `handle_mutation` and friends directly, never `respond`, so applying a file
   cannot write it back (no loop, no churn).

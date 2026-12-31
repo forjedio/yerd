@@ -1,4 +1,5 @@
-//! Filesystem-backed tests for `ProjectFile::load` and `ProjectFile::save`.
+//! Filesystem-backed tests for loading, saving and removing `.yerd.toml` and
+//! `.yerd.local.toml`.
 
 #![allow(
     clippy::unwrap_used,
@@ -10,7 +11,10 @@
 use std::fs;
 
 use tempfile::tempdir;
-use yerd_config::{ProjectError, ProjectFile, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_NAME};
+use yerd_config::{
+    LocalFile, ProjectError, ProjectFile, LOCAL_PROJECT_FILE_NAME, PROJECT_FILE_MAX_BYTES,
+    PROJECT_FILE_NAME,
+};
 
 fn sample() -> ProjectFile {
     ProjectFile::from_toml("name = \"acme\"\nphp = \"8.4\"\nsecure = true\ndomains = [\"*.acme\"]")
@@ -195,4 +199,80 @@ fn save_new_never_replaces_an_existing_file() {
         Err(ProjectError::AlreadyExists { .. })
     ));
     assert_eq!(fs::read_to_string(&path).unwrap(), "php = \"8.1\"\n");
+}
+
+fn local_sample() -> LocalFile {
+    LocalFile::from_toml("php = \"8.3\"\n[removed]\ndomains = [\"admin.acme\"]").unwrap()
+}
+
+#[test]
+fn local_file_round_trips_then_is_removed() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(LOCAL_PROJECT_FILE_NAME);
+    assert_eq!(LocalFile::load(&path).unwrap(), None);
+    LocalFile::remove(&path).unwrap();
+    local_sample().save(&path).unwrap();
+    assert_eq!(LocalFile::load(&path).unwrap(), Some(local_sample()));
+    assert_eq!(fs::read_to_string(&path).unwrap(), local_sample().to_toml());
+    LocalFile::remove(&path).unwrap();
+    assert!(!path.exists());
+}
+
+fn local_file_is_refused(path: &std::path::Path) {
+    let refusals = [
+        LocalFile::load(path).map(|_| ()),
+        local_sample().save(path),
+        LocalFile::remove(path),
+    ];
+    for refusal in refusals {
+        assert!(
+            matches!(refusal, Err(ProjectError::NotRegularFile { .. })),
+            "{refusal:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn local_symlink_is_refused_with_its_target_intact() {
+    let dir = tempdir().unwrap();
+    let target = dir.path().join("real.toml");
+    fs::write(&target, "php = \"8.4\"\n").unwrap();
+    let link = dir.path().join(LOCAL_PROJECT_FILE_NAME);
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    local_file_is_refused(&link);
+    assert_eq!(fs::read_to_string(&target).unwrap(), "php = \"8.4\"\n");
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+}
+
+#[test]
+fn local_directory_is_refused() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(LOCAL_PROJECT_FILE_NAME);
+    fs::create_dir(&path).unwrap();
+    local_file_is_refused(&path);
+    assert!(path.is_dir());
+}
+
+#[test]
+fn oversized_local_file_is_refused() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(LOCAL_PROJECT_FILE_NAME);
+    let size = usize::try_from(PROJECT_FILE_MAX_BYTES).unwrap() + 1;
+    fs::write(&path, "#".repeat(size)).unwrap();
+    assert!(matches!(
+        LocalFile::load(&path),
+        Err(ProjectError::TooLarge { .. })
+    ));
+}
+
+#[test]
+fn local_invalid_utf8_names_the_local_file() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(LOCAL_PROJECT_FILE_NAME);
+    fs::write(&path, b"php = \"\xff\"\n").unwrap();
+    assert!(matches!(
+        LocalFile::load(&path),
+        Err(ProjectError::LocalInvalid { field: "file", .. })
+    ));
 }

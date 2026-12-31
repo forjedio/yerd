@@ -94,8 +94,9 @@ pub enum ConfigError {
     },
 }
 
-/// Errors from parsing, validating, loading or saving a `.yerd.toml` project
-/// file ([`crate::ProjectFile`]).
+/// Errors from parsing, validating, loading, saving or removing a `.yerd.toml`
+/// project file ([`crate::ProjectFile`]) or its machine-local sibling
+/// `.yerd.local.toml` ([`crate::LocalFile`]).
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ProjectError {
@@ -113,8 +114,22 @@ pub enum ProjectError {
         reason: String,
     },
 
-    /// Reading or writing the file failed.
-    #[error(".yerd.toml I/O failed at {}: {source}", path.display())]
+    /// `.yerd.local.toml` is malformed TOML, holds a value of the wrong type,
+    /// or uses a key it does not support (the message names it).
+    #[error("could not parse .yerd.local.toml: {0}")]
+    LocalParse(#[source] toml::de::Error),
+
+    /// A value in `.yerd.local.toml` failed validation.
+    #[error("invalid `{field}` in .yerd.local.toml: {reason}")]
+    LocalInvalid {
+        /// The top-level key holding the bad value.
+        field: &'static str,
+        /// Why the value was rejected.
+        reason: String,
+    },
+
+    /// Reading, writing or removing a project file failed.
+    #[error("project file I/O failed at {}: {source}", path.display())]
     Io {
         /// The project file's path.
         path: PathBuf,
@@ -682,11 +697,22 @@ mod tests {
                 "`php`",
             ),
             (
+                ProjectError::LocalParse(toml::from_str::<toml::Value>("x =").unwrap_err()),
+                "parse .yerd.local.toml",
+            ),
+            (
+                ProjectError::LocalInvalid {
+                    field: "removed",
+                    reason: "bad".to_owned(),
+                },
+                "`removed` in .yerd.local.toml",
+            ),
+            (
                 ProjectError::Io {
                     path: PathBuf::from("/p/.yerd.toml"),
                     source: std::io::Error::from(ErrorKind::PermissionDenied),
                 },
-                "/p/.yerd.toml",
+                "project file I/O failed at /p/.yerd.toml",
             ),
             (
                 ProjectError::TooLarge {

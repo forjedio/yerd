@@ -63,6 +63,8 @@ cli-commands-init-aborted = afgebroken ({ $error })
 cli-commands-init-applying = { $file } toepassen
 cli-commands-init-no-file = geen { $file } hier - voer `yerd init` uit in een terminal om er een te maken
 cli-commands-init-nothing-written = Niets geschreven.
+cli-commands-init-exported = Instellingen van { $site } geëxporteerd naar { $file }
+cli-commands-init-export-no-site = geen enkele site serveert deze map, dus er valt niets te exporteren - voer hier eerst `yerd link` of `yerd init` uit
 cli-commands-init-unexpected-reading = onverwacht antwoord bij het lezen van { $file }
 cli-commands-init-processes-intro =
     { $count ->

@@ -156,6 +156,6 @@ escritos. Ninguno se ejecuta hasta que lo apruebes en la solicitud de confianza 
 ## Consulta también {#see-also}
 
 - [Cambiar a Yerd](./switching-to-yerd): detén la otra herramienta y cede los puertos a Yerd
-- [Archivo de proyecto](./project-file): qué contiene `.yerd.toml` y cómo se mantiene sincronizado
+- [Archivo de proyecto](./project-file): qué contiene `.yerd.toml` y dónde van tus cambios locales
 - [Sitios](./sites): sitios estacionados y enlazados
 - [`yerd init`](../reference/cli/init) y [`yerd migrate`](../reference/cli/sites#yerd-migrate)

@@ -1275,7 +1275,7 @@
       "applyAfterLabel": "关联后应用 .yerd.toml",
       "siteName": "站点名称",
       "fromFile": "从文件读取 PHP、HTTPS、Node、域名和服务设置。",
-      "defaults": "关联后，站点使用默认 PHP 版本，HTTPS 处于停用状态。之后更改任一设置都会同步更新 {file}。",
+      "defaults": "关联后，站点使用默认 PHP 版本，HTTPS 处于停用状态。之后对任一设置的更改都会保存到 {file}。",
       "phpVersion": "PHP 版本",
       "noPhp": "尚未安装 PHP。",
       "serveHttps": "启用 HTTPS",

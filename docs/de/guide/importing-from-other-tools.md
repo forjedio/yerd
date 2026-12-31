@@ -157,6 +157,6 @@ Befehle wie die `custom_workers` von Lerd und die `processes` von EnvKit werden 
 ## Siehe auch {#see-also}
 
 - [Umstieg auf Yerd](./switching-to-yerd) – das andere Tool stoppen und Yerd die Ports überlassen
-- [Projektdatei](./project-file) – was `.yerd.toml` enthält und wie sie synchron bleibt
+- [Projektdatei](./project-file) – was `.yerd.toml` enthält und wo deine lokalen Änderungen landen
 - [Sites](./sites) – geparkte und verknüpfte Sites
 - [`yerd init`](../reference/cli/init) und [`yerd migrate`](../reference/cli/sites#yerd-migrate)

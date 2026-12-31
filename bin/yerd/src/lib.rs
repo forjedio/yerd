@@ -87,7 +87,7 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Path { action } => path_cmd::run(*action),
         Command::Daemon { action } => daemon_cmd::run(*action),
         Command::Mcp => mcp_cmd::run().await,
-        Command::Init => init_cmd::run(cli.json).await,
+        Command::Init { export } => init_cmd::run(cli.json, *export).await,
         Command::Migrate { tool, yes } => migrate_cmd::run(*tool, *yes, cli.json).await,
         Command::Tinker { site, execute } => {
             tinker_cmd::run(site.as_deref(), execute, cli.json).await

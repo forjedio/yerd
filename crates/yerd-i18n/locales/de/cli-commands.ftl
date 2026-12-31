@@ -63,6 +63,8 @@ cli-commands-init-aborted = abgebrochen ({ $error })
 cli-commands-init-applying = { $file } wird angewendet
 cli-commands-init-no-file = hier gibt es keine { $file } - führe `yerd init` in einem Terminal aus, um eine zu erstellen
 cli-commands-init-nothing-written = Nichts geschrieben.
+cli-commands-init-exported = Einstellungen von { $site } nach { $file } exportiert
+cli-commands-init-export-no-site = keine Site liefert diesen Ordner aus, es gibt also nichts zu exportieren - führe hier zuerst `yerd link` oder `yerd init` aus
 cli-commands-init-unexpected-reading = unerwartete Antwort beim Lesen von { $file }
 cli-commands-init-processes-intro =
     { $count ->

@@ -4,8 +4,9 @@
 //!
 //! ## Purity boundary
 //!
-//! Every function except [`Config::load`], [`Config::save`],
-//! [`ProjectFile::load`] and [`ProjectFile::save`] is pure.
+//! Every function except [`Config::load`], [`Config::save`]
+//! and the `load`, `save`, `save_new` and `remove` methods of [`ProjectFile`]
+//! and [`LocalFile`] is pure.
 //!
 //! ## Schema versioning
 //!
@@ -30,8 +31,9 @@ pub use error::ImportError;
 pub use error::{ConfigError, MigrationErrorReason, ProjectError, ValidateErrorReason};
 pub use project::{
     ends_with_tld, extension_satisfied, newest_matching, normalise_module, plan, service_action,
-    service_prefix_matches, PlannedAction, PlannedStep, ProjectFile, ServiceAction, SiteSnapshot,
-    SyncDelta, ANY_SERVICE_VERSION, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_NAME,
+    service_prefix_matches, LocalFile, PlannedAction, PlannedStep, ProjectFile, Removed,
+    ServiceAction, SiteSnapshot, SyncDelta, ANY_SERVICE_VERSION, LOCAL_PROJECT_FILE_NAME,
+    PROJECT_FILE_MAX_BYTES, PROJECT_FILE_NAME,
 };
 pub use schema::{
     AddedSection, Config, DomainDelta, DomainsSection, DumpsSection, ExtEntry, FavouritesSection,

@@ -395,7 +395,12 @@ pub enum Command {
     /// With a file, applies it (links the folder, sets PHP, HTTPS, domains,
     /// headers, proxy rules, Node and services). Without one, runs a short
     /// wizard prefilled from the current site, writes the file, then applies it.
-    Init,
+    Init {
+        /// Write the site's current settings to `.yerd.toml` and delete
+        /// `.yerd.local.toml`, instead of applying the file.
+        #[arg(long)]
+        export: bool,
+    },
     /// Import every site another tool knows on this machine into Yerd: parks
     /// its parked folders, links its sites, writes each project's settings to
     /// a new `.yerd.toml` and recreates its proxies. Shows the plan first and
@@ -1977,6 +1982,19 @@ mod tests {
 
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(args).unwrap()
+    }
+
+    #[test]
+    fn parses_init_with_and_without_export() {
+        for (args, want) in [
+            (&["yerd", "init"][..], false),
+            (&["yerd", "init", "--export"][..], true),
+        ] {
+            assert!(
+                matches!(parse(args).command, Command::Init { export } if export == want),
+                "{args:?}"
+            );
+        }
     }
 
     #[test]

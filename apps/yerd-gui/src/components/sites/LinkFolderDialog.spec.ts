@@ -433,7 +433,9 @@ describe("LinkFolderDialog", () => {
     await w.get('[aria-label="Apply .yerd.toml after linking"]').trigger("click");
     expect(w.find('[aria-label="Site name"]').exists()).toBe(true);
     expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(false);
-    expect(w.get('[data-testid="project-file-defaults"]').text()).toContain("updates .yerd.toml");
+    expect(w.get('[data-testid="project-file-defaults"]').text()).toContain(
+      "saved to .yerd.local.toml",
+    );
     await button(w, "Link site").trigger("click");
     expect(w.emitted("link")?.[0]?.[0]).toEqual({
       name: "app",

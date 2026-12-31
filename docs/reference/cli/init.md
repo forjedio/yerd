@@ -1,7 +1,8 @@
 # Init
 
 `yerd init` applies the current directory's [`.yerd.toml`](../project-file),
-or creates one with a short wizard and then applies it. The
+or creates one with a short wizard and then applies it. With `--export` it writes
+the site's current settings to that file instead. The
 [Project File guide](../../guide/project-file) covers the workflow; this page is
 the command reference.
 
@@ -10,6 +11,7 @@ the command reference.
 | Command | Description | Example |
 | --- | --- | --- |
 | `yerd init` | Apply `./.yerd.toml`, or run the wizard to create it when there is none. | `cd ~/code/shop && yerd init` |
+| `yerd init --export` | Write the site's current settings to `./.yerd.toml` and delete `./.yerd.local.toml`. | `yerd init --export` |
 
 ```sh
 # A teammate's clone: the file is committed, so this just applies it
@@ -21,15 +23,22 @@ yerd init
 
 # In CI or a script: apply and get one JSON object back
 yerd --json init
+
+# Share this machine's settings: write them to .yerd.toml, then commit it
+yerd init --export
 ```
 
 ## `yerd init`
 
-Takes no arguments; it always works on the current directory. The daemon reads,
+It always works on the current directory. The daemon reads,
 writes and applies the file, so the result is the same as applying it from the
 desktop app.
 
 ### With a `.yerd.toml`
+
+Applies the file with this machine's
+[local overrides](../project-file#local-overrides) from `.yerd.local.toml` on
+top; the local file wins wherever they overlap.
 
 Prints `Applying <path>`, then one line per item as the daemon applies it:
 
@@ -49,8 +58,8 @@ lines carry the command that fixes them, such as
 `yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
 `yerd xdebug on 8.4` or `yerd php ext add 8.4 <path-to.so>`.
 
-A `.yerd.toml` that is invalid, a symlink or over 64 KiB is refused before
-anything is applied, with the reason (exit code `1`).
+A `.yerd.toml` or `.yerd.local.toml` that is invalid, a symlink or over 64 KiB is
+refused before anything is applied, with the reason (exit code `1`).
 
 ### Without a `.yerd.toml`
 
@@ -71,12 +80,15 @@ or from the folder name and your default PHP version for a new one.
 For every list, `none` clears the prefilled value. An invalid answer prints the
 reason and asks again. When the folder has a `.nvmrc` or `.node-version`, a note
 before the Node question says it wins over a version set here. The site's
-existing response headers and path proxy rules are included without a
-question.
+existing response headers, path proxy rules and idle timeout are included
+without a question.
 
 The wizard then prints the file and asks `Write .yerd.toml and apply it? [Y/n]`.
 Answering yes writes the file and applies it as above. Answering no prints
 `Nothing written.` and exits `1`.
+
+A `.yerd.local.toml` that is already in the folder is kept, and its overrides
+still win over the new file after the wizard or an import.
 
 ### Importing another tool's settings
 
@@ -99,6 +111,25 @@ The wizard needs an interactive terminal. With stdin not a terminal, or with
 stderr and exits `2` (with `--json`, the failure object below is printed to
 stdout too). Ending input early (Ctrl-D) aborts without writing
 anything.
+
+### Exporting a site
+
+`yerd init --export` writes the current settings of the site serving the current
+directory to `.yerd.toml`: its PHP version, HTTPS, domains, headers, path rules,
+Node preference and idle timeout, which is left out when the site has none of its
+own. It creates the file when there is none and keeps an existing file's `name`,
+`services`, `extensions` and `[[processes]]`. It then deletes
+`.yerd.local.toml`, asks nothing, and prints one line:
+
+```text
+$ yerd init --export
+Exported the settings of shop to /Users/me/Code/shop/.yerd.toml
+```
+
+It exits `1` when no site serves the folder, or when either file is refused; in
+both cases nothing is changed. If `.yerd.toml` is written but `.yerd.local.toml`
+can't be deleted, it also exits `1` and names the local file. Running it again is
+safe.
 
 ### JSON output
 
@@ -130,18 +161,29 @@ apply. The same reason is also printed to stderr as `yerd: <reason>`.
 { "state": "failed", "log": [], "error": "<reason>" }
 ```
 
+`yerd --json init --export` prints the same object, with its one success line in
+`log`:
+
+```json
+{
+  "state": "succeeded",
+  "log": ["Exported the settings of shop to /Users/me/Code/shop/.yerd.toml"],
+  "error": null
+}
+```
+
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The file was applied (warnings included). |
-| `1` | An item failed, the job was cancelled, the daemon refused the file (including an invalid `.yerd.toml`), or the wizard was declined or aborted. |
+| `0` | The file was applied (warnings included) or exported. |
+| `1` | An item failed, the job was cancelled, the daemon refused a file (including an invalid `.yerd.toml` or `.yerd.local.toml`), the wizard was declined or aborted, or an export failed or found no site for the folder. |
 | `2` | No `.yerd.toml` and no terminal to run the wizard or the import (or `--json`). |
 | `69` | The daemon isn't running. |
 | `74` | Another transport or I/O failure. |
 
 ## See also
 
-- [Project File guide](../../guide/project-file) - workflow, write-back sync and limitations.
+- [Project File guide](../../guide/project-file) - workflow, local changes and limitations.
 - [`.yerd.toml` reference](../project-file) - every key and rule.
 - [Sites](./sites) - `yerd link` and friends.

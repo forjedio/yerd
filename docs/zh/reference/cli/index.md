@@ -35,7 +35,7 @@ yerd [--json] <COMMAND> [ARGS...]
 | 分组 | 命令 |
 | --- | --- |
 | [站点](./sites) | `sites`、`park`、`unpark`、`link`、`unlink`、`root`、`edit`、`term` |
-| [Init](./init) | `init`（应用或创建项目的 `.yerd.toml`） |
+| [Init](./init) | `init`（应用、创建或导出项目的 `.yerd.toml`） |
 | [域名](./domains) | `domain list`、`domain add`、`domain remove`、`domain primary`、`domain reset` |
 | [代理](./proxies) | `proxy add`、`proxy edit`、`proxy remove`、`proxy list` |
 | [路由规则](./routes) | `route add`、`route remove`、`route list` |

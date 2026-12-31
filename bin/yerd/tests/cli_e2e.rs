@@ -1127,11 +1127,12 @@ mod tests {
     }
 
     /// `yerd init` over the socket: applying a committed `.yerd.toml` links the
-    /// folder with its HTTPS flag, extra domain and header, and a later
-    /// per-site command writes its change back into the file. The file has no
-    /// `php`, so nothing is installed.
+    /// folder with its HTTPS flag, extra domain and header. A later per-site
+    /// command writes only `.yerd.local.toml`, until an export moves the change
+    /// into `.yerd.toml`. The file has no `php`, so nothing is installed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn init_applies_a_project_file_and_syncs_changes_back() {
+    #[allow(clippy::too_many_lines)]
+    async fn init_applies_a_project_file_and_keeps_changes_local() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = make_dirs(tmp.path());
         let cfg_path = dirs.config.join("yerd.toml");
@@ -1217,9 +1218,28 @@ mod tests {
             .await,
             Response::Ok
         ));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        let local = project.join(".yerd.local.toml");
+        let overrides = std::fs::read_to_string(&local).unwrap();
+        assert!(overrides.contains("secure = false"), "{overrides}");
+
+        let exported = transport::exchange_at(
+            &sock,
+            &yerd_ipc::Request::ExportProjectConfig {
+                site: "acme".into(),
+                dir: None,
+            },
+        )
+        .await
+        .expect("exchange");
+        assert!(
+            matches!(exported, Response::ProjectConfig { .. }),
+            "{exported:?}"
+        );
         let after = std::fs::read_to_string(&file).unwrap();
         assert!(after.contains("secure = false"), "{after}");
         assert!(after.contains("admin.acme"), "{after}");
+        assert!(!local.exists());
 
         shutdown_tx.send_replace(true);
         let _ = tokio::time::timeout(Duration::from_secs(5), ipc_task).await;

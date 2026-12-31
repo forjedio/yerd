@@ -5871,9 +5871,24 @@ fn request_apply_project_config_with_contents_byte_shape() {
 fn request_export_project_config_byte_shape() {
     let r = Request::ExportProjectConfig {
         site: "acme".into(),
+        dir: None,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(s, r#"{"type":"export_project_config","site":"acme"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_export_project_config_with_dir_byte_shape() {
+    let r = Request::ExportProjectConfig {
+        site: "acme".into(),
+        dir: Some(PathBuf::from("/p/acme")),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"export_project_config","site":"acme","dir":"/p/acme"}"#
+    );
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
 }
 

@@ -145,6 +145,6 @@ them runs until you approve it through the process trust prompt.
 ## See also
 
 - [Switching to Yerd](./switching-to-yerd) - stop the other tool and hand Yerd the ports
-- [Project File](./project-file) - what `.yerd.toml` holds and how it stays in sync
+- [Project File](./project-file) - what `.yerd.toml` holds and where your local changes go
 - [Sites](./sites) - parked and linked sites
 - [`yerd init`](../reference/cli/init) and [`yerd migrate`](../reference/cli/sites#yerd-migrate)

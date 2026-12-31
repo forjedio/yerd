@@ -363,7 +363,7 @@ pub async fn apply_migration(
 /// Write `site`'s current settings to `.yerd.toml` in its folder.
 #[tauri::command]
 pub async fn export_project_config(site: String) -> Result<Response, GuiError> {
-    finish(exchange(&Request::ExportProjectConfig { site }).await?)
+    finish(exchange(&Request::ExportProjectConfig { site, dir: None }).await?)
 }
 
 // ── site processes ─────────────────────────────────────────────────────────
