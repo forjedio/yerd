@@ -1,10 +1,16 @@
 //! `.yerd.toml` project files: the draft and export replies, the apply job,
-//! and the write-back sync that mirrors per-site changes into an existing file.
+//! and the write-back sync that records per-site changes in the machine-local
+//! `.yerd.local.toml` beside an existing `.yerd.toml`.
 //!
-//! The schema, plan and delta logic is pure and lives in `yerd_config`; this
+//! The committed file is written only when an apply creates it from given
+//! contents and by an explicit export, which then deletes the local one. An
+//! apply reads both files, and the local one wins.
+//!
+//! The schema, merge, plan and delta logic is pure and lives in `yerd_config`; this
 //! module resolves sites, reads daemon state and calls the existing handlers.
 //! The apply job calls those handlers directly, never through
-//! [`crate::ipc_server::respond`], so applying a file never writes it back.
+//! [`crate::ipc_server::respond`], so applying a file never writes its settings
+//! back.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -14,9 +20,9 @@ use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use yerd_config::{
-    extension_satisfied, newest_matching, normalise_module, plan, service_action, PlannedAction,
-    PlannedStep, ProjectError, ProjectFile, ServiceAction, SiteSnapshot, SyncDelta,
-    PROJECT_FILE_NAME,
+    extension_satisfied, newest_matching, normalise_module, plan, service_action, LocalFile,
+    PlannedAction, PlannedStep, ProjectError, ProjectFile, ServiceAction, SiteSnapshot, SyncDelta,
+    LOCAL_PROJECT_FILE_NAME, PROJECT_FILE_NAME,
 };
 use yerd_core::site_process::SiteProcess;
 use yerd_core::{
@@ -165,7 +171,7 @@ pub enum SyncChange {
 }
 
 /// The site name (lowercased) and change a request writes back to the site's
-/// `.yerd.toml` when it succeeds, or `None` for a request that never syncs.
+/// `.yerd.local.toml` when it succeeds, or `None` for a request that never syncs.
 #[must_use]
 pub fn sync_target(req: &Request) -> Option<(String, SyncChange)> {
     let (site, change) = match req {
@@ -211,10 +217,11 @@ pub fn sync_target(req: &Request) -> Option<(String, SyncChange)> {
     Some((site.to_ascii_lowercase(), change))
 }
 
-/// Writes `change` into the `.yerd.toml` of site `site`, if that file already
-/// exists. A missing file is never created; a symlinked, oversized, unreadable
-/// or invalid file is left untouched. Failures are logged only, so the
-/// request's own reply is unaffected.
+/// Records `change` in the `.yerd.local.toml` of site `site`, creating it when
+/// needed, if the folder has a `.yerd.toml`. The committed file itself is never
+/// written. When either file is symlinked, oversized, unreadable or invalid,
+/// nothing is written. Failures are logged only, so the request's own reply is
+/// unaffected.
 pub async fn sync(site: &str, change: SyncChange, state: &DaemonState) {
     let (found, tld) = {
         let router = state.router.read().await;
@@ -230,17 +237,17 @@ pub async fn sync(site: &str, change: SyncChange, state: &DaemonState) {
     if !owns_dir(state, &found, &root).await {
         return;
     }
-    let Some(delta) = change_to_delta(change, found.name(), &tld) else {
+    let Some(delta) = change_to_delta(change, &tld) else {
         return;
     };
-    let path = root.join(PROJECT_FILE_NAME);
-    let shown = path.display().to_string();
+    let apex = Domain::apex(found.name());
+    let shown = root.join(LOCAL_PROJECT_FILE_NAME).display().to_string();
     let _guard = state.project_file_mutate.lock().await;
-    match tokio::task::spawn_blocking(move || write_delta(&path, delta)).await {
-        Ok(Ok(true)) => tracing::info!(path = %shown, "updated project file"),
+    match tokio::task::spawn_blocking(move || write_delta(&root, delta, &apex, &tld)).await {
+        Ok(Ok(true)) => tracing::info!(path = %shown, "updated local project file"),
         Ok(Ok(false)) => {}
-        Ok(Err(e)) => tracing::warn!(path = %shown, error = %e, "project file not updated"),
-        Err(e) => tracing::warn!(error = %e, "project file sync task failed"),
+        Ok(Err(e)) => tracing::warn!(path = %shown, error = %e, "local project file not updated"),
+        Err(e) => tracing::warn!(error = %e, "local project file sync task failed"),
     }
 }
 
@@ -252,31 +259,34 @@ async fn owns_dir(state: &DaemonState, site: &Site, dir: &Path) -> bool {
         .is_some_and(|owner| owner.name() == site.name() && owner.kind() == site.kind())
 }
 
-/// Converts a domain change under `tld`. Adding the apex is skipped (it is
-/// implicit), but removing it still removes an explicitly declared apex.
-fn change_to_delta(change: SyncChange, site: &str, tld: &str) -> Option<SyncDelta> {
-    let apex = Domain::apex(site);
+/// Converts a domain change under `tld`, or `None` for a domain outside it.
+fn change_to_delta(change: SyncChange, tld: &str) -> Option<SyncDelta> {
     match change {
         SyncChange::Delta(delta) => Some(delta),
-        SyncChange::AddDomain(fqdn) => Domain::parse(&fqdn, tld)
-            .ok()
-            .filter(|d| *d != apex)
-            .map(SyncDelta::AddDomain),
+        SyncChange::AddDomain(fqdn) => Domain::parse(&fqdn, tld).ok().map(SyncDelta::AddDomain),
         SyncChange::RemoveDomain(fqdn) => {
             Domain::parse(&fqdn, tld).ok().map(SyncDelta::RemoveDomain)
         }
     }
 }
 
-fn write_delta(path: &Path, delta: SyncDelta) -> Result<bool, ProjectError> {
-    let Some(mut file) = ProjectFile::load(path)? else {
+/// Records `delta` in the local file of `dir` as a difference from its
+/// committed file, and reports whether anything was written.
+fn write_delta(
+    dir: &Path,
+    delta: SyncDelta,
+    apex: &Domain,
+    tld: &str,
+) -> Result<bool, ProjectError> {
+    let Some(committed) = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))? else {
         return Ok(false);
     };
-    if !file.apply_delta(delta) {
+    let path = dir.join(LOCAL_PROJECT_FILE_NAME);
+    let mut local = LocalFile::load(&path)?.unwrap_or_default();
+    if !local.apply_delta(delta, &committed, apex, tld) {
         return Ok(false);
     }
-    file.validate()?;
-    file.save(path)?;
+    local.save(&path)?;
     Ok(true)
 }
 
@@ -312,10 +322,13 @@ pub async fn draft(path: &Path, state: &DaemonState) -> Response {
 }
 
 /// Reply to `ExportProjectConfig`: write the site's current settings into its
-/// `.yerd.toml`, keeping the file's `name`, services, extensions and a Node
-/// selector that still resolves to the stored preference. A parked twin that
-/// shares its folder with a linked site is refused: the file belongs to the
-/// linked one.
+/// `.yerd.toml`, then delete its `.yerd.local.toml`. The file's `name`,
+/// services, extensions, processes and idle timeout are kept, as is a Node
+/// selector (the local one first) that still resolves to the stored
+/// preference. An invalid local file refuses the export. If deleting it fails,
+/// `.yerd.toml` is already written and exporting again is safe. A parked twin
+/// that shares its folder with a linked site is refused: the file belongs to
+/// the linked one.
 pub async fn export(site: &str, state: &DaemonState) -> Response {
     let root = match crate::ipc_server::site_project_root(state, site).await {
         Ok(root) => root,
@@ -344,6 +357,7 @@ pub async fn export(site: &str, state: &DaemonState) -> Response {
     }
     let installed = installed_node(state).await;
     let file_path = root.join(PROJECT_FILE_NAME);
+    let local_path = root.join(LOCAL_PROJECT_FILE_NAME);
     let _guard = state.project_file_mutate.lock().await;
     let Some(found) = state.router.read().await.get(found.name()).cloned() else {
         return Response::Error {
@@ -369,17 +383,24 @@ pub async fn export(site: &str, state: &DaemonState) -> Response {
         };
     }
     let snap = snapshot(state, &found).await;
+    let local = match load_local(&local_path).await {
+        Ok(local) => local,
+        Err(e) => return project_error(&e),
+    };
     let existing = match load(&file_path).await {
-        Ok(existing) => existing,
+        Ok(existing) => existing.unwrap_or_default().with_local(&local),
         Err(e) => return project_error(&e),
     };
     let matches = node_matches(
         &installed,
-        existing.as_ref().and_then(|f| f.node.as_deref()),
+        existing.node.as_deref(),
         snap.node_pref.as_deref(),
     );
-    let file = ProjectFile::from_snapshot(&snap, existing.as_ref(), matches);
+    let file = ProjectFile::from_snapshot(&snap, Some(&existing), matches);
     if let Err(e) = save(&file_path, file.clone()).await {
+        return project_error(&e);
+    }
+    if let Err(e) = remove_local(&local_path).await {
         return project_error(&e);
     }
     let trust = SiteTrust::of(state, Some(&found)).await;
@@ -393,7 +414,8 @@ pub async fn export(site: &str, state: &DaemonState) -> Response {
 }
 
 /// Reply to `ApplyProjectConfig`: validate synchronously (writing the wizard's
-/// `contents` first when given), then start the apply job. The file's
+/// `contents` first when given), then start the apply job for that file with
+/// the folder's `.yerd.local.toml` merged over it. The file's
 /// `[[processes]]` are imported only when `trust_processes` (the digest the
 /// user confirmed) or the site's stored trust matches the file being applied.
 pub async fn start_apply(
@@ -410,8 +432,8 @@ pub async fn start_apply(
     spawn_apply(prepared, state, dl).await
 }
 
-/// A validated project file and the site name its apply reserves; the job
-/// applies exactly this, never a re-read of the file.
+/// A validated project file, local overrides merged in, and the site name its apply reserves; the job
+/// applies exactly this, never a re-read of the files.
 pub(crate) struct Prepared {
     dir: PathBuf,
     file: ProjectFile,
@@ -469,44 +491,16 @@ pub(crate) async fn prepare_named(
     state: &DaemonState,
 ) -> Result<Prepared, Response> {
     let dir = resolve_dir(path, state.lang()).await?;
-    let file_path = dir.join(PROJECT_FILE_NAME);
     let tld = state.router.read().await.config().tld().to_owned();
-    let file = match contents {
-        Some(text) => {
-            let file = ProjectFile::from_toml(&text).map_err(|e| project_error(&e))?;
-            file.validate_for_tld(&tld).map_err(|e| project_error(&e))?;
-            let _guard = state.project_file_mutate.lock().await;
-            let exists = || Response::Error {
-                code: ErrorCode::AlreadyExists,
-                message: tr!(
-                    state.lang(),
-                    "daemon-project-file-exists",
-                    path = file_path.display().to_string()
-                ),
-            };
-            let probe = file_path.clone();
-            if blocking(move || std::fs::symlink_metadata(probe).is_ok()).await? {
-                return Err(exists());
-            }
-            match save_new(&file_path, file.clone()).await {
-                Ok(()) => file,
-                Err(ProjectError::AlreadyExists { .. }) => return Err(exists()),
-                Err(e) => return Err(project_error(&e)),
-            }
-        }
-        None => load(&file_path)
-            .await
-            .map_err(|e| project_error(&e))?
-            .ok_or_else(|| Response::Error {
-                code: ErrorCode::NotFound,
-                message: tr!(
-                    state.lang(),
-                    "daemon-project-no-file",
-                    file = PROJECT_FILE_NAME,
-                    path = dir.display().to_string()
-                ),
-            })?,
-    };
+    let requested = contents
+        .map(|text| {
+            let file = ProjectFile::from_toml(&text)?;
+            file.validate_for_tld(&tld)?;
+            Ok(file)
+        })
+        .transpose()
+        .map_err(|e: ProjectError| project_error(&e))?;
+    let file = merged_file(&dir, requested, &tld, state).await?;
     file.validate_for_tld(&tld).map_err(|e| project_error(&e))?;
     let owner_site = find_site_for_dir(state, &dir).await;
     let stored = match &owner_site {
@@ -543,6 +537,62 @@ pub(crate) async fn prepare_named(
         owner,
         trust,
     })
+}
+
+/// The file an apply of `dir` uses: the committed `.yerd.toml`, or `requested`
+/// after writing it as a new one, with the local overrides merged on top. The
+/// file lock covers every read, since an export deletes the local file, and an
+/// invalid local file is refused before anything is written.
+async fn merged_file(
+    dir: &Path,
+    requested: Option<ProjectFile>,
+    tld: &str,
+    state: &DaemonState,
+) -> Result<ProjectFile, Response> {
+    let file_path = dir.join(PROJECT_FILE_NAME);
+    let exists = || Response::Error {
+        code: ErrorCode::AlreadyExists,
+        message: tr!(
+            state.lang(),
+            "daemon-project-file-exists",
+            path = file_path.display().to_string()
+        ),
+    };
+    let create = requested.is_some();
+    let _guard = state.project_file_mutate.lock().await;
+    let committed = match requested {
+        Some(file) => {
+            let probe = file_path.clone();
+            if blocking(move || std::fs::symlink_metadata(probe).is_ok()).await? {
+                return Err(exists());
+            }
+            file
+        }
+        None => load(&file_path)
+            .await
+            .map_err(|e| project_error(&e))?
+            .ok_or_else(|| Response::Error {
+                code: ErrorCode::NotFound,
+                message: tr!(
+                    state.lang(),
+                    "daemon-project-no-file",
+                    file = PROJECT_FILE_NAME,
+                    path = dir.display().to_string()
+                ),
+            })?,
+    };
+    let local = load_local(&dir.join(LOCAL_PROJECT_FILE_NAME))
+        .await
+        .map_err(|e| project_error(&e))?;
+    local.validate_for_tld(tld).map_err(|e| project_error(&e))?;
+    if create {
+        match save_new(&file_path, committed.clone()).await {
+            Ok(()) => {}
+            Err(ProjectError::AlreadyExists { .. }) => return Err(exists()),
+            Err(e) => return Err(project_error(&e)),
+        }
+    }
+    Ok(committed.with_local(&local))
 }
 
 async fn spawn_apply(
@@ -1757,40 +1807,47 @@ pub(crate) fn folder_slug(dir: &Path) -> Option<String> {
         .and_then(yerd_core::folder_site_name)
 }
 
+/// Runs blocking project-file work off the async runtime; a panicked or
+/// cancelled task becomes an I/O error.
+async fn file_task<T, F>(f: F) -> Result<T, ProjectError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, ProjectError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| {
+        Err(ProjectError::Io {
+            path: PathBuf::new(),
+            source: std::io::Error::other(e.to_string()),
+        })
+    })
+}
+
 async fn load(path: &Path) -> Result<Option<ProjectFile>, ProjectError> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || ProjectFile::load(&path))
+    file_task(move || ProjectFile::load(&path)).await
+}
+
+/// The local overrides at `path`; empty when there is no file.
+async fn load_local(path: &Path) -> Result<LocalFile, ProjectError> {
+    let path = path.to_path_buf();
+    file_task(move || LocalFile::load(&path))
         .await
-        .unwrap_or_else(|e| {
-            Err(ProjectError::Io {
-                path: PathBuf::new(),
-                source: std::io::Error::other(e.to_string()),
-            })
-        })
+        .map(Option::unwrap_or_default)
+}
+
+async fn remove_local(path: &Path) -> Result<(), ProjectError> {
+    let path = path.to_path_buf();
+    file_task(move || LocalFile::remove(&path)).await
 }
 
 async fn save(path: &Path, file: ProjectFile) -> Result<(), ProjectError> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || file.save(&path))
-        .await
-        .unwrap_or_else(|e| {
-            Err(ProjectError::Io {
-                path: PathBuf::new(),
-                source: std::io::Error::other(e.to_string()),
-            })
-        })
+    file_task(move || file.save(&path)).await
 }
 
 async fn save_new(path: &Path, file: ProjectFile) -> Result<(), ProjectError> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || file.save_new(&path))
-        .await
-        .unwrap_or_else(|e| {
-            Err(ProjectError::Io {
-                path: PathBuf::new(),
-                source: std::io::Error::other(e.to_string()),
-            })
-        })
+    file_task(move || file.save_new(&path)).await
 }
 
 fn project_error(e: &ProjectError) -> Response {
@@ -2569,7 +2626,27 @@ mod tests {
         let state = Arc::new(state_in(tmp));
         let dir = project(tmp, "acme", contents);
         link_site(&state, "acme", &dir).await;
-        (state, dir.join(PROJECT_FILE_NAME))
+        (state, dir)
+    }
+
+    fn committed_text(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join(PROJECT_FILE_NAME)).unwrap()
+    }
+
+    fn write_local(dir: &Path, text: &str) {
+        std::fs::write(dir.join(LOCAL_PROJECT_FILE_NAME), text).unwrap();
+    }
+
+    fn local_text(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join(LOCAL_PROJECT_FILE_NAME)).unwrap()
+    }
+
+    fn local_of(dir: &Path) -> Option<LocalFile> {
+        LocalFile::load(&dir.join(LOCAL_PROJECT_FILE_NAME)).unwrap()
+    }
+
+    fn parse_local(text: &str) -> LocalFile {
+        LocalFile::from_toml(text).unwrap()
     }
 
     async fn send(state: &Arc<DaemonState>, req: Request) {
@@ -2593,55 +2670,65 @@ mod tests {
     #[tokio::test]
     async fn sync_updates_only_the_changed_key() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("php = \"8.3\"\nsecure = true\n")).await;
+        let text = "php = \"8.3\"\nsecure = true\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
         send(&state, set_php("8.4")).await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        assert_eq!(parsed.php, Some("8.4".parse().unwrap()));
-        assert_eq!(parsed.secure, Some(true));
+        assert_eq!(committed_text(&dir), text);
+        assert_eq!(local_of(&dir), Some(parse_local("php = \"8.4\"")));
     }
 
     #[tokio::test]
     async fn sync_never_creates_a_file() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), None).await;
+        let (state, dir) = synced_site(tmp.path(), None).await;
         send(&state, set_php("8.4")).await;
-        assert!(!file.exists());
+        assert!(!dir.join(PROJECT_FILE_NAME).exists());
+        assert!(!dir.join(LOCAL_PROJECT_FILE_NAME).exists());
     }
 
     #[tokio::test]
     async fn sync_leaves_an_invalid_or_non_regular_file_alone() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("colour = \"blue\"\n")).await;
+        let (state, dir) = synced_site(tmp.path(), Some("colour = \"blue\"\n")).await;
+        let file = dir.join(PROJECT_FILE_NAME);
         send(&state, set_php("8.4")).await;
-        assert_eq!(
-            std::fs::read_to_string(&file).unwrap(),
-            "colour = \"blue\"\n"
-        );
+        assert_eq!(committed_text(&dir), "colour = \"blue\"\n");
+        assert_eq!(local_of(&dir), None);
 
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir(&file).unwrap();
         send(&state, set_php("8.2")).await;
         assert!(file.is_dir());
+        assert_eq!(local_of(&dir), None);
+
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, "php = \"8.3\"\n").unwrap();
+        write_local(&dir, "colour = \"blue\"\n");
+        send(&state, set_php("8.4")).await;
+        assert_eq!(committed_text(&dir), "php = \"8.3\"\n");
+        assert_eq!(local_text(&dir), "colour = \"blue\"\n");
     }
 
     #[tokio::test]
     async fn sync_skips_the_apex_and_keeps_declared_domains() {
         let tmp = tempfile::tempdir().unwrap();
         let text = "domains = [\"declared.acme\"]\n";
-        let (state, file) = synced_site(tmp.path(), Some(text)).await;
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
         send(&state, add_domain("acme.test")).await;
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        assert_eq!(local_of(&dir), None);
 
         send(&state, add_domain("api.acme.test")).await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        let names: Vec<&str> = parsed.domains.iter().map(Domain::as_str).collect();
-        assert_eq!(names, vec!["api.acme", "declared.acme"]);
+        assert_eq!(committed_text(&dir), text);
+        assert_eq!(
+            local_of(&dir),
+            Some(parse_local("domains = [\"api.acme\"]"))
+        );
     }
 
     #[tokio::test]
     async fn sync_adds_a_new_primary_domain_but_not_the_apex() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("")).await;
+        let (state, dir) = synced_site(tmp.path(), Some("")).await;
         for domain in ["corp.acme.test", "acme.test"] {
             send(
                 &state,
@@ -2652,15 +2739,17 @@ mod tests {
             )
             .await;
         }
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        let names: Vec<&str> = parsed.domains.iter().map(Domain::as_str).collect();
-        assert_eq!(names, vec!["corp.acme"]);
+        assert_eq!(committed_text(&dir), "");
+        assert_eq!(
+            local_of(&dir),
+            Some(parse_local("domains = [\"corp.acme\"]"))
+        );
     }
 
     #[tokio::test]
     async fn sync_writes_the_typed_node_selector() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("")).await;
+        let (state, dir) = synced_site(tmp.path(), Some("")).await;
         node_release(&state, "22.11.0");
         send(
             &state,
@@ -2670,15 +2759,15 @@ mod tests {
             },
         )
         .await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        assert_eq!(parsed.node.as_deref(), Some("22"));
+        assert_eq!(committed_text(&dir), "");
+        assert_eq!(local_of(&dir), Some(parse_local("node = \"22\"")));
     }
 
     #[tokio::test]
     async fn sync_removes_only_the_named_header() {
         let tmp = tempfile::tempdir().unwrap();
         let text = "[headers]\nX-A = \"1\"\nX-B = \"2\"\n";
-        let (state, file) = synced_site(tmp.path(), Some(text)).await;
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
         for name in ["X-A", "X-B"] {
             send(
                 &state,
@@ -2698,15 +2787,20 @@ mod tests {
             },
         )
         .await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        let names: Vec<&str> = parsed.headers.iter().map(ResponseHeader::name).collect();
-        assert_eq!(names, vec!["X-B"]);
+        assert_eq!(committed_text(&dir), text);
+        assert_eq!(
+            local_of(&dir),
+            Some(parse_local(
+                "[headers]\nX-B = \"1\"\n[removed]\nheaders = [\"X-A\"]"
+            ))
+        );
     }
 
     #[tokio::test]
     async fn sync_skips_an_unchanged_model() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("php = \"8.3\"\n")).await;
+        let (state, dir) = synced_site(tmp.path(), Some("php = \"8.3\"\n")).await;
+        let file = dir.join(LOCAL_PROJECT_FILE_NAME);
         send(&state, set_php("8.4")).await;
         let written = std::fs::read(&file).unwrap();
         let mtime = std::fs::metadata(&file).unwrap().modified().unwrap();
@@ -2724,7 +2818,6 @@ mod tests {
         let dir = project(&parent, "foo", Some("php = \"8.3\"\n"));
         ok(handle_mutation(Request::Park { path: parent }, &state).await);
         link_site(&state, "acme", &dir).await;
-        let file = dir.join(PROJECT_FILE_NAME);
         send(
             &state,
             Request::SetPhp {
@@ -2733,10 +2826,240 @@ mod tests {
             },
         )
         .await;
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "php = \"8.3\"\n");
+        assert_eq!(local_of(&dir), None);
         send(&state, set_php("8.2")).await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        assert_eq!(parsed.php, Some("8.2".parse().unwrap()));
+        assert_eq!(committed_text(&dir), "php = \"8.3\"\n");
+        assert_eq!(local_of(&dir), Some(parse_local("php = \"8.2\"")));
+    }
+
+    fn header_pairs(headers: &[ResponseHeader]) -> Vec<(&str, &str)> {
+        headers.iter().map(|h| (h.name(), h.value())).collect()
+    }
+
+    #[tokio::test]
+    async fn apply_merges_local_values_over_the_committed_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        php_cli(&state, "8.3");
+        node_release(&state, "22.11.0");
+        let dir = project(tmp.path(), "checkout", Some(FULL));
+        write_local(
+            &dir,
+            "php = \"8.3\"\ndomains = [\"api.acme\"]\n[headers]\nx-frame-options = \"SAMEORIGIN\"\n\
+             X-Local = \"1\"\n[proxy_rules]\n\"/app\" = \"http://127.0.0.1:4000\"\n",
+        );
+        let (job, log, _) = apply(&state, &dir).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        let site = site_of(&state, "acme").await;
+        assert_eq!(site.php(), "8.3".parse().unwrap());
+        assert!(site.secure());
+        let snap = snapshot(&state, &site).await;
+        let domains: Vec<&str> = snap.domains_added.iter().map(Domain::as_str).collect();
+        assert_eq!(domains, vec!["admin.acme", "api.acme"]);
+        assert_eq!(
+            header_pairs(&snap.headers),
+            vec![("x-frame-options", "SAMEORIGIN"), ("X-Local", "1")]
+        );
+        let rules: Vec<String> = snap
+            .proxy_rules
+            .iter()
+            .map(|r| format!("{} {}", r.prefix(), r.target()))
+            .collect();
+        assert_eq!(rules, vec!["/app http://127.0.0.1:4000"]);
+        assert_eq!(snap.node_pref.as_deref(), Some("22.11.0"));
+        assert_eq!(committed_text(&dir), FULL);
+    }
+
+    #[tokio::test]
+    async fn apply_skips_entries_the_local_file_removes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        php_cli(&state, "8.4");
+        let dir = project(tmp.path(), "checkout", Some(FULL));
+        write_local(
+            &dir,
+            "[removed]\nnode = true\ndomains = [\"admin.acme\"]\n\
+             headers = [\"x-frame-options\"]\nproxy_rules = [\"/app\"]\n",
+        );
+        let (job, log, _) = apply(&state, &dir).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        let snap = snapshot(&state, &site_of(&state, "acme").await).await;
+        assert_eq!(snap.php, "8.4".parse().unwrap());
+        assert!(snap.secure);
+        assert!(snap.domains_added.is_empty(), "{snap:?}");
+        assert!(snap.headers.is_empty(), "{snap:?}");
+        assert!(snap.proxy_rules.is_empty(), "{snap:?}");
+        assert_eq!(snap.node_pref, None);
+    }
+
+    #[tokio::test]
+    async fn an_invalid_local_file_refuses_the_apply_and_changes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        for (index, bad) in [
+            "colour = \"blue\"\n",
+            "[[processes]]\nname = \"a\"\ncommand = \"x\"\n",
+            "[removed]\ndomains = [\"admin.acme.test\"]\n",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for committed in [Some("secure = true\n"), None] {
+                let name = format!("site{index}-{}", committed.is_some());
+                let dir = project(tmp.path(), &name, committed);
+                write_local(&dir, bad);
+                let contents = committed.is_none().then(|| "secure = true\n".to_owned());
+                let resp = start_apply(dir.clone(), contents, None, state.clone()).await;
+                assert_eq!(code_of(&resp), ErrorCode::ProjectFileInvalid, "{bad:?}");
+                let Response::Error { message, .. } = resp else {
+                    panic!("expected an error");
+                };
+                assert!(message.contains(LOCAL_PROJECT_FILE_NAME), "{message}");
+                assert_eq!(dir.join(PROJECT_FILE_NAME).exists(), committed.is_some());
+                assert_eq!(local_text(&dir), bad);
+                assert!(find_site_for_dir(&state, &dir).await.is_none());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_local_file_alone_is_not_a_project_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", None);
+        write_local(&dir, "secure = true\n");
+        let resp = start_apply(dir, None, None, state).await;
+        assert_eq!(code_of(&resp), ErrorCode::NotFound);
+    }
+
+    #[tokio::test]
+    async fn a_leftover_local_file_wins_over_new_contents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", None);
+        write_local(&dir, "secure = false\n");
+        let prepared = prepare(
+            &dir,
+            Some("name = \"shop\"\nsecure = true\n".into()),
+            None,
+            &state,
+        )
+        .await
+        .unwrap();
+        assert_eq!(prepared.file.secure, Some(false));
+        assert_eq!(prepared.name, "shop");
+        let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
+            .unwrap()
+            .unwrap();
+        assert_eq!(written.secure, Some(true));
+        assert_eq!(local_text(&dir), "secure = false\n");
+    }
+
+    #[tokio::test]
+    async fn a_local_file_keeps_the_stored_process_trust() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", Some(WITH_PROCESSES));
+        let (_, digest, _) = trust_of(draft(&dir, &state).await);
+        apply_trusting(&state, &dir, digest).await;
+        write_local(&dir, "secure = true\n");
+        let prepared = prepare(&dir, None, None, &state).await.unwrap();
+        assert_eq!(prepared.trust, ProcessTrust::Stored);
+        assert_eq!(prepared.file.secure, Some(true));
+    }
+
+    #[tokio::test]
+    async fn export_writes_local_changes_and_deletes_the_local_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "name = \"acme\"\ndomains = [\"api.acme\"]\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
+        ok(handle_mutation(add_domain("api.acme.test"), &state).await);
+        send(&state, set_php("8.4")).await;
+        send(&state, add_domain("new.acme.test")).await;
+        send(
+            &state,
+            Request::RemoveDomain {
+                name: "acme".into(),
+                domain: "api.acme.test".into(),
+            },
+        )
+        .await;
+        assert_eq!(
+            local_of(&dir),
+            Some(parse_local(
+                "php = \"8.4\"\ndomains = [\"new.acme\"]\n[removed]\ndomains = [\"api.acme\"]"
+            ))
+        );
+        contents_of(export("acme", &state).await);
+        assert_eq!(local_of(&dir), None);
+        let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
+            .unwrap()
+            .unwrap();
+        assert_eq!(written.php, Some("8.4".parse().unwrap()));
+        let domains: Vec<&str> = written.domains.iter().map(Domain::as_str).collect();
+        assert_eq!(domains, vec!["new.acme"]);
+    }
+
+    #[tokio::test]
+    async fn export_keeps_a_local_node_selector() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, dir) = synced_site(tmp.path(), Some("node = \"22\"\n")).await;
+        node_release(&state, "20.18.0");
+        send(
+            &state,
+            Request::SetNodeVersion {
+                version: "20".into(),
+                site: Some("acme".into()),
+            },
+        )
+        .await;
+        assert_eq!(local_of(&dir), Some(parse_local("node = \"20\"")));
+        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        assert!(contents.contains("node = \"20\"\n"), "{contents}");
+        assert_eq!(local_of(&dir), None);
+    }
+
+    #[tokio::test]
+    async fn export_refuses_an_invalid_local_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "php = \"8.1\"\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
+        write_local(&dir, "colour = \"blue\"\n");
+        let resp = export("acme", &state).await;
+        assert_eq!(code_of(&resp), ErrorCode::ProjectFileInvalid);
+        assert_eq!(committed_text(&dir), text);
+        assert_eq!(local_text(&dir), "colour = \"blue\"\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn export_refuses_a_symlinked_local_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "php = \"8.1\"\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
+        let target = tmp.path().join("elsewhere.toml");
+        std::fs::write(&target, "secure = true\n").unwrap();
+        let link = dir.join(LOCAL_PROJECT_FILE_NAME);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let resp = export("acme", &state).await;
+        assert_eq!(code_of(&resp), ErrorCode::ProjectFileInvalid);
+        assert_eq!(committed_text(&dir), text);
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "secure = true\n");
+    }
+
+    #[tokio::test]
+    async fn export_with_only_a_local_file_replaces_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, dir) = synced_site(tmp.path(), None).await;
+        node_release(&state, "22.11.0");
+        ok(crate::ipc_server::set_node_version("22", Some("acme"), &state).await);
+        write_local(&dir, "node = \"22\"\n");
+        contents_of(export("acme", &state).await);
+        assert_eq!(local_of(&dir), None);
+        let written = committed_text(&dir);
+        assert!(written.contains("name = \"acme\""), "{written}");
+        assert!(written.contains("node = \"22\"\n"), "{written}");
     }
 
     #[tokio::test]
@@ -3059,7 +3382,8 @@ mod tests {
     #[tokio::test]
     async fn sync_removes_a_declared_apex() {
         let tmp = tempfile::tempdir().unwrap();
-        let (state, file) = synced_site(tmp.path(), Some("domains = [\"acme\"]\n")).await;
+        let text = "domains = [\"acme\"]\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
         ok(handle_mutation(add_domain("corp.acme.test"), &state).await);
         send(
             &state,
@@ -3069,8 +3393,11 @@ mod tests {
             },
         )
         .await;
-        let parsed = ProjectFile::load(&file).unwrap().unwrap();
-        assert!(parsed.domains.is_empty(), "{:?}", parsed.domains);
+        assert_eq!(committed_text(&dir), text);
+        assert_eq!(
+            local_of(&dir),
+            Some(parse_local("[removed]\ndomains = [\"acme\"]"))
+        );
     }
 
     #[test]

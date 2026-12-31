@@ -1275,7 +1275,7 @@
       "applyAfterLabel": "Appliquer .yerd.toml après la liaison",
       "siteName": "Nom du site",
       "fromFile": "PHP, HTTPS, Node, les domaines et les services proviennent du fichier.",
-      "defaults": "Le site est lié avec la version de PHP par défaut et HTTPS désactivé. Modifier l'un ou l'autre plus tard met aussi à jour {file}.",
+      "defaults": "Le site est lié avec la version de PHP par défaut et HTTPS désactivé. Vos modifications ultérieures de l'un ou de l'autre sont enregistrées dans {file}.",
       "phpVersion": "Version de PHP",
       "noPhp": "Aucun PHP installé.",
       "serveHttps": "Servir en HTTPS",

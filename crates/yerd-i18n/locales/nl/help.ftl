@@ -438,6 +438,7 @@ help-which--tool = Over welke tool je wilt rapporteren
 help-which--site = Het binaire bestand voor deze site melden in plaats van dat van de huidige map
 help-mcp = De tools van Yerd via MCP over stdin/stdout aan AI-agents aanbieden. Niet bedoeld om met de hand te starten: een agent start het. Registreer het één keer, bijv. `claude mcp add --scope user yerd -- yerd mcp`. De tools worden alleen aangeboden als de instelling AI-agents (MCP) is ingeschakeld in de Instellingen van Yerd
 help-init = Het project in de huidige map instellen vanuit zijn `.yerd.toml`. Bestaat het bestand, dan wordt het toegepast (koppelt de map, stelt PHP, HTTPS, domeinen, headers, proxyregels, Node en services in). Zo niet, dan start een korte wizard, vooraf ingevuld vanuit de huidige site, die het bestand schrijft en daarna toepast
+help-init--export = De huidige instellingen van de site naar `.yerd.toml` schrijven en `.yerd.local.toml` verwijderen, in plaats van het bestand toe te passen
 help-migrate = Elke site die een andere tool op deze machine kent in Yerd importeren: parkeert de geparkeerde mappen, koppelt de sites, schrijft de instellingen van elk project naar een nieuwe `.yerd.toml` en maakt de proxy's opnieuw aan. Toont eerst het plan en vraagt het je voordat er iets verandert; de bestanden van de andere tool worden alleen gelezen
 help-migrate--tool = De tool om uit te importeren
 help-migrate--yes = Importeren zonder te vragen. Processen worden niet vertrouwd en dus met een waarschuwing overgeslagen

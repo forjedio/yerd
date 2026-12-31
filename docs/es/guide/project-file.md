@@ -76,13 +76,14 @@ archivo sin preguntar. El demonio escribe el archivo y lo aplica de
 inmediato. El asistente necesita una terminal: sin ella (o con `--json`), `yerd init`
 en una carpeta sin archivo termina con un error de uso.
 
-Para escribir el archivo a partir de los ajustes actuales de un sitio sin ninguna pregunta, usa
-**Exportar a .yerd.toml** en la app de escritorio (consulta [más abajo](#in-the-desktop-app)).
+Para escribir el archivo a partir de los ajustes actuales de un sitio sin ninguna pregunta,
+ejecuta `yerd init --export` o usa **Exportar a .yerd.toml** en la app de escritorio (consulta
+[más abajo](#sharing-your-changes)).
 
 ## Aplicar uno {#applying-one}
 
-Con un `.yerd.toml` presente, `yerd init` lo aplica y muestra una línea por
-elemento. Lo único que pregunta es si ejecutar los
+Con un `.yerd.toml` presente, `yerd init` lo aplica, junto con tus
+[cambios locales](#local-changes) si los hay, y muestra una línea por elemento. Lo único que pregunta es si ejecutar los
 [`[[processes]]`](./site-processes#sharing-processes-with-your-team) del archivo, y solo
 cuando declaran comandos que aún no has aprobado:
 
@@ -180,12 +181,13 @@ o la rama 8.19 (`elasticsearch = "9"` o `"8.19"`): Elasticsearch solo ofrece
 las 9.x y 8.19.x más recientes publicadas.
 La aplicación no crea bases de datos; usa [`yerd db create`](../reference/cli/db).
 
-## Mantener el archivo sincronizado {#keeping-the-file-in-sync}
+## Cambios locales {#local-changes}
 
-Una vez que un proyecto tiene un `.yerd.toml`, cambiar el sitio con los comandos habituales
-o en la app de escritorio escribe el cambio de vuelta en el archivo:
+`.yerd.toml` contiene lo que comparte el equipo. Una vez que un proyecto tiene uno, cambiar
+el sitio con los comandos habituales o en la app de escritorio no toca ese archivo: el
+cambio se guarda a su lado, en `.yerd.local.toml`:
 
-| Cambio | Actualiza |
+| Cambio | Se guarda en `.yerd.local.toml` como |
 | --- | --- |
 | `yerd use`, el selector de PHP | `php` |
 | `yerd secure` / `unsecure`, el interruptor de HTTPS | `secure` |
@@ -194,21 +196,62 @@ o en la app de escritorio escribe el cambio de vuelta en el archivo:
 | `yerd proxy add` / `edit` / `remove` para una regla de ruta | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
 
-Solo se toca la clave que cambió. El archivo solo se actualiza cuando ya
-existe (Yerd nunca crea uno por su cuenta), y solo se reescribe cuando su
-contenido cambia de verdad. Hacer principal un dominio nuevo lo añade a `domains`
-(qué dominio es el principal no se guarda en el archivo). Los servicios, las extensiones,
-los procesos y el tiempo de inactividad no se escriben de vuelta; exportar el sitio desde la
-app de escritorio sí incluye sus procesos.
+El archivo local es solo de tu máquina. Yerd no modifica tu `.gitignore`, así que añade el
+archivo una vez:
+
+```txt
+.yerd.local.toml
+```
+
+Contiene solo lo que difiere de `.yerd.toml`, así que todo lo demás sigue al archivo
+versionado. Devolver un ajuste a su valor versionado lo quita del archivo local. Al aplicar
+el proyecto (`yerd init`, o **Aplicar .yerd.toml** en la app) se leen los dos archivos, y el
+local prevalece donde coinciden.
+
+Yerd solo crea el archivo local en una carpeta que tiene un `.yerd.toml`. Hacer principal un
+dominio nuevo lo añade a `domains` (qué dominio es el principal no se guarda). Los cambios en
+los servicios, las extensiones, los procesos y el tiempo de inactividad no se guardan en
+ninguno de los dos archivos.
+
+### Eliminaciones {#removals}
+
+Cuando quitas algo que `.yerd.toml` declara, como un dominio o un encabezado, el archivo
+local lo incluye en `[removed]`, así que volver a aplicar el proyecto no lo recupera. Si lo
+añades de nuevo, la entrada desaparece.
+
+Una eliminación solo impide que la aplicación añada el elemento. Aplicar nunca quita nada de
+un sitio, así que un elemento que pongas a mano en `[removed]` permanece en un sitio que ya lo
+tiene hasta que lo quites también allí.
+
+### Compartir tus cambios {#sharing-your-changes}
+
+Para que los ajustes actuales del sitio pasen a ser los del equipo, expórtalos: elige
+**Exportar a .yerd.toml** en la app de escritorio, o ejecuta esto en la carpeta del proyecto:
+
+```sh
+yerd init --export
+```
+
+La exportación escribe los ajustes en `.yerd.toml` y luego borra `.yerd.local.toml`. Si el
+archivo local no se puede borrar, la exportación informa de un error, pero `.yerd.toml` ya se
+ha escrito; puedes exportar de nuevo sin riesgo.
+
+Solo la exportación borra el archivo local. Si ya hay uno en la carpeta cuando el asistente de
+`yerd init` o una [importación](./importing-from-other-tools) crea `.yerd.toml`, se conserva y
+sigue prevaleciendo sobre el archivo nuevo.
 
 ::: warning No se conservan los comentarios
-Cuando Yerd reescribe el archivo lo genera de nuevo: claves en un orden fijo, arrays
-y tablas ordenados, y el comentario de cabecera de dos líneas al principio. Cualquier comentario o
-formato propio se pierde en la primera reescritura.
+Cuando Yerd escribe cualquiera de los dos archivos lo genera de nuevo: claves en un orden
+fijo, arrays y tablas ordenados, y un comentario de cabecera de dos líneas al principio. Al
+exportar se pierden tus propios comentarios y formato en `.yerd.toml`; un cambio local
+posterior los pierde en `.yerd.local.toml`.
 :::
 
-Un `.yerd.toml` que es un enlace simbólico, ocupa más de 64 KiB o no es válido nunca se
-reescribe, y `yerd init` se niega a aplicarlo.
+Si cualquiera de los dos archivos es un enlace simbólico, ocupa más de 64 KiB o no es válido,
+`yerd init` se niega a aplicar el proyecto, y los cambios posteriores del sitio no se guardan
+hasta que lo corrijas. Consulta la
+[referencia de los ajustes locales](../reference/project-file#local-overrides) para ver todas
+las claves.
 
 ## Precedencia de Node {#node-precedence}
 
@@ -235,18 +278,20 @@ Yerd no gestione Node en absoluto en el proyecto. Consulta [Node.js](./node#per-
   **Enlazar sitio** aplica el archivo, y un aviso informa del resultado con su
   número de advertencias. Desactiva el interruptor para enlazar la carpeta con un nombre que
   elijas, con la versión de PHP predeterminada y HTTPS desactivado; los controles de PHP y HTTPS
-  siguen ocultos porque cambiar cualquiera de ellos después también actualiza el
-  `.yerd.toml` versionado. Un archivo no válido se notifica en el diálogo y aun así
+  siguen ocultos, y los cambios posteriores en cualquiera de ellos se guardan en
+  `.yerd.local.toml`. Un archivo no válido se notifica en el diálogo y aun así
   puedes enlazar con normalidad. Si haces clic en **Enlazar sitio** antes de que termine la búsqueda
   y esta encuentra un archivo, todavía no se enlaza nada: el diálogo muestra el
   archivo y espera un segundo clic.
 - El menú **···** de un sitio tiene **Aplicar .yerd.toml**, que aplica el archivo de la
   carpeta del sitio (útil para sitios estacionados, que nunca pasan por el diálogo de
   enlace), y **Exportar a .yerd.toml**, que escribe en el archivo el PHP, HTTPS,
-  los dominios, los encabezados, las reglas de ruta y la preferencia de Node actuales del sitio. Exportar
-  conserva el `name`, `[services]` y `extensions` del archivo, y un selector `node`
+  los dominios, los encabezados, las reglas de ruta y la preferencia de Node actuales del sitio, y luego
+  borra `.yerd.local.toml`. Exportar conserva el `name`, `[services]`, `extensions`,
+  `idle_timeout` y `[[processes]]` del archivo, y un selector `node`
   que coincida con la preferencia guardada (así `node = "22"` se mantiene después de
-  instalar una 22.x más reciente). Cuando una carpeta estacionada también se ha enlazado con
+  instalar una 22.x más reciente). No añade procesos ni un tiempo de inactividad que el archivo
+  no declare ya. Cuando una carpeta estacionada también se ha enlazado con
   otro nombre, el archivo pertenece al sitio enlazado: exportar el estacionado
   se rechaza con un error que nombra el sitio enlazado que hay que exportar en su lugar.
 
@@ -269,9 +314,9 @@ Yerd no gestione Node en absoluto en el proyecto. Consulta [Node.js](./node#per-
 - **Sin servicios por sitio.** El servicio Reverb de un sitio (`reverb:<site>`) y otros
   servicios por sitio no forman parte del archivo.
 - **Los dominios principales** y los dominios predeterminados suprimidos no se representan.
-- **Se rechazan los enlaces simbólicos.** Un `.yerd.toml` que es un enlace simbólico no se lee,
-  ni se aplica ni se reescribe.
-- **Los comentarios se pierden** cuando Yerd reescribe el archivo (ver más arriba).
+- **Se rechazan los enlaces simbólicos.** Un `.yerd.toml` o `.yerd.local.toml` que es un enlace
+  simbólico no se lee, ni se aplica ni se reescribe.
+- **Los comentarios se pierden** cuando Yerd reescribe cualquiera de los dos archivos (ver más arriba).
 
 ## Consulta también {#see-also}
 

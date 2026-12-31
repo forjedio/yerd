@@ -46,8 +46,8 @@ export interface LinkRequest {
  * PHP version and HTTPS. When the folder has a `.yerd.toml`, the dialog offers
  * to apply it instead: the name comes from the file and PHP/HTTPS are hidden.
  * With the file present but not applied, PHP/HTTPS are hidden too and left at
- * the defaults, because any later change to them is written back into the
- * committed `.yerd.toml`. A folder without one that another tool (Herd, Valet,
+ * the defaults: any later change to them is saved in the machine-local
+ * `.yerd.local.toml`, never in the committed file. A folder without one that another tool (Herd, Valet,
  * Lerd, Flock, EnvKit) knows gets an "Import them" switch instead, on by default:
  * the name then comes from the translated file and PHP/HTTPS are hidden the
  * same way. Emits the request; the Sites view links it and applies the rest.
@@ -493,7 +493,7 @@ function finishSubmit(): void {
 
       <p v-if="ignoringFile" class="mt-5 text-xs text-muted-foreground" data-testid="project-file-defaults">
         <i18n-t scope="global" keypath="sites.linkFolder.defaults" tag="span">
-          <template #file><code class="font-mono">.yerd.toml</code></template>
+          <template #file><code class="font-mono">.yerd.local.toml</code></template>
         </i18n-t>
       </p>
       <div v-else class="mt-5 grid grid-cols-[auto_1fr] items-start gap-x-10 gap-y-2">

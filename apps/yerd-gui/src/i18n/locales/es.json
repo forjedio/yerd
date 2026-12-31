@@ -1275,7 +1275,7 @@
       "applyAfterLabel": "Aplicar .yerd.toml después de enlazar",
       "siteName": "Nombre del sitio",
       "fromFile": "PHP, HTTPS, Node, los dominios y los servicios vienen del archivo.",
-      "defaults": "El sitio se enlaza con la versión de PHP predeterminada y HTTPS desactivado. Cambiar cualquiera de los dos más tarde también actualiza {file}.",
+      "defaults": "El sitio se enlaza con la versión de PHP predeterminada y HTTPS desactivado. Los cambios que hagas después en cualquiera de los dos se guardan en {file}.",
       "phpVersion": "Versión de PHP",
       "noPhp": "No hay PHP instalado.",
       "serveHttps": "Servir por HTTPS",

@@ -154,6 +154,6 @@ overgenomen. Geen ervan draait voordat je hem goedkeurt via de vertrouwensvraag 
 ## Zie ook {#see-also}
 
 - [Overstappen naar Yerd](./switching-to-yerd) - stop de andere tool en geef Yerd de poorten
-- [Projectbestand](./project-file) - wat `.yerd.toml` bevat en hoe het synchroon blijft
+- [Projectbestand](./project-file) - wat `.yerd.toml` bevat en waar je lokale wijzigingen terechtkomen
 - [Sites](./sites) - geparkeerde en gekoppelde sites
 - [`yerd init`](../reference/cli/init) en [`yerd migrate`](../reference/cli/sites#yerd-migrate)

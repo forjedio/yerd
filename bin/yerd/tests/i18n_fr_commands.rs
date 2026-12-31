@@ -57,6 +57,7 @@ fn init_and_processes_render_in_french_spanish_and_dutch() {
     let draft = DraftInfo {
         file: ".yerd.toml".into(),
         exists: true,
+        site: None,
         contents: String::new(),
         processes: vec![spec("vite")],
         processes_digest: Some("sha256:abc".to_owned()),

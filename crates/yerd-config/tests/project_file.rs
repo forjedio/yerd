@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use yerd_config::ProjectFile;
+use yerd_config::{LocalFile, ProjectFile};
 
 const EXAMPLE: &str = r#"# Yerd project file. Commit it, then teammates run `yerd init`.
 # Reference: https://yerd.app/reference/project-file
@@ -61,4 +61,48 @@ fn headers_render_sorted_ignoring_case() {
     assert!(file
         .to_toml()
         .ends_with("[headers]\nx-a = \"1\"\nX-B = \"2\"\n"));
+}
+
+const LOCAL_EXAMPLE: &str = r#"# Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
+# These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+secure = false
+node = "20"
+domains = ["api.acme"]
+
+[headers]
+X-Debug = "1"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:4000"
+
+[removed]
+php = true
+domains = ["admin.acme"]
+headers = ["X-Frame-Options"]
+proxy_rules = ["/ws"]
+"#;
+
+#[test]
+fn local_example_renders_byte_for_byte() {
+    let file = LocalFile::from_toml(LOCAL_EXAMPLE).unwrap();
+    assert_eq!(file.to_toml(), LOCAL_EXAMPLE);
+}
+
+#[test]
+fn local_render_parse_round_trip_is_stable() {
+    let inputs = [
+        LOCAL_EXAMPLE,
+        "",
+        "php = \"8.3\"",
+        "[removed]\nnode = true",
+        "[headers]\nX-B = \"2\"\nx-a = \"1\"\n[removed]\nheaders = [\"X-D\", \"x-c\"]",
+    ];
+    for input in inputs {
+        let file = LocalFile::from_toml(input).unwrap();
+        let rendered = file.to_toml();
+        let reparsed = LocalFile::from_toml(&rendered).unwrap();
+        assert_eq!(reparsed, file, "{input:?}");
+        assert_eq!(reparsed.to_toml(), rendered, "{input:?}");
+    }
 }

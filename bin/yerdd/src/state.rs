@@ -294,8 +294,8 @@ pub struct DaemonState {
     /// Site names held by an in-flight `CreateSite` job, so two concurrent
     /// creates can't both scaffold (then fight over registering) the same name.
     pub reserved_names: Mutex<HashSet<String>>,
-    /// Serializes every read-modify-write of a project's `.yerd.toml` (the
-    /// write-back sync, export, and the `yerd init` wizard's first write).
+    /// Serializes work on a project's `.yerd.toml` and `.yerd.local.toml`: the
+    /// write-back sync, export, and an apply's reads and first write.
     pub project_file_mutate: Mutex<()>,
     /// Serializes the app-side URL syncs (`WordPress` `siteurl`/`home`,
     /// `CodeIgniter` `app.baseURL`), so a startup rename sync and a

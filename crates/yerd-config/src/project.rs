@@ -3,9 +3,12 @@
 //! A small, user-facing schema (not a copy of `yerd.toml`) that a project
 //! commits so a teammate can run `yerd init` after a clone. This module is
 //! pure: parse with typed [`ProjectError`]s, validate, render deterministically,
-//! export a site's state into a [`ProjectFile`], apply a write-back
-//! [`SyncDelta`], and plan an apply. [`ProjectFile::load`] and
-//! [`ProjectFile::save`] are the only I/O and live in `io.rs`.
+//! export a site's state into a [`ProjectFile`], merge a [`LocalFile`] over it,
+//! and plan an apply. Loading and saving are the only I/O and live in `io.rs`.
+//!
+//! Later per-site changes never rewrite this file. Each is a [`SyncDelta`]
+//! recorded in the machine-local `.yerd.local.toml` ([`LocalFile`]); only
+//! creating the file and an explicit export write `.yerd.toml`.
 //!
 //! The file stores domains as TLD-less sub-parts so it stays portable across
 //! machines with a different TLD. Comments a user adds are not preserved when
@@ -24,6 +27,10 @@ use yerd_core::{
 
 use crate::error::ProjectError;
 use crate::parse::{SiteProcessWire, KNOWN_SINGLE_SERVICES};
+
+mod local;
+
+pub use local::{LocalFile, Removed, LOCAL_PROJECT_FILE_NAME};
 
 /// The project file's name, in a project's root directory.
 pub const PROJECT_FILE_NAME: &str = ".yerd.toml";
@@ -220,19 +227,9 @@ impl ProjectFile {
     /// # Errors
     /// [`ProjectError::Invalid`] on `domains` naming the first such domain.
     pub fn validate_for_tld(&self, tld: &str) -> Result<(), ProjectError> {
-        if let Some(domain) = self.domains.iter().find(|d| ends_with_tld(d, tld)) {
-            return Err(invalid(
-                "domains",
-                format!(
-                    "{} already ends in .{tld}; list domains without the TLD",
-                    domain.as_str()
-                ),
-            ));
-        }
-        for domain in &self.domains {
-            Domain::parse(&domain.to_fqdn(tld), tld).map_err(|e| invalid("domains", e))?;
-        }
-        Ok(())
+        self.domains
+            .iter()
+            .try_for_each(|d| check_domain_for_tld("domains", d, tld))
     }
 
     fn canonicalise(&mut self) {
@@ -254,6 +251,11 @@ impl ProjectFile {
     }
 
     fn render(&self) -> String {
+        format!("{HEADER_COMMENT}{}", self.render_body())
+    }
+
+    /// Everything after the header comment; empty when no key is set.
+    fn render_body(&self) -> String {
         let mut top = String::new();
         if let Some(name) = &self.name {
             let _ = writeln!(top, "name = {}", quote(name));
@@ -285,7 +287,7 @@ impl ProjectFile {
             let _ = writeln!(top, "idle_timeout = {minutes}");
         }
 
-        let mut out = String::from(HEADER_COMMENT);
+        let mut out = String::new();
         if !top.is_empty() {
             out.push('\n');
             out.push_str(&top);
@@ -374,7 +376,9 @@ impl ProjectFile {
     /// [`ProjectError::NotRegularFile`], [`ProjectError::TooLarge`],
     /// [`ProjectError::Io`], or a parse/validation error.
     pub fn load(path: &std::path::Path) -> Result<Option<Self>, ProjectError> {
-        crate::io::load_project(path)
+        crate::io::read_project_text(path)?
+            .map(|text| Self::from_toml(&text))
+            .transpose()
     }
 
     /// Validates, renders and writes the file atomically: a temp file in the
@@ -386,7 +390,8 @@ impl ProjectFile {
     /// exceeds [`PROJECT_FILE_MAX_BYTES`], [`ProjectError::NotRegularFile`] or
     /// [`ProjectError::Io`].
     pub fn save(&self, path: &std::path::Path) -> Result<(), ProjectError> {
-        crate::io::save_project(self, path, true)
+        self.validate()?;
+        crate::io::write_project_text(&self.to_toml(), path, true)
     }
 
     /// Like [`ProjectFile::save`], but never replaces an existing file, even
@@ -396,39 +401,28 @@ impl ProjectFile {
     /// [`ProjectError::AlreadyExists`] when a file is already at `path`, or any
     /// error [`ProjectFile::save`] returns.
     pub fn save_new(&self, path: &std::path::Path) -> Result<(), ProjectError> {
-        crate::io::save_project(self, path, false)
+        self.validate()?;
+        crate::io::write_project_text(&self.to_toml(), path, false)
     }
+}
 
-    /// Applies one write-back change and reports whether the model changed.
-    /// Entries the delta does not name are untouched, so a declared but not yet
-    /// applied entry survives.
-    pub fn apply_delta(&mut self, delta: SyncDelta) -> bool {
-        let before = self.clone();
-        match delta {
-            SyncDelta::Php(v) => self.php = Some(v),
-            SyncDelta::ClearPhp => self.php = None,
-            SyncDelta::Secure(b) => self.secure = Some(b),
-            SyncDelta::Node(selector) => self.node = selector,
-            SyncDelta::AddDomain(d) => self.domains.push(d),
-            SyncDelta::RemoveDomain(d) => self.domains.retain(|x| *x != d),
-            SyncDelta::ResetDomains => self.domains.clear(),
-            SyncDelta::SetHeader(h) => {
-                self.headers.retain(|x| !x.has_name(h.name()));
-                self.headers.push(h);
-            }
-            SyncDelta::RemoveHeader(name) => self.headers.retain(|x| !x.has_name(&name)),
-            SyncDelta::SetRule(rule) => {
-                self.proxy_rules.retain(|r| r.prefix() != rule.prefix());
-                self.proxy_rules.push(rule);
-            }
-            SyncDelta::RemoveRule(prefix) => {
-                let prefix = normalise_prefix(&prefix);
-                self.proxy_rules.retain(|r| r.prefix() != prefix);
-            }
-        }
-        self.canonicalise();
-        *self != before
+fn check_domain_for_tld(
+    field: &'static str,
+    domain: &Domain,
+    tld: &str,
+) -> Result<(), ProjectError> {
+    if ends_with_tld(domain, tld) {
+        return Err(invalid(
+            field,
+            format!(
+                "{} already ends in .{tld}; list domains without the TLD",
+                domain.as_str()
+            ),
+        ));
     }
+    Domain::parse(&domain.to_fqdn(tld), tld)
+        .map(|_| ())
+        .map_err(|e| invalid(field, e))
 }
 
 fn compare_headers(a: &ResponseHeader, b: &ResponseHeader) -> Ordering {
@@ -613,7 +607,8 @@ pub struct SiteSnapshot {
     pub idle_timeout_override: Option<u32>,
 }
 
-/// One write-back change derived from a successful request.
+/// One write-back change derived from a successful request, recorded by
+/// [`LocalFile::apply_delta`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncDelta {
     /// Set `php`.
@@ -952,7 +947,6 @@ mod tests {
         bool,
         ServiceAction,
     );
-    type DeltaCase = (SyncDelta, bool, Box<dyn Fn(&ProjectFile) -> bool>);
 
     fn snapshot() -> SiteSnapshot {
         SiteSnapshot {
@@ -1525,116 +1519,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn apply_delta_every_variant() {
-        let base = file_for_snapshot();
-        let cases: Vec<DeltaCase> = vec![
-            (
-                SyncDelta::Php(php("8.3")),
-                true,
-                Box::new(|f| f.php == Some(php("8.3"))),
-            ),
-            (SyncDelta::Php(php("8.4")), false, Box::new(|_| true)),
-            (SyncDelta::ClearPhp, true, Box::new(|f| f.php.is_none())),
-            (
-                SyncDelta::Secure(false),
-                true,
-                Box::new(|f| f.secure == Some(false)),
-            ),
-            (
-                SyncDelta::Node(Some("20".to_owned())),
-                true,
-                Box::new(|f| f.node.as_deref() == Some("20")),
-            ),
-            (SyncDelta::Node(None), true, Box::new(|f| f.node.is_none())),
-            (
-                SyncDelta::AddDomain(dom("api.acme")),
-                true,
-                Box::new(|f| f.domains == vec![dom("admin.acme"), dom("api.acme")]),
-            ),
-            (
-                SyncDelta::AddDomain(dom("admin.acme")),
-                false,
-                Box::new(|_| true),
-            ),
-            (
-                SyncDelta::RemoveDomain(dom("admin.acme")),
-                true,
-                Box::new(|f| f.domains.is_empty()),
-            ),
-            (
-                SyncDelta::RemoveDomain(dom("nope.acme")),
-                false,
-                Box::new(|_| true),
-            ),
-            (
-                SyncDelta::ResetDomains,
-                true,
-                Box::new(|f| f.domains.is_empty()),
-            ),
-            (
-                SyncDelta::SetHeader(header("X-Frame-Options", "SAMEORIGIN")),
-                true,
-                Box::new(|f| f.headers == vec![header("X-Frame-Options", "SAMEORIGIN")]),
-            ),
-            (
-                SyncDelta::SetHeader(header("X-New", "1")),
-                true,
-                Box::new(|f| f.headers.len() == 2),
-            ),
-            (
-                SyncDelta::RemoveHeader("X-FRAME-OPTIONS".to_owned()),
-                true,
-                Box::new(|f| f.headers.is_empty()),
-            ),
-            (
-                SyncDelta::SetRule(rule("/app", "http://127.0.0.1:4000")),
-                true,
-                Box::new(|f| f.proxy_rules == vec![rule("/app", "http://127.0.0.1:4000")]),
-            ),
-            (
-                SyncDelta::SetRule(rule("/app", "http://127.0.0.1:3000")),
-                false,
-                Box::new(|_| true),
-            ),
-            (
-                SyncDelta::RemoveRule("/app/".to_owned()),
-                true,
-                Box::new(|f| f.proxy_rules.is_empty()),
-            ),
-            (
-                SyncDelta::RemoveRule("/other".to_owned()),
-                false,
-                Box::new(|_| true),
-            ),
-        ];
-        for (delta, changed, check) in cases {
-            let mut file = base.clone();
-            let label = format!("{delta:?}");
-            assert_eq!(file.apply_delta(delta), changed, "{label}");
-            assert!(check(&file), "{label} gave {file:?}");
-            if !changed {
-                assert_eq!(file, base, "{label}");
-            }
-        }
-        let mut unpinned = ProjectFile {
-            php: None,
-            ..base.clone()
-        };
-        assert!(!unpinned.apply_delta(SyncDelta::ClearPhp));
-        assert_eq!(unpinned.php, None);
-    }
-
-    #[test]
-    fn declared_domain_survives_unrelated_add() {
-        let mut file = ProjectFile {
-            domains: vec![dom("declared.acme")],
-            ..ProjectFile::default()
-        };
-        assert!(file.apply_delta(SyncDelta::AddDomain(dom("api.acme"))));
-        assert_eq!(file.domains, vec![dom("api.acme"), dom("declared.acme")]);
     }
 
     fn proc(name: &str, command: &str) -> SiteProcess {

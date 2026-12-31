@@ -1275,7 +1275,7 @@
       "applyAfterLabel": ".yerd.toml toepassen na koppelen",
       "siteName": "Sitenaam",
       "fromFile": "PHP, HTTPS, Node, domeinen en services komen uit het bestand.",
-      "defaults": "De site wordt gekoppeld met de standaard PHP-versie en zonder HTTPS. Als je een van beide later wijzigt, wordt {file} ook bijgewerkt.",
+      "defaults": "De site wordt gekoppeld met de standaard PHP-versie en zonder HTTPS. Als je een van beide later wijzigt, wordt dat opgeslagen in {file}.",
       "phpVersion": "PHP-versie",
       "noPhp": "Geen PHP geïnstalleerd.",
       "serveHttps": "Serveren via HTTPS",

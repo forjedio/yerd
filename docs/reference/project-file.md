@@ -46,19 +46,23 @@ ready = { file = "public/hot" }
 Every key is optional. An empty file is valid and links the folder under its
 folder name.
 
-| Key | Type | Validation | On apply | Written back by |
+| Key | Type | Validation | On apply | Saved to the local file by |
 | --- | --- | --- | --- | --- |
-| `name` | string | A [site name](../guide/sites#site-name-rules). It is normalised the way a parked folder's name is (lowercased, other characters turned into hyphens), and a name that leaves nothing valid is rejected. | Links a new folder under this name; absent means the folder name. A parked folder with another name is linked under this one. A folder already linked under another name is left as is, with a warning. | Never changed by write-back. Export fills it only when absent. |
+| `name` | string | A [site name](../guide/sites#site-name-rules). It is normalised the way a parked folder's name is (lowercased, other characters turned into hyphens), and a name that leaves nothing valid is rejected. | Links a new folder under this name; absent means the folder name. A parked folder with another name is linked under this one. A folder already linked under another name is left as is, with a warning. | Never. It can't be set locally; export fills it only when absent. |
 | `php` | string | A PHP version, `"major.minor"` (for example `"8.3"`). | Installs the version if missing (not legacy versions), then sets it on the site. Absent leaves the site's PHP alone. | `yerd use` |
 | `secure` | boolean | | Turns HTTPS on or off. Absent leaves it as is. | `yerd secure` / `yerd unsecure` |
 | `node` | string | A Node selector: a major (`"22"`), a minor or full version (`"22.12.0"`), `"node"` (newest), `"lts/*"` or `"lts/<codename>"`. | Installs a matching release if none is, then saves it as the site's Node preference. Absent means Yerd doesn't manage Node for the project. | `yerd node use <v> --site` sets it; `yerd node unset --site` removes it. |
 | `domains` | array of strings | Domains **without the TLD**: `"admin.acme"`, `"*.acme"`, `"acme-api"`. Duplicates are dropped. One that ends in your TLD (`"admin.acme.test"`) is refused before anything is applied. | Each is added to the site with your TLD appended. One another site serves is a warning. | `yerd domain add` / `remove` / `reset`; `yerd domain primary` adds a new domain (which one is primary is not stored) |
-| `extensions` | array of strings | PHP module names in lowercase letters, digits and `_`. Duplicates are dropped. | Checked only, against the site's PHP version. A missing one is a warning. | Not written back. |
+| `extensions` | array of strings | PHP module names in lowercase letters, digits and `_`. Duplicates are dropped. | Checked only, against the site's PHP version. A missing one is a warning. | Not saved. |
 | `[headers]` | table, name = value | Each must be a valid [response header](./cli/headers#validation); two names that differ only in case are rejected. | Each is set on the site, replacing a header of the same name. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
-| `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
-| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not written back. Export includes it. |
-| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not written back. Export includes them. |
+| `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not saved. |
+| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not saved. Export keeps what the file already declares and doesn't add the site's own. |
+| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not saved. Export keeps the ones the file already declares and doesn't add the site's own. |
+
+The last column names the commands (or the same change in the desktop app) that
+save the key to [`.yerd.local.toml`](#local-overrides). They never change
+`.yerd.toml` itself.
 
 Any other key is an error naming that key, so a typo like `phpp` fails loudly
 instead of being ignored. There is no schema version key.
@@ -156,11 +160,70 @@ yourself) aren't detected, because the check runs PHP without ini files.
 Otherwise apply warns with the fix:
 `yerd xdebug on <version>` for `xdebug`, or `yerd php ext add <version> <path-to.so>`.
 
-## How Yerd writes the file
+## Local overrides
 
-Yerd writes `.yerd.toml` when the `yerd init` wizard finishes, when you export a
-site from the desktop app, and when a change to a site is written back. Every
-write renders the whole file the same way:
+`.yerd.local.toml`, in the same folder, holds this machine's differences from
+`.yerd.toml`. Yerd creates it when you change the site after the project has a
+`.yerd.toml`, and you can edit it by hand. Keep it out of version control: add
+`.yerd.local.toml` to your `.gitignore`.
+
+This example shows every key. A real file has only what differs, and never both
+`php` and `removed.php`:
+
+```toml
+# Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
+# These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+php = "8.3"
+secure = false
+node = "20"
+domains = ["api.acme"]
+
+[headers]
+X-Debug = "1"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:4000"
+
+[removed]
+php = true
+node = true
+domains = ["admin.acme"]
+headers = ["X-Frame-Options"]
+proxy_rules = ["/ws"]
+```
+
+Values use the same syntax and validation as in `.yerd.toml`. Applying the
+project merges the two files, starting from `.yerd.toml`:
+
+| Key | Set in the local file | Listed under `[removed]` only |
+| --- | --- | --- |
+| `php`, `node` | The local value is used. | Ignored, so apply leaves the site's value alone. |
+| `secure` | The local value is used. | Can't be removed. |
+| `domains` | Added to the committed domains. | Left out. |
+| `[headers]` | Added, or replaces the committed header of that name (ignoring case). | Left out. |
+| `[proxy_rules]` | Added, or replaces the committed rule for that prefix. | Left out. |
+
+- An entry that is both set and listed under `[removed]` counts as set.
+- A removal that matches nothing in `.yerd.toml` has no effect and is kept, so it
+  still applies if the entry comes back, for example when you switch branches.
+- A removal stops apply from adding the entry. It doesn't take the entry off a
+  site that already has it.
+
+Any other key is an error naming that key, both at the top level and under
+`[removed]`. That includes `name`, `extensions`, `services`, `idle_timeout` and
+`processes`, which only `.yerd.toml` can set. The local file therefore can't add
+or change a [process](#processes), and it doesn't affect the confirmation.
+
+A `.yerd.local.toml` without a `.yerd.toml` does nothing: `yerd init` treats the
+folder as having no project file.
+
+## How Yerd writes the files
+
+Yerd writes `.yerd.toml` only when you ask it to: when the `yerd init` wizard or
+an [import](../guide/importing-from-other-tools) creates it, and when you export
+a site with [`yerd init --export`](./cli/init#exporting-a-site) or from the
+desktop app. Every write renders the whole file the same way:
 
 - the two-line header comment;
 - `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
@@ -169,23 +232,31 @@ write renders the whole file the same way:
   `[[processes]]` tables last, in their declared order;
 - arrays and table keys sorted, and empty keys and tables left out.
 
-Comments and formatting of your own are not kept. A write-back only happens
-when the file already exists and its parsed content changes, and only the
-changed key differs. The file is written atomically (a temporary file in the
-same folder, then a rename) with mode `0644`.
+`.yerd.local.toml` is rendered the same way with its own header comment, and
+`[removed]` last. Yerd writes it when a change to a site alters its parsed
+content, and only when a `.yerd.toml` exists. A change that returns everything
+to the committed values leaves an existing local file with just its header.
+Export deletes the local file once `.yerd.toml` is written.
+
+Comments and formatting of your own are not kept in either file. Files are
+written atomically (a temporary file in the same folder, then a rename) with
+mode `0644`.
 
 ## Refused files
 
-Yerd neither reads nor writes a `.yerd.toml` that:
+Yerd neither reads nor writes a `.yerd.toml` or `.yerd.local.toml` that:
 
 - is a symlink or anything other than a regular file;
 - is larger than 64 KiB;
-- fails to parse or validate (write-back also leaves it alone).
+- fails to parse or validate.
 
 `yerd init` and the desktop app report such a file as invalid with the reason.
+A refused `.yerd.local.toml` stops both apply and export before anything is
+changed, and while either file is refused, changes to the site aren't saved to
+the local file.
 
 ## See also
 
-- [Project File guide](../guide/project-file) - workflow, sync and limitations.
+- [Project File guide](../guide/project-file) - workflow, local changes and limitations.
 - [`yerd init`](./cli/init) - the command.
 - [Configuration reference](./configuration) - Yerd's own `yerd.toml`.

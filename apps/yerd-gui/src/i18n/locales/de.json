@@ -1275,7 +1275,7 @@
       "applyAfterLabel": ".yerd.toml nach dem Verknüpfen anwenden",
       "siteName": "Site-Name",
       "fromFile": "PHP, HTTPS, Node, Domains und Dienste kommen aus der Datei.",
-      "defaults": "Die Site wird mit der Standard-PHP-Version und ohne HTTPS verknüpft. Spätere Änderungen daran aktualisieren auch {file}.",
+      "defaults": "Die Site wird mit der Standard-PHP-Version und ohne HTTPS verknüpft. Spätere Änderungen daran werden in {file} gespeichert.",
       "phpVersion": "PHP-Version",
       "noPhp": "Kein PHP installiert.",
       "serveHttps": "Über HTTPS ausliefern",

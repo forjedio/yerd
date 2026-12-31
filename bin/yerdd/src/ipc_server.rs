@@ -81,8 +81,8 @@ async fn handle_client(stream: IpcStream, state: Arc<DaemonState>) {
 
 /// Answer one request: the job-starting requests run here because they need
 /// the shared `Arc`, everything else goes through [`dispatch`]. A successful
-/// per-site change is then written back to the site's `.yerd.toml` when it
-/// has one (see [`crate::project_file::sync`]). Jobs and internal callers use
+/// per-site change is then recorded in the `.yerd.local.toml` of a site that
+/// has a `.yerd.toml` (see [`crate::project_file::sync`]). Jobs and internal callers use
 /// the handlers directly, so they never trigger that write-back.
 pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response {
     match req {

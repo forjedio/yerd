@@ -56,8 +56,10 @@ src/
   serialize.rs  Borrowed wire mirrors + to_toml().
   migrate.rs    Schema-version reading and forward-migration step walker.
   project.rs    The committed per-project .yerd.toml: schema, parse, render,
-                export, write-back delta and apply plan (pure).
-  io.rs         The only impure code: load()/save() and their .yerd.toml twins.
+                export and apply plan (pure).
+  project/local.rs  The machine-local .yerd.local.toml: schema, write-back delta
+                and the merge over .yerd.toml (pure).
+  io.rs         The only impure code: load()/save() and the project-file helpers.
   error.rs      ConfigError + ValidateErrorReason + MigrationErrorReason,
                 ProjectError.
 ```
@@ -553,10 +555,22 @@ of the crate it is pure; the daemon supplies site state as plain data.
 - **`ProjectFile::from_snapshot`** - builds the file for export and the wizard
   draft from a `SiteSnapshot`, keeping an existing file's `name`, `services`,
   `extensions` and (when the caller says it still matches) `node` selector.
-- **`ProjectFile::apply_delta(SyncDelta)`** - the write-back step: one request's
-  change (set PHP/HTTPS/Node, add/remove a domain, header or rule, reset
-  domains), returning whether the model changed so the caller can skip the
-  write.
+- **`LocalFile`** (`project/local.rs`) - the model of
+  [`.yerd.local.toml`](../../reference/project-file#local-overrides): `php`,
+  `secure`, `node`, `domains`, `headers` and `proxy_rules`, plus a `Removed`
+  table of committed entries that stay off this machine. It parses through its
+  own `deny_unknown_fields` wire mirror and shares the `ProjectFile` value
+  checks. `processes` is not a key, so a local file can never affect the
+  processes trust digest.
+- **`LocalFile::apply_delta(delta, committed, apex, tld)`** - the write-back
+  step: records one request's `SyncDelta` (set PHP/HTTPS/Node, add/remove a
+  domain, header or rule, reset domains) as the smallest difference from the
+  committed file, returning whether the model changed so the caller can skip the
+  write. The site's apex is implicit, so it is never stored as an added domain
+  or, on a reset, as a removed one.
+- **`ProjectFile::with_local(&LocalFile)`** - overlays the local file: committed
+  entries listed in `[removed]` are dropped, then the local values are added or
+  replace the committed ones.
 - **`plan(file, snapshot, node_unchanged)`** - the ordered site steps of an
   apply (link, PHP, HTTPS, domains, headers, rules, Node), each flagged
   `needed` so unchanged items can still be reported. A declared apex is
@@ -570,24 +584,27 @@ of the crate it is pure; the daemon supplies site state as plain data.
 - **`normalise_module` / `extension_satisfied`** - compare a required extension
   against `php -m` output, custom extensions and the Xdebug toggle.
 
-`ProjectFile::load` and `ProjectFile::save` are the I/O edge, in `io.rs`
-(`load_project` / `save_project`). `load_project` returns `Ok(None)` for a
-missing file and refuses a symlink or other non-regular file (checked with
+`load` and `save` on `ProjectFile` and `LocalFile` are the I/O edge, over the
+shared text helpers in `io.rs` (`read_project_text`, `write_project_text`, and
+`remove_project_file` behind `LocalFile::remove`). `read_project_text` returns
+`Ok(None)` for a missing file and refuses a symlink or other non-regular file (checked with
 `symlink_metadata`, then re-checked on the opened handle, matched by device and
 inode on Unix) and anything over `PROJECT_FILE_MAX_BYTES` (64 KiB).
-`save_project` validates the model, renders it once and refuses output over
-`PROJECT_FILE_MAX_BYTES` before touching the destination, refuses a
+`save` validates and renders the model, then `write_project_text` refuses output
+over `PROJECT_FILE_MAX_BYTES` before touching the destination, refuses a
 non-regular file at the destination, writes a sibling
-temp file with mode `0644` (the file is committed and read by other tools,
-unlike `yerd.toml`'s `0600`), then renames it into place (`persist_noclobber` for
+temp file with mode `0644` (the file is read by other tools, unlike
+`yerd.toml`'s `0600`), then renames it into place (`persist_noclobber` for
 `ProjectFile::save_new`, so a file created meanwhile is never replaced). It
-does not create the directory. Tests: unit tables in `project.rs`, `tests/project_file.rs` (render
+does not create the directory. `remove_project_file` treats a missing file as
+success and refuses a non-regular one. Tests: unit tables in `project.rs` and
+`project/local.rs`, `tests/project_file.rs` (render
 golden and round trip) and `tests/project_io.rs` (the atomic edge).
 
 ## Errors
 
 `ConfigError` is the error type returned by the daemon-config (`Config`) APIs.
-The project-file (`ProjectFile`) APIs return `ProjectError` instead.
+The project-file (`ProjectFile` and `LocalFile`) APIs return `ProjectError` instead.
 It is `#[non_exhaustive]` (as are the reason sub-enums), so new variants are
 semver-compatible. It is **not** `Clone`/`Eq` because it wraps `toml::de::Error`,
 `toml::ser::Error`, and `std::io::Error` - and it stores the full `io::Error`
@@ -608,10 +625,11 @@ plus a `PathBuf` because diagnostic detail matters for `load`/`save` debugging.
 `NonIntegerVersion`, or `MissingStep { from }`.
 
 `.yerd.toml` has its own `#[non_exhaustive]` `ProjectError`: `Parse` (TOML
-syntax, a wrong type or an unknown key), `Invalid { field, reason }`,
+syntax, a wrong type or an unknown key), `Invalid { field, reason }`, their
+`.yerd.local.toml` counterparts `LocalParse` and `LocalInvalid { field, reason }`,
 `Io { path, source }`, `TooLarge { path }`, `NotRegularFile { path }` and
 `AlreadyExists { path }` (from the no-replace `save_new`). A file that is not
-valid UTF-8 is `Invalid { field: "file", .. }`. The daemon maps `Io` to an
+valid UTF-8 is `Invalid { field: "file", .. }` (or `LocalInvalid`). The daemon maps `Io` to an
 internal error, `AlreadyExists` to `ErrorCode::AlreadyExists`, and every other
 variant to `ErrorCode::ProjectFileInvalid`.
 

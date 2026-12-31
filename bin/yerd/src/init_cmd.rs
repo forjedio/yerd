@@ -1,5 +1,6 @@
 //! `yerd init`: apply the current directory's `.yerd.toml`, or create one with
-//! a short wizard first.
+//! a short wizard first. `yerd init --export` writes the site's current
+//! settings to the file instead.
 //!
 //! The daemon drafts, writes and applies the file; this module only asks the
 //! questions (through the [`Prompter`] seam so the wizard is testable without a
@@ -104,9 +105,10 @@ impl Prompter for StdPrompter {
 }
 
 /// Run `yerd init` in the current directory and return the process exit code:
-/// `0` success, `1` a failed or aborted apply, `2` usage (no file and no
-/// terminal, or `--json` without a file), `69` daemon down, `74` transport.
-pub async fn run(json: bool) -> ExitCode {
+/// `0` success, `1` a failed or aborted apply or export, `2` usage (no file and
+/// no terminal, or `--json` without a file), `69` daemon down, `74` transport.
+/// With `export` the site's settings are written to the file instead.
+pub async fn run(json: bool, export: bool) -> ExitCode {
     let cwd = match std::env::current_dir() {
         Ok(cwd) => cwd,
         Err(e) => {
@@ -123,6 +125,9 @@ pub async fn run(json: bool) -> ExitCode {
         Ok(info) => info,
         Err((message, code)) => return fail(json, &[], &message, code),
     };
+    if export {
+        return run_export(&info, json).await;
+    }
     if info.exists {
         let interactive = !json && io::stdin().is_terminal();
         let trust_processes = match confirm_processes(&mut StdPrompter, &info, interactive) {
@@ -189,6 +194,41 @@ pub async fn run(json: bool) -> ExitCode {
             );
             ExitCode::from(1)
         }
+    }
+}
+
+/// Export the site serving the current directory and print one line, or the
+/// `--json` summary holding that line.
+async fn run_export(info: &DraftInfo, json: bool) -> ExitCode {
+    let request = match export_request(info) {
+        Ok(request) => request,
+        Err((message, code)) => return fail(json, &[], &message, code),
+    };
+    let written = match draft_reply(transport::exchange(&request).await) {
+        Ok(written) => written,
+        Err((message, code)) => return fail(json, &[], &message, code),
+    };
+    let line = crate::t!(
+        "cli-commands-init-exported",
+        site = written.site.unwrap_or_default(),
+        file = written.file.display().to_string()
+    );
+    if json {
+        println!("{}", summary_json(JobState::Succeeded, &[line], None));
+    } else {
+        println!("{line}");
+    }
+    ExitCode::SUCCESS
+}
+
+/// The export request for the site in a folder's draft.
+///
+/// # Errors
+/// The message and exit code `1` when no site serves the folder.
+pub fn export_request(info: &DraftInfo) -> Result<Request, (String, u8)> {
+    match &info.site {
+        Some(site) => Ok(Request::ExportProjectConfig { site: site.clone() }),
+        None => Err((crate::t!("cli-commands-init-export-no-site"), 1)),
     }
 }
 
@@ -346,6 +386,7 @@ pub fn offer_import(
     let info = DraftInfo {
         file: preview.file.clone(),
         exists: false,
+        site: None,
         contents: contents.clone(),
         processes: preview.processes.processes.clone(),
         processes_digest: preview.processes.processes_digest.clone(),
@@ -413,13 +454,15 @@ fn aborted(e: &io::Error) -> ExitCode {
     ExitCode::from(1)
 }
 
-/// The parts of a `ProjectConfigDraft` reply `yerd init` acts on.
+/// The parts of a `ProjectConfig` reply `yerd init` acts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftInfo {
     /// The `.yerd.toml` path.
     pub file: PathBuf,
     /// Whether the file exists on disk.
     pub exists: bool,
+    /// The site serving the folder, if any.
+    pub site: Option<String>,
     /// The file's TOML text, or a rendered draft.
     pub contents: String,
     /// The file's `[[processes]]` definitions, in declaration order.
@@ -441,6 +484,7 @@ pub fn draft_reply(reply: Result<Response, crate::ClientError>) -> Result<DraftI
         Ok(Response::ProjectConfig {
             file,
             exists,
+            site,
             contents,
             project_processes,
             ..
@@ -453,6 +497,7 @@ pub fn draft_reply(reply: Result<Response, crate::ClientError>) -> Result<DraftI
             Ok(DraftInfo {
                 file,
                 exists,
+                site,
                 contents,
                 processes,
                 processes_digest,
@@ -1355,6 +1400,7 @@ mod tests {
         DraftInfo {
             file: PathBuf::from("/p/.yerd.toml"),
             exists: true,
+            site: None,
             contents: String::new(),
             processes,
             processes_digest: Some("sha256:abc".to_owned()),
@@ -1448,7 +1494,7 @@ mod tests {
         let ok = draft_reply(Ok(Response::ProjectConfig {
             file: PathBuf::from("/p/.yerd.toml"),
             exists: true,
-            site: None,
+            site: Some("acme".to_owned()),
             name: None,
             contents: "php = \"8.4\"\n".to_owned(),
             project_processes: Box::new(yerd_ipc::ProjectProcesses {
@@ -1462,6 +1508,7 @@ mod tests {
             Ok(DraftInfo {
                 file: PathBuf::from("/p/.yerd.toml"),
                 exists: true,
+                site: Some("acme".to_owned()),
                 contents: "php = \"8.4\"\n".to_owned(),
                 processes: vec![spec("vite", "npm run dev")],
                 processes_digest: Some("sha256:abc".to_owned()),
@@ -1502,6 +1549,21 @@ mod tests {
             assert_eq!(value["state"], "failed");
             assert_eq!(value["error"], message.as_str());
         }
+    }
+
+    #[test]
+    fn export_request_names_the_site_or_refuses() {
+        let mut draft = info(vec![], false);
+        let (message, code) = export_request(&draft).unwrap_err();
+        assert_eq!(code, 1);
+        assert!(message.contains("no site"), "{message}");
+        draft.site = Some("acme".to_owned());
+        assert_eq!(
+            export_request(&draft),
+            Ok(Request::ExportProjectConfig {
+                site: "acme".to_owned()
+            })
+        );
     }
 
     fn import_preview(

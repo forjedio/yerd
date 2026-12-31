@@ -438,6 +438,7 @@ help-which--tool = Outil à rapporter
 help-which--site = Rapporter le binaire de ce site au lieu de celui du répertoire courant
 help-mcp = Fournir les outils de Yerd aux agents IA via MCP sur stdin/stdout. Pas destiné à être lancé à la main : un agent le démarre. Enregistrez-le une fois, par ex. `claude mcp add --scope user yerd -- yerd mcp`. Les outils ne sont fournis que lorsque Agents IA (MCP) est activé dans les réglages de Yerd, sous Intégrations et sécurité
 help-init = Configurer le projet du répertoire courant à partir de son `.yerd.toml`. Si le fichier existe, l'applique (lie le dossier, définit PHP, HTTPS, les domaines, les en-têtes, les règles de proxy, Node et les services). Sinon, lance un court assistant prérempli à partir du site actuel, écrit le fichier, puis l'applique
+help-init--export = Écrire les réglages actuels du site dans `.yerd.toml` et supprimer `.yerd.local.toml`, au lieu d'appliquer le fichier
 help-migrate = Importer dans Yerd tous les sites qu'un autre outil connaît sur cette machine : parque ses dossiers parqués, lie ses sites, écrit les réglages de chaque projet dans un nouveau `.yerd.toml` et recrée ses proxys. Affiche d'abord le plan et demande confirmation avant toute modification ; les fichiers de l'autre outil sont seulement lus
 help-migrate--tool = L'outil depuis lequel importer
 help-migrate--yes = Importer sans confirmation. Les processus ne sont pas approuvés : ils sont ignorés avec un avertissement

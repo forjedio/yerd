@@ -1,7 +1,8 @@
 # Init {#init}
 
 `yerd init` past de [`.yerd.toml`](../project-file) van de huidige map toe, of
-maakt er een aan met een korte wizard en past die daarna toe. De
+maakt er een aan met een korte wizard en past die daarna toe. Met `--export`
+schrijft het in plaats daarvan de huidige instellingen van de site naar dat bestand. De
 [gids over het projectbestand](../../guide/project-file) beschrijft de werkwijze; deze pagina is
 de commandoreferentie.
 
@@ -10,6 +11,7 @@ de commandoreferentie.
 | Commando | Beschrijving | Voorbeeld |
 | --- | --- | --- |
 | `yerd init` | `./.yerd.toml` toepassen, of de wizard starten om het aan te maken als het er niet is. | `cd ~/code/shop && yerd init` |
+| `yerd init --export` | De huidige instellingen van de site naar `./.yerd.toml` schrijven en `./.yerd.local.toml` verwijderen. | `yerd init --export` |
 
 ```sh
 # A teammate's clone: the file is committed, so this just applies it
@@ -21,15 +23,22 @@ yerd init
 
 # In CI or a script: apply and get one JSON object back
 yerd --json init
+
+# Share this machine's settings: write them to .yerd.toml, then commit it
+yerd init --export
 ```
 
 ## `yerd init` {#yerd-init}
 
-Neemt geen argumenten; werkt altijd op de huidige map. De daemon leest,
+Werkt altijd op de huidige map. De daemon leest,
 schrijft en past het bestand toe, dus het resultaat is hetzelfde als bij toepassen
 vanuit de desktop-app.
 
 ### Met een `.yerd.toml` {#with-a-yerd-toml}
+
+Past het bestand toe met daarbovenop de
+[lokale instellingen](../project-file#local-overrides) van deze machine uit
+`.yerd.local.toml`; het lokale bestand gaat voor waar ze overlappen.
 
 Toont `<path> toepassen` en daarna één regel per item terwijl de daemon het toepast:
 
@@ -49,8 +58,9 @@ en exitcode `1`. Veel regels bevatten het commando dat het probleem oplost, zoal
 `yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
 `yerd xdebug on 8.4` of `yerd php ext add 8.4 <path-to.so>`.
 
-Een `.yerd.toml` die ongeldig is, een symlink is of groter is dan 64 KiB, wordt
-geweigerd voordat er iets wordt toegepast, met de reden erbij (exitcode `1`).
+Een `.yerd.toml` of `.yerd.local.toml` die ongeldig is, een symlink is of groter is
+dan 64 KiB, wordt geweigerd voordat er iets wordt toegepast, met de reden erbij
+(exitcode `1`).
 
 ### Zonder `.yerd.toml` {#without-a-yerd-toml}
 
@@ -78,6 +88,9 @@ De wizard toont daarna het bestand en vraagt `.yerd.toml schrijven en toepassen?
 Antwoord je ja, dan wordt het bestand geschreven en toegepast zoals hierboven.
 Antwoord je nee, dan verschijnt `Niets geschreven.` en stopt het commando met `1`.
 
+Een `.yerd.local.toml` die al in de map staat, blijft behouden, en de instellingen
+daaruit gaan na de wizard of een import nog steeds voor op het nieuwe bestand.
+
 ### Instellingen van een andere tool importeren {#importing-another-tool-s-settings}
 
 Heeft de map geen `.yerd.toml`, maar wel instellingen van Herd, Valet, Lerd, Flock of EnvKit, dan biedt
@@ -100,6 +113,25 @@ gebruik je `--json`, dan toont `yerd init` in een map zonder `.yerd.toml`
 op stderr en stopt met `2` (met `--json` wordt het foutobject hieronder ook op
 stdout getoond). Als je de invoer vroegtijdig beëindigt (Ctrl-D), wordt er
 afgebroken zonder iets te schrijven.
+
+### Een site exporteren {#exporting-a-site}
+
+`yerd init --export` schrijft de huidige instellingen van de site die de huidige map
+serveert naar `.yerd.toml`: de PHP-versie, HTTPS, domeinen, headers, padregels en
+Node-voorkeur. Het maakt het bestand aan als het er niet is, en behoudt `name`,
+`services`, `extensions`, `idle_timeout` en `[[processes]]` van een bestaand
+bestand. Daarna verwijdert het `.yerd.local.toml`, stelt het geen vragen en toont
+het één regel:
+
+```text
+$ yerd init --export
+Exported the settings of shop to /Users/me/Code/shop/.yerd.toml
+```
+
+Het eindigt met `1` als geen enkele site de map serveert, of als een van beide
+bestanden wordt geweigerd; in beide gevallen verandert er niets. Als `.yerd.toml` is
+geschreven maar `.yerd.local.toml` niet kan worden verwijderd, eindigt het ook met
+`1` en noemt het het lokale bestand. Je kunt het veilig opnieuw uitvoeren.
 
 ### JSON-uitvoer {#json-output}
 
@@ -132,18 +164,28 @@ toepassen te starten of te volgen. Dezelfde reden verschijnt ook op stderr als
 { "state": "failed", "log": [], "error": "<reason>" }
 ```
 
+`yerd --json init --export` toont hetzelfde object, met de ene succesregel in `log`:
+
+```json
+{
+  "state": "succeeded",
+  "log": ["Exported the settings of shop to /Users/me/Code/shop/.yerd.toml"],
+  "error": null
+}
+```
+
 ### Exitcodes {#exit-codes}
 
 | Code | Betekenis |
 | --- | --- |
-| `0` | Het bestand is toegepast (waarschuwingen meegerekend). |
-| `1` | Een item is mislukt, de job is geannuleerd, de daemon heeft het bestand geweigerd (ook bij een ongeldige `.yerd.toml`), of de wizard is afgewezen of afgebroken. |
+| `0` | Het bestand is toegepast (waarschuwingen meegerekend) of geëxporteerd. |
+| `1` | Een item is mislukt, de job is geannuleerd, de daemon heeft een bestand geweigerd (ook bij een ongeldige `.yerd.toml` of `.yerd.local.toml`), de wizard is afgewezen of afgebroken, of een export is mislukt of vond geen site voor de map. |
 | `2` | Geen `.yerd.toml` en geen terminal om de wizard of de import te draaien (of `--json`). |
 | `69` | De daemon draait niet. |
 | `74` | Een andere transport- of I/O-fout. |
 
 ## Zie ook {#see-also}
 
-- [Gids over het projectbestand](../../guide/project-file) - werkwijze, terugschrijven en beperkingen.
+- [Gids over het projectbestand](../../guide/project-file) - werkwijze, lokale wijzigingen en beperkingen.
 - [Referentie voor `.yerd.toml`](../project-file) - elke sleutel en regel.
 - [Sites](./sites) - `yerd link` en verwante commando's.

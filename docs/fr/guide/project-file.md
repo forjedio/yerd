@@ -79,13 +79,13 @@ aussitôt. L'assistant a besoin d'un terminal : sans terminal (ou avec `--json`)
 `yerd init` dans un dossier sans fichier se termine sur une erreur d'utilisation.
 
 Pour écrire le fichier d'après les réglages actuels d'un site sans aucune
-question, utilisez **Exporter vers .yerd.toml** dans l'application de bureau
-(voir [plus bas](#in-the-desktop-app)).
+question, exécutez `yerd init --export` ou utilisez **Exporter vers .yerd.toml**
+dans l'application de bureau (voir [plus bas](#sharing-your-changes)).
 
 ## En appliquer un {#applying-one}
 
-Quand un `.yerd.toml` est présent, `yerd init` l'applique et affiche une ligne
-par élément. La seule question qu'il pose est de savoir s'il faut exécuter les
+Quand un `.yerd.toml` est présent, `yerd init` l'applique, avec vos éventuelles
+[modifications locales](#local-changes), et affiche une ligne par élément. La seule question qu'il pose est de savoir s'il faut exécuter les
 [`[[processes]]`](./site-processes#sharing-processes-with-your-team) du fichier,
 et seulement lorsqu'ils déclarent des commandes que vous n'avez pas encore
 approuvées :
@@ -193,13 +193,14 @@ Pour `elasticsearch`, fixez une version majeure ou la branche 8.19
 9.x et la dernière 8.19.x publiées.
 L'application ne crée pas de bases de données ; utilisez [`yerd db create`](../reference/cli/db).
 
-## Garder le fichier synchronisé {#keeping-the-file-in-sync}
+## Modifications locales {#local-changes}
 
-Dès qu'un projet a un `.yerd.toml`, modifier le site avec les commandes
-habituelles ou dans l'application de bureau réécrit la modification dans le
-fichier :
+`.yerd.toml` contient ce que l'équipe partage. Dès qu'un projet en a un,
+modifier le site avec les commandes habituelles ou dans l'application de bureau
+laisse ce fichier intact et enregistre la modification à côté, dans
+`.yerd.local.toml` :
 
-| Modification | Met à jour |
+| Modification | Enregistrée dans `.yerd.local.toml` sous |
 | --- | --- |
 | `yerd use`, le sélecteur de PHP | `php` |
 | `yerd secure` / `unsecure`, l'interrupteur HTTPS | `secure` |
@@ -208,23 +209,67 @@ fichier :
 | `yerd proxy add` / `edit` / `remove` pour une règle de chemin | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
 
-Seule la clé modifiée est touchée. Le fichier n'est mis à jour que s'il existe
-déjà (Yerd n'en crée jamais un de lui-même), et il n'est réécrit que si son
-contenu change réellement. Définir un nouveau domaine comme principal l'ajoute à
-`domains` (le fichier n'enregistre pas quel domaine est principal). Les
-services, les extensions, les processus et le délai d'inactivité ne sont pas
-réécrits ; exporter le site depuis l'application de bureau inclut ses
-processus.
+Le fichier local ne concerne que votre machine. Yerd ne modifie pas votre
+`.gitignore` : ajoutez-y donc le fichier une fois pour toutes :
+
+```txt
+.yerd.local.toml
+```
+
+Il ne contient que ce qui diffère de `.yerd.toml` ; tout le reste continue de
+suivre le fichier commité. Remettre une valeur à celle du fichier commité la
+retire du fichier local. L'application du projet (`yerd init`, ou **Appliquer
+.yerd.toml** dans l'application de bureau) lit les deux fichiers, et le fichier
+local l'emporte partout où ils se recoupent.
+
+Yerd ne crée le fichier local que dans un dossier qui a un `.yerd.toml`. Définir
+un nouveau domaine comme principal l'ajoute à `domains` (quel domaine est
+principal n'est pas enregistré). Les modifications des services, des extensions,
+des processus et du délai d'inactivité ne sont enregistrées dans aucun des deux
+fichiers.
+
+### Suppressions {#removals}
+
+Quand vous supprimez un élément déclaré dans `.yerd.toml`, comme un domaine ou un
+en-tête, le fichier local le liste sous `[removed]` : appliquer de nouveau le
+projet ne le fait donc pas revenir. L'ajouter de nouveau efface cette entrée.
+
+Une suppression empêche seulement l'application d'ajouter l'élément.
+L'application ne retire jamais rien d'un site : un élément que vous listez à la
+main sous `[removed]` reste donc sur un site qui l'a déjà, jusqu'à ce que vous
+l'y supprimiez aussi.
+
+### Partager vos modifications {#sharing-your-changes}
+
+Pour faire des réglages actuels du site ceux de l'équipe, exportez-les :
+choisissez **Exporter vers .yerd.toml** dans l'application de bureau, ou exécutez
+ceci dans le dossier du projet :
+
+```sh
+yerd init --export
+```
+
+L'export écrit les réglages dans `.yerd.toml`, puis supprime `.yerd.local.toml`.
+Si le fichier local ne peut pas être supprimé, l'export signale une erreur, mais
+`.yerd.toml` est déjà écrit ; vous pouvez relancer l'export sans risque.
+
+Seul l'export supprime le fichier local. S'il y en a déjà un dans le dossier
+quand l'assistant `yerd init` ou un [import](./importing-from-other-tools) crée
+`.yerd.toml`, il est conservé et l'emporte toujours sur le nouveau fichier.
 
 ::: warning Les commentaires ne sont pas conservés
-Quand Yerd réécrit le fichier, il le régénère entièrement : clés dans un ordre
-fixe, tableaux et tables triés, et le commentaire d'en-tête de deux lignes en
-haut. Vos propres commentaires et votre mise en forme sont perdus dès la
-première réécriture.
+Quand Yerd écrit l'un de ces fichiers, il le régénère entièrement : clés dans un
+ordre fixe, tableaux et tables triés, et un commentaire d'en-tête de deux lignes
+en haut. L'export fait perdre vos propres commentaires et votre mise en forme
+dans `.yerd.toml` ; une modification locale ultérieure les fait perdre dans
+`.yerd.local.toml`.
 :::
 
-Un `.yerd.toml` qui est un lien symbolique, qui dépasse 64 Kio ou qui est
-invalide n'est jamais réécrit, et `yerd init` refuse de l'appliquer.
+Si l'un des deux fichiers est un lien symbolique, dépasse 64 Kio ou est invalide,
+`yerd init` refuse d'appliquer le projet, et les modifications suivantes du site
+ne sont pas enregistrées tant que vous ne l'avez pas corrigé. Voir la
+[référence des réglages locaux](../reference/project-file#local-overrides) pour
+toutes les clés.
 
 ## Priorité de Node {#node-precedence}
 
@@ -255,8 +300,8 @@ le projet. Voir [Node.js](./node#per-site-versions).
   notification indique le résultat avec son nombre d'avertissements. Désactivez
   l'interrupteur pour lier le dossier sous un nom de votre choix, avec la version
   de PHP par défaut et le HTTPS désactivé ; les champs PHP et HTTPS restent
-  masqués car modifier l'un ou l'autre ensuite met aussi à jour le `.yerd.toml`
-  commité. Un fichier invalide est signalé dans la boîte de dialogue et vous
+  masqués, et les modifications ultérieures de l'un ou l'autre sont enregistrées
+  dans `.yerd.local.toml`. Un fichier invalide est signalé dans la boîte de dialogue et vous
   pouvez quand même lier normalement. Si vous cliquez sur **Lier le site** avant
   la fin de la recherche et qu'elle trouve un fichier, rien n'est encore lié : la
   boîte de dialogue affiche le fichier et attend un second clic.
@@ -264,10 +309,13 @@ le projet. Voir [Node.js](./node#per-site-versions).
   fichier présent dans le dossier du site (utile pour les sites parqués, qui ne
   passent jamais par la boîte de dialogue de liaison), et **Exporter vers
   .yerd.toml**, qui écrit dans le fichier le PHP, le HTTPS, les domaines, les
-  en-têtes, les règles de chemin et la préférence Node actuels du site. L'export
-  conserve le `name`, les `[services]` et les `extensions` du fichier, ainsi
-  qu'un sélecteur `node` correspondant à la préférence enregistrée (donc
-  `node = "22"` reste après l'installation d'une 22.x plus récente). Quand un
+  en-têtes, les règles de chemin et la préférence Node actuels du site, puis
+  supprime `.yerd.local.toml`. L'export conserve le `name`, les `[services]`, les
+  `extensions`, l'`idle_timeout` et les `[[processes]]` du fichier, ainsi qu'un
+  sélecteur `node` correspondant à la préférence enregistrée (donc
+  `node = "22"` reste après l'installation d'une 22.x plus récente). Il
+  n'ajoute ni processus ni délai d'inactivité que le fichier ne déclare pas déjà.
+  Quand un
   dossier parqué a aussi été lié sous un autre nom, le fichier appartient au site
   lié : l'export du site parqué est refusé avec une erreur qui nomme le site lié
   à exporter à la place.
@@ -295,10 +343,10 @@ le projet. Voir [Node.js](./node#per-site-versions).
   les autres services par site ne font pas partie du fichier.
 - **Les domaines principaux** et les domaines par défaut supprimés ne sont pas
   représentés.
-- **Les liens symboliques sont refusés.** Un `.yerd.toml` qui est un lien
-  symbolique n'est ni lu, ni appliqué, ni réécrit.
-- **Les commentaires sont perdus** quand Yerd réécrit le fichier (voir
-  ci-dessus).
+- **Les liens symboliques sont refusés.** Un `.yerd.toml` ou un
+  `.yerd.local.toml` qui est un lien symbolique n'est ni lu, ni appliqué, ni réécrit.
+- **Les commentaires sont perdus** quand Yerd réécrit l'un des deux fichiers
+  (voir ci-dessus).
 
 ## Voir aussi {#see-also}
 

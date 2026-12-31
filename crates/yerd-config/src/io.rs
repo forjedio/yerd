@@ -1,6 +1,7 @@
 //! Thin I/O leaves: [`load`] reads a TOML file; [`save`] writes one
-//! atomically via write-temp-then-rename. [`load_project`] and
-//! [`save_project`] do the same for a `.yerd.toml` project file.
+//! atomically via write-temp-then-rename. [`read_project_text`],
+//! [`write_project_text`] and [`remove_project_file`] do the same for the
+//! project files `.yerd.toml` and `.yerd.local.toml`.
 
 use std::fs;
 use std::io::{self, Read};
@@ -8,7 +9,7 @@ use std::path::Path;
 
 use tempfile::NamedTempFile;
 
-use crate::{Config, ConfigError, ProjectError, ProjectFile, PROJECT_FILE_MAX_BYTES};
+use crate::{Config, ConfigError, ProjectError, PROJECT_FILE_MAX_BYTES};
 
 pub(crate) fn load(path: &Path) -> Result<Config, ConfigError> {
     let s = fs::read_to_string(path).map_err(|source| ConfigError::Io {
@@ -55,12 +56,13 @@ pub(crate) fn save(cfg: &Config, path: &Path) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// Reads a project file without following a symlink.
+/// Reads a project file's text without following a symlink, or `None` when
+/// nothing is there.
 ///
 /// The path is checked with `symlink_metadata` first, then the opened handle is
 /// checked again (and, on Unix, matched by device and inode) so a swap between
 /// the check and the open is refused rather than followed.
-pub(crate) fn load_project(path: &Path) -> Result<Option<ProjectFile>, ProjectError> {
+pub(crate) fn read_project_text(path: &Path) -> Result<Option<String>, ProjectError> {
     let io_err = |source: io::Error| ProjectError::Io {
         path: path.to_path_buf(),
         source,
@@ -96,11 +98,12 @@ pub(crate) fn load_project(path: &Path) -> Result<Option<ProjectFile>, ProjectEr
             path: path.to_path_buf(),
         });
     }
-    let text = String::from_utf8(bytes).map_err(|e| ProjectError::Invalid {
-        field: "file",
-        reason: format!("not valid UTF-8: {e}"),
-    })?;
-    ProjectFile::from_toml(&text).map(Some)
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| ProjectError::Invalid {
+            field: "file",
+            reason: format!("not valid UTF-8: {e}"),
+        })
 }
 
 #[cfg(unix)]
@@ -114,14 +117,14 @@ fn same_file(_a: &fs::Metadata, _b: &fs::Metadata) -> bool {
     true
 }
 
-/// Atomically writes a project file with a fixed mode (0644 on Unix), since it
-/// is committed and read by other tools. Validates and renders first, refusing
-/// output over [`PROJECT_FILE_MAX_BYTES`] before the destination is touched.
+/// Atomically writes a project file's rendered text with a fixed mode (0644 on
+/// Unix), since other tools read it. Refuses text over
+/// [`PROJECT_FILE_MAX_BYTES`] before the destination is touched.
 /// Does not create the directory. With `replace` false an existing file is
 /// kept and [`ProjectError::AlreadyExists`] returned, even one created after
 /// the initial check.
-pub(crate) fn save_project(
-    file: &ProjectFile,
+pub(crate) fn write_project_text(
+    rendered: &str,
     path: &Path,
     replace: bool,
 ) -> Result<(), ProjectError> {
@@ -129,8 +132,6 @@ pub(crate) fn save_project(
         path: path.to_path_buf(),
         source,
     };
-    file.validate()?;
-    let rendered = file.to_toml();
     if u64::try_from(rendered.len()).map_or(true, |n| n > PROJECT_FILE_MAX_BYTES) {
         return Err(ProjectError::TooLarge {
             path: path.to_path_buf(),
@@ -170,6 +171,29 @@ pub(crate) fn save_project(
         _ => io_err(e.error),
     })?;
     Ok(())
+}
+
+/// Deletes a project file. A missing file is success; anything that is not a
+/// regular file is refused.
+pub(crate) fn remove_project_file(path: &Path) -> Result<(), ProjectError> {
+    let io_err = |source: io::Error| ProjectError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    match fs::symlink_metadata(path) {
+        Ok(meta) if !meta.file_type().is_file() => {
+            return Err(ProjectError::NotRegularFile {
+                path: path.to_path_buf(),
+            });
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io_err(e)),
+    }
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io_err(e)),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(unix)]

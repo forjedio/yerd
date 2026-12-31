@@ -35,7 +35,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | Gruppe | Befehle |
 | --- | --- |
 | [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root`, `edit`, `term` |
-| [Init](./init) | `init` (die `.yerd.toml` eines Projekts anwenden oder erstellen) |
+| [Init](./init) | `init` (die `.yerd.toml` eines Projekts anwenden, erstellen oder exportieren) |
 | [Domains](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
 | [Proxys](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |
 | [Routing-Regeln](./routes) | `route add`, `route remove`, `route list` |

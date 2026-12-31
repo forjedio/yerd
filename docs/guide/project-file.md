@@ -76,13 +76,14 @@ file without a question. The daemon writes the file and applies it straight
 away. The wizard needs a terminal: without one (or with `--json`), `yerd init`
 in a folder without a file exits with a usage error.
 
-To write the file from a site's current settings without any questions, use
-**Export to .yerd.toml** in the desktop app (see [below](#in-the-desktop-app)).
+To write the file from a site's current settings without any questions, run
+`yerd init --export` or use **Export to .yerd.toml** in the desktop app (see
+[below](#sharing-your-changes)).
 
 ## Applying one
 
-With a `.yerd.toml` present, `yerd init` applies it and prints one line per
-item. The only question it asks is whether to run the file's
+With a `.yerd.toml` present, `yerd init` applies it, together with any
+[local changes](#local-changes), and prints one line per item. The only question it asks is whether to run the file's
 [`[[processes]]`](./site-processes#sharing-processes-with-your-team), and only
 when they declare commands you haven't approved yet:
 
@@ -180,12 +181,13 @@ or the 8.19 line (`elasticsearch = "9"` or `"8.19"`): Elasticsearch offers only
 the newest published 9.x and 8.19.x.
 Apply doesn't create databases; use [`yerd db create`](../reference/cli/db).
 
-## Keeping the file in sync
+## Local changes
 
-Once a project has a `.yerd.toml`, changing the site with the usual commands
-or in the desktop app writes the change back into the file:
+`.yerd.toml` holds what the team shares. Once a project has one, changing the
+site with the usual commands or in the desktop app leaves that file alone and
+saves the change next to it, in `.yerd.local.toml`:
 
-| Change | Updates |
+| Change | Saved in `.yerd.local.toml` as |
 | --- | --- |
 | `yerd use`, the PHP picker | `php` |
 | `yerd secure` / `unsecure`, the HTTPS switch | `secure` |
@@ -194,21 +196,62 @@ or in the desktop app writes the change back into the file:
 | `yerd proxy add` / `edit` / `remove` for a path rule | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
 
-Only the key that changed is touched. The file is only updated when it already
-exists (Yerd never creates one on its own), and it is rewritten only when its
-content actually changes. Making a new domain primary adds it to `domains`
-(which domain is primary is not stored in the file). Services, extensions,
-processes and the idle timeout are not written back; exporting the site from the
-desktop app includes its processes.
+The local file belongs to your machine only. Yerd doesn't edit your
+`.gitignore`, so add the file to it once:
+
+```txt
+.yerd.local.toml
+```
+
+It holds only what differs from `.yerd.toml`, so everything else keeps
+following the committed file. Setting a value back to the committed one drops
+it from the local file. Applying the project (`yerd init`, or **Apply
+.yerd.toml** in the app) reads both files, and the local one wins wherever they
+overlap.
+
+Yerd creates the local file only in a folder that has a `.yerd.toml`. Making a
+new domain primary adds it to `domains` (which domain is primary is not
+stored). Changes to services, extensions, processes and the idle timeout are
+not saved in either file.
+
+### Removals
+
+When you remove something `.yerd.toml` declares, such as a domain or a header,
+the local file lists it under `[removed]`, so applying the project again doesn't
+bring it back. Adding it again clears the entry.
+
+A removal only stops apply from adding the entry. Apply never takes anything
+off a site, so an entry you list under `[removed]` by hand stays on a site that
+already has it until you remove it there too.
+
+### Sharing your changes
+
+To make the site's current settings the team's settings, export them: choose
+**Export to .yerd.toml** in the desktop app, or run this in the project folder:
+
+```sh
+yerd init --export
+```
+
+Export writes the settings to `.yerd.toml` and then deletes `.yerd.local.toml`.
+If the local file can't be deleted, export reports an error, but `.yerd.toml`
+has already been written; exporting again is safe.
+
+Only export deletes the local file. If one is already in the folder when the
+`yerd init` wizard or an [import](./importing-from-other-tools) creates
+`.yerd.toml`, it is kept and still wins over the new file.
 
 ::: warning Comments are not preserved
-When Yerd rewrites the file it renders it fresh: keys in a fixed order, arrays
-and tables sorted, and the two-line header comment at the top. Any comments or
-formatting of your own are lost on the first write-back.
+When Yerd writes either file it renders it fresh: keys in a fixed order, arrays
+and tables sorted, and a two-line header comment at the top. Exporting loses
+any comments or formatting of your own in `.yerd.toml`; a later local change
+loses them in `.yerd.local.toml`.
 :::
 
-A `.yerd.toml` that is a symlink, larger than 64 KiB, or invalid is never
-rewritten, and `yerd init` refuses to apply it.
+If either file is a symlink, larger than 64 KiB, or invalid, `yerd init`
+refuses to apply the project, and later changes to the site are not saved until
+you fix it. See the [local overrides reference](../reference/project-file#local-overrides)
+for every key.
 
 ## Node precedence
 
@@ -235,18 +278,20 @@ Yerd from managing Node for the project at all. See [Node.js](./node#per-site-ve
   **Link site** applies the file, and a toast reports the result with its
   warning count. Turn the switch off to link the folder under a name you
   choose, with the default PHP version and HTTPS off; the PHP and HTTPS
-  controls stay hidden because changing either later also updates the
-  committed `.yerd.toml`. An invalid file is reported in the dialog and you
+  controls stay hidden, and later changes to either are saved to
+  `.yerd.local.toml`. An invalid file is reported in the dialog and you
   can still link normally. If you click **Link site** before the lookup
   finishes and it finds a file, nothing is linked yet: the dialog shows the
   file and waits for a second click.
 - A site's **···** menu has **Apply .yerd.toml**, which applies the file in the
   site's folder (useful for parked sites, which never pass through the Link
   dialog), and **Export to .yerd.toml**, which writes the site's current PHP,
-  HTTPS, domains, headers, path rules and Node preference to the file. Export
-  keeps the file's `name`, `[services]` and `extensions`, and a `node`
-  selector that matches the saved preference (so `node = "22"` stays after a
-  newer 22.x is installed). When a parked folder has also been linked under
+  HTTPS, domains, headers, path rules and Node preference to the file and then
+  deletes `.yerd.local.toml`. Export keeps the file's `name`, `[services]`,
+  `extensions`, `idle_timeout` and `[[processes]]`, and a `node` selector that
+  matches the saved preference (so `node = "22"` stays after a newer 22.x is
+  installed). It doesn't add processes or an idle timeout the file doesn't
+  already declare. When a parked folder has also been linked under
   another name, the file belongs to the linked site: exporting the parked
   one is refused with an error naming the linked site to export instead.
 
@@ -269,9 +314,9 @@ Yerd from managing Node for the project at all. See [Node.js](./node#per-site-ve
 - **No per-site services.** A site's Reverb service (`reverb:<site>`) and other
   per-site services aren't part of the file.
 - **Primary domains** and suppressed default domains aren't represented.
-- **Symlinks are refused.** A `.yerd.toml` that is a symlink isn't read,
-  applied or rewritten.
-- **Comments are lost** when Yerd writes the file back (see above).
+- **Symlinks are refused.** A `.yerd.toml` or `.yerd.local.toml` that is a
+  symlink isn't read, applied or rewritten.
+- **Comments are lost** when Yerd rewrites either file (see above).
 
 ## See also
 

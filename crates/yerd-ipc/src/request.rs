@@ -1256,14 +1256,16 @@ pub enum Request {
         /// The project directory (canonicalised by the daemon).
         path: PathBuf,
     },
-    /// Apply a project directory's `.yerd.toml` as a background job. Replies
+    /// Apply a project directory's `.yerd.toml`, with its `.yerd.local.toml`
+    /// overrides on top, as a background job. Replies
     /// [`crate::Response::JobStarted`]; progress is polled via
     /// [`Self::JobStatus`].
     ApplyProjectConfig {
         /// The project directory (canonicalised by the daemon).
         path: PathBuf,
         /// Wizard output to write as `.yerd.toml` first; refused when the
-        /// file already exists. `None` applies the existing file.
+        /// file already exists. `None` applies the existing file. Existing
+        /// local overrides are kept and still win.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         contents: Option<String>,
         /// The `[[processes]]` digest the user confirmed (the draft's
@@ -1273,7 +1275,8 @@ pub enum Request {
         trust_processes: Option<String>,
     },
     /// Write a site's current settings to `.yerd.toml` in its directory,
-    /// keeping the file's `name`, services and extensions. Replies
+    /// keeping the file's `name`, services, extensions, processes and idle
+    /// timeout, then delete its `.yerd.local.toml`. Replies
     /// [`crate::Response::ProjectConfig`].
     ExportProjectConfig {
         /// Site name.
