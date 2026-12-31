@@ -1281,6 +1281,10 @@ pub enum Request {
     ExportProjectConfig {
         /// Site name.
         site: String,
+        /// The project directory the caller expects the site to serve. When
+        /// given, the export is refused unless the site still serves it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dir: Option<PathBuf>,
     },
     /// Enumerate every site's processes with their status. Replies
     /// [`crate::Response::SiteProcesses`]; clients filter by site.
@@ -2289,6 +2293,7 @@ mod variant_name_pinning {
         });
         pin(Request::ExportProjectConfig {
             site: "acme".into(),
+            dir: Some("/p/acme".into()),
         });
         let spec = crate::SiteProcessSpec {
             name: "vite".into(),

@@ -764,7 +764,9 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::migration::candidates(root.as_deref(), state).await
         }
         Request::MigrationPlan { tool } => crate::migration::plan(tool, state).await,
-        Request::ExportProjectConfig { site } => crate::project_file::export(&site, state).await,
+        Request::ExportProjectConfig { site, dir } => {
+            crate::project_file::export(&site, dir.as_deref(), state).await
+        }
         _ => Response::Error {
             code: ErrorCode::Internal,
             message: tr!(state.lang(), "daemon-ipc-unsupported-request"),

@@ -126,7 +126,7 @@ pub async fn run(json: bool, export: bool) -> ExitCode {
         Err((message, code)) => return fail(json, &[], &message, code),
     };
     if export {
-        return run_export(&info, json).await;
+        return run_export(&info, cwd, json).await;
     }
     if info.exists {
         let interactive = !json && io::stdin().is_terminal();
@@ -199,8 +199,8 @@ pub async fn run(json: bool, export: bool) -> ExitCode {
 
 /// Export the site serving the current directory and print one line, or the
 /// `--json` summary holding that line.
-async fn run_export(info: &DraftInfo, json: bool) -> ExitCode {
-    let request = match export_request(info) {
+async fn run_export(info: &DraftInfo, dir: PathBuf, json: bool) -> ExitCode {
+    let request = match export_request(info, dir) {
         Ok(request) => request,
         Err((message, code)) => return fail(json, &[], &message, code),
     };
@@ -221,13 +221,17 @@ async fn run_export(info: &DraftInfo, json: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The export request for the site in a folder's draft.
+/// The export request for the site in the draft of `dir`. It carries `dir` so
+/// the daemon refuses if the site has moved to another folder since the draft.
 ///
 /// # Errors
 /// The message and exit code `1` when no site serves the folder.
-pub fn export_request(info: &DraftInfo) -> Result<Request, (String, u8)> {
+pub fn export_request(info: &DraftInfo, dir: PathBuf) -> Result<Request, (String, u8)> {
     match &info.site {
-        Some(site) => Ok(Request::ExportProjectConfig { site: site.clone() }),
+        Some(site) => Ok(Request::ExportProjectConfig {
+            site: site.clone(),
+            dir: Some(dir),
+        }),
         None => Err((crate::t!("cli-commands-init-export-no-site"), 1)),
     }
 }
@@ -1554,14 +1558,16 @@ mod tests {
     #[test]
     fn export_request_names_the_site_or_refuses() {
         let mut draft = info(vec![], false);
-        let (message, code) = export_request(&draft).unwrap_err();
+        let dir = PathBuf::from("/p/acme");
+        let (message, code) = export_request(&draft, dir.clone()).unwrap_err();
         assert_eq!(code, 1);
         assert!(message.contains("no site"), "{message}");
         draft.site = Some("acme".to_owned());
         assert_eq!(
-            export_request(&draft),
+            export_request(&draft, dir.clone()),
             Ok(Request::ExportProjectConfig {
-                site: "acme".to_owned()
+                site: "acme".to_owned(),
+                dir: Some(dir),
             })
         );
     }

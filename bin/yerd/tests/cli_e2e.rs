@@ -1227,6 +1227,7 @@ mod tests {
             &sock,
             &yerd_ipc::Request::ExportProjectConfig {
                 site: "acme".into(),
+                dir: None,
             },
         )
         .await

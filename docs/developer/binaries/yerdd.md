@@ -299,6 +299,7 @@ the schema, plan, delta and merge logic is pure and lives in
   deletes `.yerd.local.toml`. An invalid local file is refused before anything
   is written. If the delete fails, `.yerd.toml` is already written and the
   export replies with the error; exporting again is safe.
+  With the optional `dir`, a site that no longer serves that folder is refused.
 - **Apply job.** `start_apply` validates synchronously (writing wizard
   `contents` first, refused with `AlreadyExists` if a file is there) and merges
   the folder's `.yerd.local.toml` over the committed file

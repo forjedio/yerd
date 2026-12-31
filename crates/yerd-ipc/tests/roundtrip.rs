@@ -570,6 +570,11 @@ fn project_config_variants_roundtrip() {
     });
     assert_request_roundtrips(Request::ExportProjectConfig {
         site: "acme".into(),
+        dir: None,
+    });
+    assert_request_roundtrips(Request::ExportProjectConfig {
+        site: "acme".into(),
+        dir: Some(PathBuf::from("/p/acme")),
     });
     assert_response_roundtrips(Response::ProjectConfig {
         file: PathBuf::from("/p/acme/.yerd.toml"),

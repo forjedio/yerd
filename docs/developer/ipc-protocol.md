@@ -264,7 +264,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `WordpressAdminUsers { site }` | `{"type":"wordpress_admin_users","site":"blog"}` |
 | `ProjectConfigDraft { path }` | `{"type":"project_config_draft","path":"/p/acme"}` (replies `ProjectConfig`; the existing `.yerd.toml`, else a draft from the site at that folder, else defaults) |
 | `ApplyProjectConfig { path, contents: Option }` | `{"type":"apply_project_config","path":"/p/acme"}` or `…,"contents":"php = \"8.4\"\n"}` (`contents` skipped when `None`; replies `JobStarted`; poll `JobStatus`) |
-| `ExportProjectConfig { site }` | `{"type":"export_project_config","site":"acme"}` (writes the site's settings to its `.yerd.toml`, then deletes its `.yerd.local.toml`; replies `ProjectConfig`) |
+| `ExportProjectConfig { site, dir: Option }` | `{"type":"export_project_config","site":"acme"}` or `…,"dir":"/p/acme"}` (`dir` skipped when `None`; writes the site's settings to its `.yerd.toml`, then deletes its `.yerd.local.toml`; replies `ProjectConfig`) |
 | `MigrationPreview { path, tool: Option }` | `{"type":"migration_preview","path":"/p/acme"}` or `…,"tool":"envkit"}` (another tool's settings for the folder as a `.yerd.toml`; replies `MigrationPreview`) |
 | `MigrationCandidates { root: Option }` | `{"type":"migration_candidates"}` or `{"type":"migration_candidates","root":"/u/Sites"}` (sites another tool has settings for; replies `MigrationCandidates`) |
 | `MigrationPlan { tool }` | `{"type":"migration_plan","tool":"lerd"}` (the bulk import dry run; replies `MigrationPlan`) |
@@ -529,7 +529,7 @@ Per-site [response headers](../reference/cli/headers) follow the same pattern: `
 ::: info Project files: `.yerd.toml` requests
 Three additive requests back [`yerd init`](../reference/cli/init) and the
 desktop app's [project file](../guide/project-file) actions.
-`ProjectConfigDraft { path }` and `ExportProjectConfig { site }` reply
+`ProjectConfigDraft { path }` and `ExportProjectConfig { site, dir }` reply
 `Response::ProjectConfig { file, exists, site, name, contents }`: `file` is the
 `.yerd.toml` path, `exists` whether it is on disk (always `true` after an
 export), `site` the site serving the folder (`null` when none), `name` the
@@ -546,7 +546,8 @@ that fails to parse or validate, is a symlink, or is over
 64 KiB is `ErrorCode::ProjectFileInvalid`, for `.yerd.local.toml` as well (which
 `ExportProjectConfig` also checks), as is invalid `contents`; a folder
 whose name can't be slugged into a site name and a file without `name` is
-`InvalidPath`. `ExportProjectConfig` for an unknown site is `NotFound`. The job's
+`InvalidPath`. `ExportProjectConfig` for an unknown site is `NotFound`, and with the optional
+`dir` it is refused as `InvalidPath` unless the site still serves that folder. The job's
 log lines start with `applied:`, `installed:`, `started:`, `unchanged:`,
 `warning:` or `failed:`, followed by a `done: …` summary; any `failed:` line
 ends the job `Failed` with "N item(s) could not be applied". All additive, no

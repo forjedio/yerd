@@ -339,12 +339,20 @@ pub async fn draft(path: &Path, state: &DaemonState) -> Response {
 /// local one first) that still resolves to the stored preference. An invalid
 /// local file refuses the export. If deleting it fails, `.yerd.toml` is already
 /// written and exporting again is safe. A parked twin that shares its folder
-/// with a linked site is refused: the file belongs to the linked one.
-pub async fn export(site: &str, state: &DaemonState) -> Response {
+/// with a linked site is refused: the file belongs to the linked one. So is a
+/// site that does not serve `dir`, when the caller names one.
+pub async fn export(site: &str, dir: Option<&Path>, state: &DaemonState) -> Response {
     let root = match crate::ipc_server::site_project_root(state, site).await {
         Ok(root) => root,
         Err(resp) => return resp,
     };
+    if let Some(dir) = dir {
+        match resolve_dir(dir, state.lang()).await {
+            Ok(expected) if expected == root => {}
+            Ok(expected) => return site_moved(state, site, &expected),
+            Err(resp) => return resp,
+        }
+    }
     let Some(found) = find_site_for_dir(state, &root).await else {
         return Response::Error {
             code: ErrorCode::NotFound,
@@ -383,15 +391,7 @@ pub async fn export(site: &str, state: &DaemonState) -> Response {
         .flatten()
         .is_some_and(|p| p == root);
     if !still_here {
-        return Response::Error {
-            code: ErrorCode::InvalidPath,
-            message: tr!(
-                state.lang(),
-                "daemon-project-site-moved",
-                site = found.name(),
-                path = root.display().to_string()
-            ),
-        };
+        return site_moved(state, found.name(), &root);
     }
     let snap = snapshot(state, &found).await;
     let local = match load_local(&local_path).await {
@@ -422,6 +422,19 @@ pub async fn export(site: &str, state: &DaemonState) -> Response {
         &file,
         &trust,
     )
+}
+
+/// The refusal for a `site` that does not serve `dir`.
+fn site_moved(state: &DaemonState, site: &str, dir: &Path) -> Response {
+    Response::Error {
+        code: ErrorCode::InvalidPath,
+        message: tr!(
+            state.lang(),
+            "daemon-project-site-moved",
+            site = site,
+            path = dir.display().to_string()
+        ),
+    }
 }
 
 /// Reply to `ApplyProjectConfig`: validate synchronously (writing the wizard's
@@ -2083,13 +2096,16 @@ mod tests {
             &state,
         )
         .await);
-        let (exists, _, _, _) = contents_of(export("acme", &state).await);
+        let (exists, _, _, _) = contents_of(export("acme", None, &state).await);
         assert!(exists);
         let first = std::fs::read(dir.join(PROJECT_FILE_NAME)).unwrap();
         assert!(String::from_utf8_lossy(&first).contains("domains = [\"api.acme\"]"));
-        contents_of(export("acme", &state).await);
+        contents_of(export("acme", None, &state).await);
         assert_eq!(std::fs::read(dir.join(PROJECT_FILE_NAME)).unwrap(), first);
-        assert_eq!(code_of(&export("nope", &state).await), ErrorCode::NotFound);
+        assert_eq!(
+            code_of(&export("nope", None, &state).await),
+            ErrorCode::NotFound
+        );
     }
 
     #[tokio::test]
@@ -2104,7 +2120,7 @@ mod tests {
         );
         link_site(&state, "acme", &dir).await;
         ok(crate::ipc_server::set_node_version("22", Some("acme"), &state).await);
-        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        let (_, _, _, contents) = contents_of(export("acme", None, &state).await);
         assert!(contents.contains("node = \"22\""), "{contents}");
         assert!(contents.contains("mysql = \"8.4\""), "{contents}");
         assert!(contents.contains("name = \"acme\""), "{contents}");
@@ -2147,7 +2163,7 @@ mod tests {
         link_site(&state, "acme", &dir).await;
         ok(crate::ipc_server::set_node_version("22", Some("acme"), &state).await);
         node_release(&state, "22.12.0");
-        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        let (_, _, _, contents) = contents_of(export("acme", None, &state).await);
         assert!(contents.contains("node = \"22\""), "{contents}");
         assert_eq!(
             state
@@ -3079,7 +3095,7 @@ mod tests {
                 "php = \"8.4\"\ndomains = [\"new.acme\"]\n[removed]\ndomains = [\"api.acme\"]"
             ))
         );
-        contents_of(export("acme", &state).await);
+        contents_of(export("acme", None, &state).await);
         assert_eq!(local_of(&dir), None);
         let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
             .unwrap()
@@ -3103,7 +3119,7 @@ mod tests {
         )
         .await;
         assert_eq!(local_of(&dir), Some(parse_local("node = \"20\"")));
-        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        let (_, _, _, contents) = contents_of(export("acme", None, &state).await);
         assert!(contents.contains("node = \"20\"\n"), "{contents}");
         assert_eq!(local_of(&dir), None);
     }
@@ -3115,7 +3131,7 @@ mod tests {
         for (req, want) in [(set_idle(45), Some(45)), (reset_idle(), None)] {
             send(&state, req).await;
             assert!(local_of(&dir).is_some());
-            contents_of(export("acme", &state).await);
+            contents_of(export("acme", None, &state).await);
             assert_eq!(local_of(&dir), None);
             let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
                 .unwrap()
@@ -3125,12 +3141,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn export_accepts_the_folder_the_site_serves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, dir) = synced_site(tmp.path(), Some("secure = false\n")).await;
+        write_local(&dir, "secure = true\n");
+        contents_of(export("acme", Some(&dir), &state).await);
+        assert_eq!(local_of(&dir), None);
+    }
+
+    #[tokio::test]
+    async fn export_refuses_a_folder_the_site_does_not_serve() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "php = \"8.1\"\n";
+        let local = "secure = true\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
+        let other = project(tmp.path(), "other", Some(text));
+        write_local(&dir, local);
+        write_local(&other, local);
+        let missing = tmp.path().join("missing");
+        for expected in [&other, &missing] {
+            let resp = export("acme", Some(expected), &state).await;
+            assert_eq!(code_of(&resp), ErrorCode::InvalidPath);
+            for folder in [&dir, &other] {
+                assert_eq!(committed_text(folder), text);
+                assert_eq!(local_text(folder), local);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn export_refuses_an_invalid_local_file() {
         let tmp = tempfile::tempdir().unwrap();
         let text = "php = \"8.1\"\n";
         let (state, dir) = synced_site(tmp.path(), Some(text)).await;
         write_local(&dir, "colour = \"blue\"\n");
-        let resp = export("acme", &state).await;
+        let resp = export("acme", None, &state).await;
         assert_eq!(code_of(&resp), ErrorCode::ProjectFileInvalid);
         assert_eq!(committed_text(&dir), text);
         assert_eq!(local_text(&dir), "colour = \"blue\"\n");
@@ -3146,7 +3191,7 @@ mod tests {
         std::fs::write(&target, "secure = true\n").unwrap();
         let link = dir.join(LOCAL_PROJECT_FILE_NAME);
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        let resp = export("acme", &state).await;
+        let resp = export("acme", None, &state).await;
         assert_eq!(code_of(&resp), ErrorCode::ProjectFileInvalid);
         assert_eq!(committed_text(&dir), text);
         assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
@@ -3160,7 +3205,7 @@ mod tests {
         node_release(&state, "22.11.0");
         ok(crate::ipc_server::set_node_version("22", Some("acme"), &state).await);
         write_local(&dir, "node = \"22\"\n");
-        contents_of(export("acme", &state).await);
+        contents_of(export("acme", None, &state).await);
         assert_eq!(local_of(&dir), None);
         let written = committed_text(&dir);
         assert!(written.contains("name = \"acme\""), "{written}");
@@ -3208,7 +3253,7 @@ mod tests {
         let guard = state.project_file_mutate.lock().await;
         let task = tokio::spawn({
             let state = state.clone();
-            async move { export("acme", &state).await }
+            async move { export("acme", None, &state).await }
         });
         tokio::time::sleep(Duration::from_millis(50)).await;
         ok(handle_mutation(
@@ -3232,14 +3277,14 @@ mod tests {
         let dir = project(&parent, "foo", None);
         ok(handle_mutation(Request::Park { path: parent }, &state).await);
         link_site(&state, "acme", &dir).await;
-        let resp = export("foo", &state).await;
+        let resp = export("foo", None, &state).await;
         assert_eq!(code_of(&resp), ErrorCode::InvalidPath);
         let Response::Error { message, .. } = resp else {
             panic!("expected an error");
         };
         assert!(message.contains("acme"), "{message}");
         assert!(!dir.join(PROJECT_FILE_NAME).exists());
-        let (_, site, _, _) = contents_of(export("acme", &state).await);
+        let (_, site, _, _) = contents_of(export("acme", None, &state).await);
         assert_eq!(site.as_deref(), Some("acme"));
     }
 
@@ -4122,7 +4167,7 @@ mod tests {
             )
             .await);
         }
-        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        let (_, _, _, contents) = contents_of(export("acme", None, &state).await);
         assert!(!contents.contains("SERVER_PORT"), "{contents}");
         assert!(!contents.contains("laravel-rust"), "{contents}");
         assert!(!contents.contains("[[processes]]"), "{contents}");
@@ -4135,7 +4180,7 @@ mod tests {
         let dir = project(tmp.path(), "acme", None);
         link_site(&state, "acme", &dir).await;
         std::fs::write(dir.join(PROJECT_FILE_NAME), WITH_PROCESSES).unwrap();
-        let (commands, digest, trusted) = trust_of(export("acme", &state).await);
+        let (commands, digest, trusted) = trust_of(export("acme", None, &state).await);
         assert_eq!(commands, vec!["npm run dev".to_owned()]);
         assert!(digest.is_some());
         assert!(!trusted);
