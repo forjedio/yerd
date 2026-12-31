@@ -71,10 +71,10 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-The site's existing response headers and path proxy rules are carried into the
-file without a question. The daemon writes the file and applies it straight
-away. The wizard needs a terminal: without one (or with `--json`), `yerd init`
-in a folder without a file exits with a usage error.
+The site's existing response headers, path proxy rules and idle timeout are
+carried into the file without a question. The daemon writes the file and applies
+it straight away. The wizard needs a terminal: without one (or with `--json`),
+`yerd init` in a folder without a file exits with a usage error.
 
 To write the file from a site's current settings without any questions, run
 `yerd init --export` or use **Export to .yerd.toml** in the desktop app (see
@@ -195,6 +195,7 @@ saves the change next to it, in `.yerd.local.toml`:
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` for a path rule | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Stop when idle for** in the app | `idle_timeout` |
 
 The local file belongs to your machine only. Yerd doesn't edit your
 `.gitignore`, so add the file to it once:
@@ -211,8 +212,8 @@ overlap.
 
 Yerd creates the local file only in a folder that has a `.yerd.toml`. Making a
 new domain primary adds it to `domains` (which domain is primary is not
-stored). Changes to services, extensions, processes and the idle timeout are
-not saved in either file.
+stored). Changes to services, extensions and processes are not saved in either
+file.
 
 ### Removals
 
@@ -286,14 +287,15 @@ Yerd from managing Node for the project at all. See [Node.js](./node#per-site-ve
 - A site's **···** menu has **Apply .yerd.toml**, which applies the file in the
   site's folder (useful for parked sites, which never pass through the Link
   dialog), and **Export to .yerd.toml**, which writes the site's current PHP,
-  HTTPS, domains, headers, path rules and Node preference to the file and then
-  deletes `.yerd.local.toml`. Export keeps the file's `name`, `[services]`,
-  `extensions`, `idle_timeout` and `[[processes]]`, and a `node` selector that
-  matches the saved preference (so `node = "22"` stays after a newer 22.x is
-  installed). It doesn't add processes or an idle timeout the file doesn't
-  already declare. When a parked folder has also been linked under
-  another name, the file belongs to the linked site: exporting the parked
-  one is refused with an error naming the linked site to export instead.
+  HTTPS, domains, headers, path rules, Node preference and idle timeout to the
+  file and then deletes `.yerd.local.toml`. The idle timeout is left out when the
+  site follows the global default. Export keeps the file's `name`, `[services]`,
+  `extensions` and `[[processes]]`, and a `node` selector that matches the saved
+  preference (so `node = "22"` stays after a newer 22.x is installed). It doesn't
+  add processes the file doesn't already declare. When a parked folder has also
+  been linked under another name, the file belongs to the linked site: exporting
+  the parked one is refused with an error naming the linked site to export
+  instead.
 
 ## Limitations
 

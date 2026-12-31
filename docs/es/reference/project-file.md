@@ -57,7 +57,7 @@ de la carpeta.
 | `[headers]` | tabla, nombre = valor | Cada uno debe ser un [encabezado de respuesta](./cli/headers#validation) válido; se rechazan dos nombres que solo difieren en mayúsculas. | Cada uno se define en el sitio, sustituyendo a un encabezado con el mismo nombre. | `yerd header set` / `remove` |
 | `[proxy_rules]` | tabla, prefijo de ruta = URL | Un prefijo de ruta que empieza por `/` y un destino `http://` o `https://`, como en [`yerd proxy add`](./cli/proxies). Dos reglas no pueden compartir prefijo. | Cada una se añade; un prefijo que el sitio ya tiene con otro destino se redirige al nuevo. | `yerd proxy add` / `edit` / `remove` sobre una regla de ruta |
 | `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` o `elasticsearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se guarda. |
-| `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | No se guarda. La exportación conserva lo que el archivo ya declara y no añade el propio del sitio. |
+| `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | `yerd processes settings --idle-timeout <MINUTES>` lo define; `--idle-timeout default` lo quita. |
 | `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se guarda. La exportación conserva los que el archivo ya declara y no añade los propios del sitio. |
 
 La última columna indica los comandos (o el mismo cambio en la app de escritorio) que guardan
@@ -177,6 +177,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -188,6 +189,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -197,7 +199,7 @@ combinan los dos archivos, partiendo de `.yerd.toml`:
 
 | Clave | Definida en el archivo local | Solo incluida en `[removed]` |
 | --- | --- | --- |
-| `php`, `node` | Se usa el valor local. | Se ignora, así que la aplicación no toca el valor del sitio. |
+| `php`, `node`, `idle_timeout` | Se usa el valor local. | Se ignora, así que la aplicación no toca el valor del sitio. |
 | `secure` | Se usa el valor local. | No se puede eliminar. |
 | `domains` | Se añaden a los dominios versionados. | Se omiten. |
 | `[headers]` | Se añaden, o sustituyen al encabezado versionado con ese nombre (sin distinguir mayúsculas). | Se omiten. |
@@ -210,7 +212,7 @@ combinan los dos archivos, partiendo de `.yerd.toml`:
   tiene.
 
 Cualquier otra clave es un error que nombra esa clave, tanto en el nivel superior como en
-`[removed]`. Eso incluye `name`, `extensions`, `services`, `idle_timeout` y `processes`, que solo
+`[removed]`. Eso incluye `name`, `extensions`, `services` y `processes`, que solo
 `.yerd.toml` puede definir. Por tanto, el archivo local no puede añadir ni cambiar un
 [proceso](#processes), y no afecta a la confirmación.
 

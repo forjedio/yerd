@@ -57,7 +57,7 @@ de eigen mapnaam.
 | `[headers]` | tabel, naam = waarde | Elke header moet een geldige [response-header](./cli/headers#validation) zijn; twee namen die alleen in hoofdletters verschillen, worden geweigerd. | Elke header wordt op de site ingesteld en vervangt een header met dezelfde naam. | `yerd header set` / `remove` |
 | `[proxy_rules]` | tabel, padprefix = URL | Een padprefix dat met `/` begint en een `http://`- of `https://`-upstream, zoals bij [`yerd proxy add`](./cli/proxies). Twee regels kunnen geen prefix delen. | Elke regel wordt toegevoegd; een prefix dat de site al heeft met een andere upstream, wordt omgezet. | `yerd proxy add` / `edit` / `remove` op een padregel |
 | `[services]` | tabel, engine = versie | De engine is een van `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. De versie is `"*"` of een prefix met punten zoals `"8.4"`. | Zie [Serviceversies](#service-versions). | Niet opgeslagen. |
-| `idle_timeout` | integer | Minuten, minimaal 1. | Stelt de inactiviteitstimeout van de [processen](../guide/site-processes) van de site in. Zonder deze sleutel blijft die ongemoeid. | Niet opgeslagen. Exporteren behoudt wat al in het bestand staat en voegt de waarde van de site zelf niet toe. |
+| `idle_timeout` | integer | Minuten, minimaal 1. | Stelt de inactiviteitstimeout van de [processen](../guide/site-processes) van de site in. Zonder deze sleutel blijft die ongemoeid. | `yerd processes settings --idle-timeout <MINUTES>` stelt hem in; `--idle-timeout default` verwijdert hem. |
 | `[[processes]]` | array van tabellen | Zie [Processen](#processes). | Voegt elk proces toe of werkt het bij nadat je de commando's hebt bevestigd, en zet ze daarna in de volgorde van het bestand, omdat `run`-processen in die volgorde draaien. Processen die de site heeft maar het bestand niet, blijven ongemoeid en komen erna. | Niet opgeslagen. Exporteren behoudt de processen die al in het bestand staan en voegt die van de site zelf niet toe. |
 
 De laatste kolom noemt de commando's (of dezelfde wijziging in de desktop-app) die
@@ -183,6 +183,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -194,6 +195,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -204,7 +206,7 @@ als uitgangspunt:
 
 | Sleutel | Ingesteld in het lokale bestand | Alleen vermeld onder `[removed]` |
 | --- | --- | --- |
-| `php`, `node` | De lokale waarde wordt gebruikt. | Genegeerd, dus toepassen laat de waarde van de site ongemoeid. |
+| `php`, `node`, `idle_timeout` | De lokale waarde wordt gebruikt. | Genegeerd, dus toepassen laat de waarde van de site ongemoeid. |
 | `secure` | De lokale waarde wordt gebruikt. | Kan niet worden verwijderd. |
 | `domains` | Toegevoegd aan de gecommitte domeinen. | Weggelaten. |
 | `[headers]` | Toegevoegd, of vervangt de gecommitte header met die naam (hoofdletters maken niet uit). | Weggelaten. |
@@ -219,8 +221,8 @@ als uitgangspunt:
   Ze haalt het niet van een site af die het al heeft.
 
 Elke andere sleutel is een fout die de sleutel noemt, zowel op het hoogste niveau
-als onder `[removed]`. Dat geldt ook voor `name`, `extensions`, `services`,
-`idle_timeout` en `processes`, die alleen `.yerd.toml` kan instellen. Het lokale
+als onder `[removed]`. Dat geldt ook voor `name`, `extensions`, `services`
+en `processes`, die alleen `.yerd.toml` kan instellen. Het lokale
 bestand kan dus geen [proces](#processes) toevoegen of wijzigen, en het heeft geen
 invloed op de bevestiging.
 

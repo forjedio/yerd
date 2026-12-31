@@ -73,10 +73,11 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-Les en-têtes de réponse et les règles de proxy par chemin existants du site sont
-repris dans le fichier sans question. Le démon écrit le fichier et l'applique
-aussitôt. L'assistant a besoin d'un terminal : sans terminal (ou avec `--json`),
-`yerd init` dans un dossier sans fichier se termine sur une erreur d'utilisation.
+Les en-têtes de réponse, les règles de proxy par chemin et le délai d'inactivité
+existants du site sont repris dans le fichier sans question. Le démon écrit le
+fichier et l'applique aussitôt. L'assistant a besoin d'un terminal : sans
+terminal (ou avec `--json`), `yerd init` dans un dossier sans fichier se termine
+sur une erreur d'utilisation.
 
 Pour écrire le fichier d'après les réglages actuels d'un site sans aucune
 question, exécutez `yerd init --export` ou utilisez **Exporter vers .yerd.toml**
@@ -208,6 +209,7 @@ laisse ce fichier intact et enregistre la modification à côté, dans
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` pour une règle de chemin | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Arrêter après inactivité** dans l'application | `idle_timeout` |
 
 Le fichier local ne concerne que votre machine. Yerd ne modifie pas votre
 `.gitignore` : ajoutez-y donc le fichier une fois pour toutes :
@@ -224,9 +226,8 @@ local l'emporte partout où ils se recoupent.
 
 Yerd ne crée le fichier local que dans un dossier qui a un `.yerd.toml`. Définir
 un nouveau domaine comme principal l'ajoute à `domains` (quel domaine est
-principal n'est pas enregistré). Les modifications des services, des extensions,
-des processus et du délai d'inactivité ne sont enregistrées dans aucun des deux
-fichiers.
+principal n'est pas enregistré). Les modifications des services, des extensions
+et des processus ne sont enregistrées dans aucun des deux fichiers.
 
 ### Suppressions {#removals}
 
@@ -309,13 +310,13 @@ le projet. Voir [Node.js](./node#per-site-versions).
   fichier présent dans le dossier du site (utile pour les sites parqués, qui ne
   passent jamais par la boîte de dialogue de liaison), et **Exporter vers
   .yerd.toml**, qui écrit dans le fichier le PHP, le HTTPS, les domaines, les
-  en-têtes, les règles de chemin et la préférence Node actuels du site, puis
-  supprime `.yerd.local.toml`. L'export conserve le `name`, les `[services]`, les
-  `extensions`, l'`idle_timeout` et les `[[processes]]` du fichier, ainsi qu'un
-  sélecteur `node` correspondant à la préférence enregistrée (donc
-  `node = "22"` reste après l'installation d'une 22.x plus récente). Il
-  n'ajoute ni processus ni délai d'inactivité que le fichier ne déclare pas déjà.
-  Quand un
+  en-têtes, les règles de chemin, la préférence Node et le délai d'inactivité
+  actuels du site, puis supprime `.yerd.local.toml`. Le délai d'inactivité est
+  omis quand le site suit la valeur globale par défaut. L'export conserve le
+  `name`, les `[services]`, les `extensions` et les `[[processes]]` du fichier,
+  ainsi qu'un sélecteur `node` correspondant à la préférence enregistrée (donc
+  `node = "22"` reste après l'installation d'une 22.x plus récente). Il n'ajoute
+  aucun processus que le fichier ne déclare pas déjà. Quand un
   dossier parqué a aussi été lié sous un autre nom, le fichier appartient au site
   lié : l'export du site parqué est refusé avec une erreur qui nomme le site lié
   à exporter à la place.

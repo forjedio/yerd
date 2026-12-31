@@ -61,7 +61,7 @@ yerd init --export
 | `额外域名（省略顶级域名，用逗号分隔，例如 admin.acme, *.acme）` | 不带 `.test` 的域名、子域名和通配符；以你的 TLD 结尾的回答会被要求重新输入。 |
 | `所需的 PHP 扩展（用逗号分隔，例如 redis, imagick）` | 模块名称。 |
 
-对于每个列表，`none` 会清除预填的值。无效的回答会打印原因并重新提问。当文件夹中有 `.nvmrc` 或 `.node-version` 时，Node 问题之前会有一条提示，说明它优先于这里设置的版本。站点现有的响应头和路径代理规则会直接包含在内，不会提问。
+对于每个列表，`none` 会清除预填的值。无效的回答会打印原因并重新提问。当文件夹中有 `.nvmrc` 或 `.node-version` 时，Node 问题之前会有一条提示，说明它优先于这里设置的版本。站点现有的响应头、路径代理规则和空闲超时会直接包含在内，不会提问。
 
 然后向导会打印文件内容并询问 `写入并应用 .yerd.toml？ [Y/n]`。回答是会写入文件并按上文所述应用它。回答否会打印 `没有写入任何内容。` 并以 `1` 退出。
 
@@ -79,7 +79,7 @@ yerd init --export
 
 ### 导出站点 {#exporting-a-site}
 
-`yerd init --export` 会把当前目录所属站点的当前设置写入 `.yerd.toml`：PHP 版本、HTTPS、域名、响应头、路径规则和 Node 偏好。如果没有该文件则创建它；如果已有文件，则保留其中的 `name`、`services`、`extensions`、`idle_timeout` 和 `[[processes]]`。随后它会删除 `.yerd.local.toml`，不提出任何问题，并打印一行：
+`yerd init --export` 会把当前目录所属站点的当前设置写入 `.yerd.toml`：PHP 版本、HTTPS、域名、响应头、路径规则、Node 偏好和空闲超时（站点没有自己的空闲超时时不写入）。如果没有该文件则创建它；如果已有文件，则保留其中的 `name`、`services`、`extensions` 和 `[[processes]]`。随后它会删除 `.yerd.local.toml`，不提出任何问题，并打印一行：
 
 ```text
 $ yerd init --export

@@ -58,7 +58,7 @@ Ordner unter seinem Ordnernamen.
 | `[headers]` | Tabelle, Name = Wert | Jeder muss ein gültiger [Antwort-Header](./cli/headers#validation) sein; zwei Namen, die sich nur in der Groß-/Kleinschreibung unterscheiden, werden abgelehnt. | Jeder wird für die Site gesetzt und ersetzt einen gleichnamigen Header. | `yerd header set` / `remove` |
 | `[proxy_rules]` | Tabelle, Pfadpräfix = URL | Ein Pfadpräfix, das mit `/` beginnt, und ein `http://`- oder `https://`-Upstream, wie bei [`yerd proxy add`](./cli/proxies). Zwei Regeln können kein Präfix teilen. | Jede wird hinzugefügt; ein Präfix, das die Site bereits mit einem anderen Upstream hat, wird umgeleitet. | `yerd proxy add` / `edit` / `remove` auf einer Pfadregel |
 | `[services]` | Tabelle, Engine = Version | Die Engine ist eine von `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Die Version ist `"*"` oder ein Präfix mit Punkten wie `"8.4"`. | Siehe [Dienstversionen](#service-versions). | Wird nicht gespeichert. |
-| `idle_timeout` | Integer | Minuten, mindestens 1. | Setzt das Leerlauf-Timeout der [Prozesse](../guide/site-processes) der Site. Fehlt der Schlüssel, bleibt es unverändert. | Wird nicht gespeichert. Der Export behält, was die Datei bereits angibt, und fügt den Wert der Site nicht hinzu. |
+| `idle_timeout` | Integer | Minuten, mindestens 1. | Setzt das Leerlauf-Timeout der [Prozesse](../guide/site-processes) der Site. Fehlt der Schlüssel, bleibt es unverändert. | `yerd processes settings --idle-timeout <MINUTES>` setzt ihn; `--idle-timeout default` entfernt ihn. |
 | `[[processes]]` | Array von Tabellen | Siehe [Prozesse](#processes). | Fügt jeden Prozess hinzu oder aktualisiert ihn, nachdem du die Befehle bestätigt hast, und ordnet sie dann in der Reihenfolge der Datei, da `run`-Prozesse in dieser Reihenfolge laufen. Prozesse der Site, die nicht in der Datei stehen, bleiben unverändert und kommen danach. | Werden nicht gespeichert. Der Export behält die Prozesse, die die Datei bereits angibt, und fügt die der Site nicht hinzu. |
 
 Die letzte Spalte nennt die Befehle (oder dieselbe Änderung in der Desktop-App),
@@ -188,6 +188,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -199,6 +200,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -209,7 +211,7 @@ Anwenden des Projekts werden beide Dateien zusammengeführt, ausgehend von
 
 | Schlüssel | In der lokalen Datei gesetzt | Nur unter `[removed]` aufgeführt |
 | --- | --- | --- |
-| `php`, `node` | Der lokale Wert gilt. | Wird ignoriert, das Anwenden lässt den Wert der Site also unverändert. |
+| `php`, `node`, `idle_timeout` | Der lokale Wert gilt. | Wird ignoriert, das Anwenden lässt den Wert der Site also unverändert. |
 | `secure` | Der lokale Wert gilt. | Kann nicht entfernt werden. |
 | `domains` | Werden zu den committeten Domains hinzugefügt. | Werden ausgelassen. |
 | `[headers]` | Werden hinzugefügt oder ersetzen den committeten Header dieses Namens (ohne Beachtung der Groß-/Kleinschreibung). | Werden ausgelassen. |
@@ -225,7 +227,7 @@ Anwenden des Projekts werden beide Dateien zusammengeführt, ausgehend von
 
 Jeder andere Schlüssel ist ein Fehler, der diesen Schlüssel nennt, sowohl auf der
 obersten Ebene als auch unter `[removed]`. Das gilt auch für `name`, `extensions`,
-`services`, `idle_timeout` und `processes`, die nur `.yerd.toml` setzen kann. Die
+`services` und `processes`, die nur `.yerd.toml` setzen kann. Die
 lokale Datei kann daher keinen [Prozess](#processes) hinzufügen oder ändern, und
 sie wirkt sich nicht auf die Bestätigung aus.
 

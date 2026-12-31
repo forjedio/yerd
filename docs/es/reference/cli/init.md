@@ -79,8 +79,8 @@ o del nombre de la carpeta y tu versión de PHP predeterminada si es un sitio nu
 En cada lista, `none` borra el valor precargado. Una respuesta no válida muestra el
 motivo y se vuelve a preguntar. Cuando la carpeta tiene un `.nvmrc` o `.node-version`, una nota
 antes de la pregunta de Node indica que tiene prioridad sobre una versión definida aquí. Los
-encabezados de respuesta y las reglas de proxy por ruta que ya tiene el sitio se incluyen sin
-preguntar.
+encabezados de respuesta, las reglas de proxy por ruta y el tiempo de inactividad que ya tiene el
+sitio se incluyen sin preguntar.
 
 Después, el asistente imprime el archivo y pregunta `¿Escribir .yerd.toml y aplicarlo? [S/n]`.
 Responder que sí escribe el archivo y lo aplica como se describe arriba. Responder que no imprime
@@ -115,9 +115,10 @@ nada.
 ### Exportar un sitio {#exporting-a-site}
 
 `yerd init --export` escribe en `.yerd.toml` los ajustes actuales del sitio que sirve el
-directorio actual: su versión de PHP, HTTPS, los dominios, los encabezados, las reglas de ruta y
-la preferencia de Node. Crea el archivo cuando no existe y conserva el `name`, `services`,
-`extensions`, `idle_timeout` y `[[processes]]` de un archivo existente. Después borra
+directorio actual: su versión de PHP, HTTPS, los dominios, los encabezados, las reglas de ruta,
+la preferencia de Node y el tiempo de inactividad, que se omite cuando el sitio no tiene uno
+propio. Crea el archivo cuando no existe y conserva el `name`, `services`, `extensions` y
+`[[processes]]` de un archivo existente. Después borra
 `.yerd.local.toml`, no pregunta nada y muestra una línea:
 
 ```text

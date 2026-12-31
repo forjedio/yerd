@@ -295,10 +295,10 @@ the schema, plan, delta and merge logic is pure and lives in
   site over a parked twin) or from defaults; it never reads `.yerd.local.toml`.
   `export` writes the site's current state to `.yerd.toml` under the
   `project_file_mutate` lock, keeping the file's `name`, services, extensions,
-  processes, idle timeout and a still-matching `node` selector (the local one
-  first), then deletes `.yerd.local.toml`. An invalid local file is refused
-  before anything is written. If the delete fails, `.yerd.toml` is already
-  written and the export replies with the error; exporting again is safe.
+  processes and a still-matching `node` selector (the local one first), then
+  deletes `.yerd.local.toml`. An invalid local file is refused before anything
+  is written. If the delete fails, `.yerd.toml` is already written and the
+  export replies with the error; exporting again is safe.
 - **Apply job.** `start_apply` validates synchronously (writing wizard
   `contents` first, refused with `AlreadyExists` if a file is there) and merges
   the folder's `.yerd.local.toml` over the committed file

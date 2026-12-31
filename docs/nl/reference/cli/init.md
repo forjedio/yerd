@@ -81,8 +81,8 @@ de map al serveert, of voor een nieuwe site van de mapnaam en je standaard-PHP-v
 Bij elke lijst wist `none` de vooraf ingevulde waarde. Bij een ongeldig antwoord
 wordt de reden getoond en de vraag opnieuw gesteld. Als de map een `.nvmrc` of
 `.node-version` heeft, meldt een notitie vóór de Node-vraag dat die voorgaat op
-een versie die je hier instelt. De bestaande response-headers en padproxyregels
-van de site worden zonder vraag meegenomen.
+een versie die je hier instelt. De bestaande response-headers, padproxyregels
+en inactiviteitstimeout van de site worden zonder vraag meegenomen.
 
 De wizard toont daarna het bestand en vraagt `.yerd.toml schrijven en toepassen? [J/n]`.
 Antwoord je ja, dan wordt het bestand geschreven en toegepast zoals hierboven.
@@ -117,11 +117,11 @@ afgebroken zonder iets te schrijven.
 ### Een site exporteren {#exporting-a-site}
 
 `yerd init --export` schrijft de huidige instellingen van de site die de huidige map
-serveert naar `.yerd.toml`: de PHP-versie, HTTPS, domeinen, headers, padregels en
-Node-voorkeur. Het maakt het bestand aan als het er niet is, en behoudt `name`,
-`services`, `extensions`, `idle_timeout` en `[[processes]]` van een bestaand
-bestand. Daarna verwijdert het `.yerd.local.toml`, stelt het geen vragen en toont
-het één regel:
+serveert naar `.yerd.toml`: de PHP-versie, HTTPS, domeinen, headers, padregels,
+Node-voorkeur en inactiviteitstimeout, die wordt weggelaten als de site er zelf
+geen heeft. Het maakt het bestand aan als het er niet is, en behoudt `name`,
+`services`, `extensions` en `[[processes]]` van een bestaand bestand. Daarna
+verwijdert het `.yerd.local.toml`, stelt het geen vragen en toont het één regel:
 
 ```text
 $ yerd init --export

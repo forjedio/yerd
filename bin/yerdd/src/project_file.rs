@@ -212,6 +212,18 @@ pub fn sync_target(req: &Request) -> Option<(String, SyncChange)> {
             SyncChange::Delta(SyncDelta::Node(Some(version.trim().to_owned()))),
         ),
         Request::ClearNodeVersion { site } => (site, SyncChange::Delta(SyncDelta::Node(None))),
+        Request::SetSiteProcessSettings {
+            site,
+            idle_timeout_minutes,
+            reset_idle_timeout,
+            ..
+        } => {
+            let minutes = idle_timeout_minutes.filter(|_| !reset_idle_timeout);
+            if minutes.is_none() && !reset_idle_timeout {
+                return None;
+            }
+            (site, SyncChange::Delta(SyncDelta::IdleTimeout(minutes)))
+        }
         _ => return None,
     };
     Some((site.to_ascii_lowercase(), change))
@@ -323,12 +335,11 @@ pub async fn draft(path: &Path, state: &DaemonState) -> Response {
 
 /// Reply to `ExportProjectConfig`: write the site's current settings into its
 /// `.yerd.toml`, then delete its `.yerd.local.toml`. The file's `name`,
-/// services, extensions, processes and idle timeout are kept, as is a Node
-/// selector (the local one first) that still resolves to the stored
-/// preference. An invalid local file refuses the export. If deleting it fails,
-/// `.yerd.toml` is already written and exporting again is safe. A parked twin
-/// that shares its folder with a linked site is refused: the file belongs to
-/// the linked one.
+/// services, extensions and processes are kept, as is a Node selector (the
+/// local one first) that still resolves to the stored preference. An invalid
+/// local file refuses the export. If deleting it fails, `.yerd.toml` is already
+/// written and exporting again is safe. A parked twin that shares its folder
+/// with a linked site is refused: the file belongs to the linked one.
 pub async fn export(site: &str, state: &DaemonState) -> Response {
     let root = match crate::ipc_server::site_project_root(state, site).await {
         Ok(root) => root,
@@ -2616,7 +2627,23 @@ mod tests {
                 None,
             ),
         ];
-        for (req, want) in cases {
+        let idle = |minutes| Some(("acme", SyncChange::Delta(SyncDelta::IdleTimeout(minutes))));
+        let settings = [
+            (
+                process_settings(Some(60), None, false, false),
+                idle(Some(60)),
+            ),
+            (
+                process_settings(Some(60), Some(true), false, false),
+                idle(Some(60)),
+            ),
+            (process_settings(None, None, true, false), idle(None)),
+            (process_settings(Some(60), None, true, false), idle(None)),
+            (process_settings(None, Some(true), true, false), idle(None)),
+            (process_settings(None, Some(true), false, false), None),
+            (process_settings(None, None, false, true), None),
+        ];
+        for (req, want) in cases.into_iter().chain(settings) {
             let want = want.map(|(site, change)| (site.to_owned(), change));
             assert_eq!(sync_target(&req), want, "{req:?}");
         }
@@ -2658,6 +2685,29 @@ mod tests {
             name: "acme".into(),
             version: version.parse().unwrap(),
         }
+    }
+
+    fn process_settings(
+        idle_timeout_minutes: Option<u32>,
+        wake_on_shared: Option<bool>,
+        reset_idle_timeout: bool,
+        reset_wake_on_shared: bool,
+    ) -> Request {
+        Request::SetSiteProcessSettings {
+            site: "acme".into(),
+            idle_timeout_minutes,
+            wake_on_shared,
+            reset_idle_timeout,
+            reset_wake_on_shared,
+        }
+    }
+
+    fn set_idle(minutes: u32) -> Request {
+        process_settings(Some(minutes), None, false, false)
+    }
+
+    fn reset_idle() -> Request {
+        process_settings(None, None, true, false)
     }
 
     fn add_domain(domain: &str) -> Request {
@@ -2761,6 +2811,27 @@ mod tests {
         .await;
         assert_eq!(committed_text(&dir), "");
         assert_eq!(local_of(&dir), Some(parse_local("node = \"22\"")));
+    }
+
+    #[tokio::test]
+    async fn sync_records_idle_timeout_changes_and_resets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = "idle_timeout = 30\n";
+        let (state, dir) = synced_site(tmp.path(), Some(text)).await;
+        let steps = [
+            (set_idle(60), "idle_timeout = 60"),
+            (set_idle(30), ""),
+            (reset_idle(), "[removed]\nidle_timeout = true"),
+        ];
+        for (req, want) in steps {
+            send(&state, req).await;
+            assert_eq!(local_of(&dir), Some(parse_local(want)));
+            assert_eq!(committed_text(&dir), text);
+        }
+        let before = local_text(&dir);
+        send(&state, process_settings(None, Some(true), false, false)).await;
+        assert_eq!(local_text(&dir), before);
+        assert_eq!(committed_text(&dir), text);
     }
 
     #[tokio::test]
@@ -2893,6 +2964,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn apply_uses_the_local_idle_timeout_or_skips_a_removed_one() {
+        for (local, want) in [
+            ("idle_timeout = 60\n", 60),
+            ("[removed]\nidle_timeout = true\n", 5),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (state, dir) = synced_site(tmp.path(), Some("idle_timeout = 30\n")).await;
+            ok(handle_mutation(set_idle(5), &state).await);
+            write_local(&dir, local);
+            let (job, log, _) = apply(&state, &dir).await;
+            assert_eq!(job, JobState::Succeeded, "{log:?}");
+            let snap = snapshot(&state, &site_of(&state, "acme").await).await;
+            assert_eq!(snap.idle_timeout_override, Some(want), "{local:?}");
+        }
+    }
+
+    #[tokio::test]
     async fn an_invalid_local_file_refuses_the_apply_and_changes_nothing() {
         let tmp = tempfile::tempdir().unwrap();
         let state = Arc::new(state_in(tmp.path()));
@@ -2962,10 +3050,11 @@ mod tests {
         let dir = project(tmp.path(), "acme", Some(WITH_PROCESSES));
         let (_, digest, _) = trust_of(draft(&dir, &state).await);
         apply_trusting(&state, &dir, digest).await;
-        write_local(&dir, "secure = true\n");
+        write_local(&dir, "secure = true\nidle_timeout = 60\n");
         let prepared = prepare(&dir, None, None, &state).await.unwrap();
         assert_eq!(prepared.trust, ProcessTrust::Stored);
         assert_eq!(prepared.file.secure, Some(true));
+        assert_eq!(prepared.file.idle_timeout, Some(60));
     }
 
     #[tokio::test]
@@ -3017,6 +3106,22 @@ mod tests {
         let (_, _, _, contents) = contents_of(export("acme", &state).await);
         assert!(contents.contains("node = \"20\"\n"), "{contents}");
         assert_eq!(local_of(&dir), None);
+    }
+
+    #[tokio::test]
+    async fn export_writes_the_idle_timeout_and_drops_it_after_a_reset() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, dir) = synced_site(tmp.path(), Some("idle_timeout = 30\n")).await;
+        for (req, want) in [(set_idle(45), Some(45)), (reset_idle(), None)] {
+            send(&state, req).await;
+            assert!(local_of(&dir).is_some());
+            contents_of(export("acme", &state).await);
+            assert_eq!(local_of(&dir), None);
+            let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
+                .unwrap()
+                .unwrap();
+            assert_eq!(written.idle_timeout, want);
+        }
     }
 
     #[tokio::test]
@@ -4037,7 +4142,7 @@ mod tests {
         let written = ProjectFile::load(&dir.join(PROJECT_FILE_NAME))
             .unwrap()
             .unwrap();
-        assert_eq!(written.idle_timeout, Some(30));
+        assert_eq!(written.idle_timeout, None);
         assert_eq!(written.processes.len(), 1);
     }
 

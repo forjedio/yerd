@@ -80,8 +80,8 @@ or from the folder name and your default PHP version for a new one.
 For every list, `none` clears the prefilled value. An invalid answer prints the
 reason and asks again. When the folder has a `.nvmrc` or `.node-version`, a note
 before the Node question says it wins over a version set here. The site's
-existing response headers and path proxy rules are included without a
-question.
+existing response headers, path proxy rules and idle timeout are included
+without a question.
 
 The wizard then prints the file and asks `Write .yerd.toml and apply it? [Y/n]`.
 Answering yes writes the file and applies it as above. Answering no prints
@@ -115,11 +115,11 @@ anything.
 ### Exporting a site
 
 `yerd init --export` writes the current settings of the site serving the current
-directory to `.yerd.toml`: its PHP version, HTTPS, domains, headers, path rules
-and Node preference. It creates the file when there is none and keeps an
-existing file's `name`, `services`, `extensions`, `idle_timeout` and
-`[[processes]]`. It then deletes `.yerd.local.toml`, asks nothing, and prints one
-line:
+directory to `.yerd.toml`: its PHP version, HTTPS, domains, headers, path rules,
+Node preference and idle timeout, which is left out when the site has none of its
+own. It creates the file when there is none and keeps an existing file's `name`,
+`services`, `extensions` and `[[processes]]`. It then deletes
+`.yerd.local.toml`, asks nothing, and prints one line:
 
 ```text
 $ yerd init --export

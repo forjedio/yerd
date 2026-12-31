@@ -84,8 +84,9 @@ version de PHP par défaut pour un nouveau site.
 Pour chaque liste, `none` efface la valeur préremplie. Une réponse invalide
 affiche la raison et la question est reposée. Quand le dossier contient un
 `.nvmrc` ou un `.node-version`, une note avant la question sur Node indique
-qu'il l'emporte sur une version définie ici. Les en-têtes de réponse et les
-règles de proxy par chemin existants du site sont inclus sans question.
+qu'il l'emporte sur une version définie ici. Les en-têtes de réponse, les
+règles de proxy par chemin et le délai d'inactivité existants du site sont inclus
+sans question.
 
 L'assistant affiche ensuite le fichier et demande
 `Écrire .yerd.toml et l'appliquer ? [O/n]`. Répondre oui écrit le fichier et
@@ -122,9 +123,10 @@ aussi affiché sur stdout). Interrompre la saisie (Ctrl-D) annule sans rien
 
 `yerd init --export` écrit dans `.yerd.toml` les réglages actuels du site qui sert
 le répertoire courant : sa version de PHP, le HTTPS, les domaines, les en-têtes,
-les règles de chemin et la préférence Node. Elle crée le fichier s'il n'existe
-pas, et conserve le `name`, les `services`, les `extensions`, l'`idle_timeout` et
-les `[[processes]]` d'un fichier existant. Elle supprime ensuite
+les règles de chemin, la préférence Node et le délai d'inactivité, omis quand le
+site n'en a pas qui lui soit propre. Elle crée le fichier s'il n'existe pas, et
+conserve le `name`, les `services`, les `extensions` et les `[[processes]]` d'un
+fichier existant. Elle supprime ensuite
 `.yerd.local.toml`, ne pose aucune question et affiche une ligne :
 
 ```text

@@ -57,7 +57,7 @@ folder name.
 | `[headers]` | table, name = value | Each must be a valid [response header](./cli/headers#validation); two names that differ only in case are rejected. | Each is set on the site, replacing a header of the same name. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
 | `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not saved. |
-| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not saved. Export keeps what the file already declares and doesn't add the site's own. |
+| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | `yerd processes settings --idle-timeout <MINUTES>` sets it; `--idle-timeout default` removes it. |
 | `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not saved. Export keeps the ones the file already declares and doesn't add the site's own. |
 
 The last column names the commands (or the same change in the desktop app) that
@@ -178,6 +178,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -189,6 +190,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -198,7 +200,7 @@ project merges the two files, starting from `.yerd.toml`:
 
 | Key | Set in the local file | Listed under `[removed]` only |
 | --- | --- | --- |
-| `php`, `node` | The local value is used. | Ignored, so apply leaves the site's value alone. |
+| `php`, `node`, `idle_timeout` | The local value is used. | Ignored, so apply leaves the site's value alone. |
 | `secure` | The local value is used. | Can't be removed. |
 | `domains` | Added to the committed domains. | Left out. |
 | `[headers]` | Added, or replaces the committed header of that name (ignoring case). | Left out. |
@@ -211,9 +213,9 @@ project merges the two files, starting from `.yerd.toml`:
   site that already has it.
 
 Any other key is an error naming that key, both at the top level and under
-`[removed]`. That includes `name`, `extensions`, `services`, `idle_timeout` and
-`processes`, which only `.yerd.toml` can set. The local file therefore can't add
-or change a [process](#processes), and it doesn't affect the confirmation.
+`[removed]`. That includes `name`, `extensions`, `services` and `processes`,
+which only `.yerd.toml` can set. The local file therefore can't add or change a
+[process](#processes), and it doesn't affect the confirmation.
 
 A `.yerd.local.toml` without a `.yerd.toml` does nothing: `yerd init` treats the
 folder as having no project file.

@@ -69,6 +69,7 @@ const LOCAL_EXAMPLE: &str = r#"# Yerd local overrides for this machine. Add .yer
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -90,12 +91,26 @@ fn local_example_renders_byte_for_byte() {
 }
 
 #[test]
+fn local_removed_keys_render_in_a_fixed_order() {
+    let file = LocalFile::from_toml(
+        "[removed]\nproxy_rules = [\"/ws\"]\nheaders = [\"X-A\"]\nidle_timeout = true\n\
+         domains = [\"admin.acme\"]\nnode = true\nphp = true",
+    )
+    .unwrap();
+    assert!(file.to_toml().ends_with(
+        "\n\n[removed]\nphp = true\nnode = true\ndomains = [\"admin.acme\"]\n\
+         idle_timeout = true\nheaders = [\"X-A\"]\nproxy_rules = [\"/ws\"]\n"
+    ));
+}
+
+#[test]
 fn local_render_parse_round_trip_is_stable() {
     let inputs = [
         LOCAL_EXAMPLE,
         "",
         "php = \"8.3\"",
         "[removed]\nnode = true",
+        "[removed]\nidle_timeout = true",
         "[headers]\nX-B = \"2\"\nx-a = \"1\"\n[removed]\nheaders = [\"X-D\", \"x-c\"]",
     ];
     for input in inputs {

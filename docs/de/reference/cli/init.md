@@ -85,7 +85,8 @@ Bei jeder Liste entfernt `none` den vorausgefüllten Wert. Eine ungültige
 Antwort gibt den Grund aus und fragt erneut. Hat der Ordner eine `.nvmrc` oder
 `.node-version`, weist ein Hinweis vor der Node-Frage darauf hin, dass sie
 Vorrang vor einer hier gesetzten Version hat. Die vorhandenen Antwort-Header
-und Pfad-Proxy-Regeln der Site werden ohne Nachfrage übernommen.
+und Pfad-Proxy-Regeln sowie das Leerlauf-Timeout der Site werden ohne Nachfrage
+übernommen.
 
 Der Assistent gibt dann die Datei aus und fragt
 `.yerd.toml schreiben und anwenden? [J/n]`. Bei Ja wird die Datei geschrieben
@@ -123,10 +124,11 @@ gezeigte Fehlerobjekt auf stdout ausgegeben). Ein vorzeitiges Ende der Eingabe
 
 `yerd init --export` schreibt die aktuellen Einstellungen der Site, die das
 aktuelle Verzeichnis ausliefert, in `.yerd.toml`: PHP-Version, HTTPS, Domains,
-Header, Pfadregeln und Node-Präferenz. Der Befehl erstellt die Datei, wenn es
-keine gibt, und behält `name`, `services`, `extensions`, `idle_timeout` und
-`[[processes]]` einer vorhandenen Datei bei. Danach löscht er `.yerd.local.toml`,
-fragt nichts und gibt eine Zeile aus:
+Header, Pfadregeln, Node-Präferenz und das Leerlauf-Timeout, das weggelassen
+wird, wenn die Site kein eigenes hat. Der Befehl erstellt die Datei, wenn es
+keine gibt, und behält `name`, `services`, `extensions` und `[[processes]]` einer
+vorhandenen Datei bei. Danach löscht er `.yerd.local.toml`, fragt nichts und gibt
+eine Zeile aus:
 
 ```text
 $ yerd init --export

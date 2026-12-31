@@ -71,10 +71,10 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-De bestaande response-headers en padregels voor proxy's van de site gaan zonder
-vraag mee in het bestand. De daemon schrijft het bestand en past het meteen toe.
-De wizard heeft een terminal nodig: zonder terminal (of met `--json`) stopt
-`yerd init` in een map zonder bestand met een gebruiksfout.
+De bestaande response-headers, padregels voor proxy's en inactiviteitstimeout van
+de site gaan zonder vraag mee in het bestand. De daemon schrijft het bestand en
+past het meteen toe. De wizard heeft een terminal nodig: zonder terminal (of met
+`--json`) stopt `yerd init` in een map zonder bestand met een gebruiksfout.
 
 Om het bestand zonder vragen vanuit de huidige instellingen van een site te
 schrijven, voer je `yerd init --export` uit of gebruik je **Exporteren naar
@@ -201,6 +201,7 @@ desktop-app. De wijziging wordt ernaast opgeslagen, in `.yerd.local.toml`:
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` voor een padregel | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Stoppen na inactiviteit van** in de app | `idle_timeout` |
 
 Het lokale bestand hoort alleen bij jouw machine. Yerd past je `.gitignore` niet
 aan, dus voeg het bestand daar één keer aan toe:
@@ -217,8 +218,8 @@ gelezen, en het lokale bestand gaat voor waar ze overlappen.
 
 Yerd maakt het lokale bestand alleen aan in een map met een `.yerd.toml`. Een
 nieuw domein primair maken voegt het toe aan `domains` (welk domein primair is,
-wordt niet opgeslagen). Wijzigingen aan services, extensies, processen en de
-inactiviteitstimeout worden in geen van beide bestanden opgeslagen.
+wordt niet opgeslagen). Wijzigingen aan services, extensies en processen worden
+in geen van beide bestanden opgeslagen.
 
 ### Verwijderde onderdelen {#removals}
 
@@ -298,13 +299,13 @@ Node voor het project helemaal niet moet beheren. Zie [Node.js](./node#per-site-
 - Het **···**-menu van een site bevat **.yerd.toml toepassen**, dat het bestand
   in de map van de site toepast (handig voor geparkeerde sites, die nooit door het
   koppeldialoogvenster gaan), en **Exporteren naar .yerd.toml**, dat de huidige
-  PHP, HTTPS, domeinen, headers, padregels en Node-voorkeur van de site naar het
-  bestand schrijft en daarna `.yerd.local.toml` verwijdert. Exporteren behoudt
-  `name`, `[services]`, `extensions`, `idle_timeout` en `[[processes]]` uit het
+  PHP, HTTPS, domeinen, headers, padregels, Node-voorkeur en inactiviteitstimeout
+  van de site naar het bestand schrijft en daarna `.yerd.local.toml` verwijdert.
+  De inactiviteitstimeout wordt weggelaten als de site de globale standaard volgt.
+  Exporteren behoudt `name`, `[services]`, `extensions` en `[[processes]]` uit het
   bestand, en een `node`-selector die bij de opgeslagen voorkeur past (dus
   `node = "22"` blijft staan nadat een nieuwere 22.x is geïnstalleerd).
-  Het voegt geen processen of inactiviteitstimeout toe die niet al in het bestand
-  staan. Als een
+  Het voegt geen processen toe die niet al in het bestand staan. Als een
   geparkeerde map ook onder een andere naam is gekoppeld, hoort het bestand bij de
   gekoppelde site: exporteren van de geparkeerde site wordt geweigerd met een fout
   die de gekoppelde site noemt die je in plaats daarvan moet exporteren.

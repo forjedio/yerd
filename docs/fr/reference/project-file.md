@@ -58,7 +58,7 @@ sous son nom de dossier.
 | `[headers]` | table, nom = valeur | Chacun doit être un [en-tête de réponse](./cli/headers#validation) valide ; deux noms qui ne diffèrent que par la casse sont refusés. | Chacun est défini sur le site et remplace un en-tête du même nom. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, préfixe de chemin = URL | Un préfixe de chemin commençant par `/` et une cible `http://` ou `https://`, comme pour [`yerd proxy add`](./cli/proxies). Deux règles ne peuvent pas partager un préfixe. | Chacune est ajoutée ; un préfixe que le site possède déjà avec une autre cible est redirigé vers la nouvelle. | `yerd proxy add` / `edit` / `remove` sur une règle de chemin |
 | `[services]` | table, moteur = version | Le moteur est l'un de `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. La version est `"*"` ou un préfixe à points comme `"8.4"`. | Voir [Versions des services](#service-versions). | Pas enregistrée. |
-| `idle_timeout` | entier | En minutes, au moins 1. | Définit le délai d'inactivité des [processus](../guide/site-processes) du site. Absente, il n'est pas touché. | Pas enregistrée. L'export garde ce que le fichier déclare déjà et n'ajoute pas la valeur propre au site. |
+| `idle_timeout` | entier | En minutes, au moins 1. | Définit le délai d'inactivité des [processus](../guide/site-processes) du site. Absente, il n'est pas touché. | `yerd processes settings --idle-timeout <MINUTES>` la définit ; `--idle-timeout default` la supprime. |
 | `[[processes]]` | tableau de tables | Voir [Processus](#processes). | Ajoute ou met à jour chaque processus après que vous avez confirmé les commandes, puis les range dans l'ordre du fichier, puisque les processus `run` s'exécutent dans cet ordre. Les processus du site absents du fichier ne sont pas touchés et passent après. | Pas enregistrée. L'export garde ceux que le fichier déclare déjà et n'ajoute pas ceux propres au site. |
 
 La dernière colonne indique les commandes (ou la même modification dans
@@ -189,6 +189,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -200,6 +201,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -209,7 +211,7 @@ L'application du projet fusionne les deux fichiers en partant de `.yerd.toml` :
 
 | Clé | Définie dans le fichier local | Seulement listée sous `[removed]` |
 | --- | --- | --- |
-| `php`, `node` | La valeur locale est utilisée. | Ignorée : l'application ne touche pas à la valeur du site. |
+| `php`, `node`, `idle_timeout` | La valeur locale est utilisée. | Ignorée : l'application ne touche pas à la valeur du site. |
 | `secure` | La valeur locale est utilisée. | Ne peut pas être supprimée. |
 | `domains` | Ajoutés aux domaines commités. | Laissés de côté. |
 | `[headers]` | Ajoutés, ou remplacent l'en-tête commité du même nom (sans tenir compte de la casse). | Laissés de côté. |
@@ -223,10 +225,9 @@ L'application du projet fusionne les deux fichiers en partant de `.yerd.toml` :
   pas d'un site qui l'a déjà.
 
 Toute autre clé est une erreur qui nomme cette clé, au premier niveau comme sous
-`[removed]`. Cela comprend `name`, `extensions`, `services`, `idle_timeout` et
-`processes`, que seul `.yerd.toml` peut définir. Le fichier local ne peut donc ni
-ajouter ni modifier un [processus](#processes), et il n'a aucun effet sur la
-confirmation.
+`[removed]`. Cela comprend `name`, `extensions`, `services` et `processes`, que
+seul `.yerd.toml` peut définir. Le fichier local ne peut donc ni ajouter ni
+modifier un [processus](#processes), et il n'a aucun effet sur la confirmation.
 
 Un `.yerd.local.toml` sans `.yerd.toml` ne fait rien : `yerd init` considère que
 le dossier n'a pas de fichier de projet.

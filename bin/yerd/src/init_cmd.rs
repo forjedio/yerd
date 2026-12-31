@@ -601,9 +601,9 @@ impl WizardResult {
     }
 }
 
-/// Ask the wizard's questions over `draft` (headers and proxy rules carry over
-/// unprompted), show the rendered file, and confirm. `Ok(None)` when the user
-/// declines. `node_note` is shown before the Node question. With the daemon's
+/// Ask the wizard's questions over `draft` (headers, proxy rules and the idle
+/// timeout carry over unprompted), show the rendered file, and confirm.
+/// `Ok(None)` when the user declines. `node_note` is shown before the Node question. With the daemon's
 /// `tld` known, an extra domain that already ends in `.<tld>` is asked again.
 ///
 /// # Errors

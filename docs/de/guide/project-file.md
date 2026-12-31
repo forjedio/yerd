@@ -72,10 +72,11 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-Vorhandene Antwort-Header und Pfad-Proxy-Regeln der Site werden ohne Nachfrage
-in die Datei übernommen. Der Daemon schreibt die Datei und wendet sie sofort an.
-Der Assistent braucht ein Terminal: Ohne Terminal (oder mit `--json`) endet
-`yerd init` in einem Ordner ohne Datei mit einem Bedienungsfehler.
+Vorhandene Antwort-Header und Pfad-Proxy-Regeln sowie das Leerlauf-Timeout der
+Site werden ohne Nachfrage in die Datei übernommen. Der Daemon schreibt die
+Datei und wendet sie sofort an. Der Assistent braucht ein Terminal: Ohne
+Terminal (oder mit `--json`) endet `yerd init` in einem Ordner ohne Datei mit
+einem Bedienungsfehler.
 
 Um die Datei ohne Rückfragen aus den aktuellen Einstellungen einer Site zu
 schreiben, führe `yerd init --export` aus oder nutze **Nach .yerd.toml
@@ -209,6 +210,7 @@ diese Datei unberührt und werden daneben in `.yerd.local.toml` gespeichert:
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` für eine Pfadregel | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Bei Leerlauf stoppen nach** in der App | `idle_timeout` |
 
 Die lokale Datei gehört nur zu deinem Rechner. Yerd ändert deine `.gitignore`
 nicht, trag die Datei dort also einmal ein:
@@ -226,8 +228,7 @@ lokale hat Vorrang, wo sie sich überschneiden.
 Yerd legt die lokale Datei nur in einem Ordner an, der eine `.yerd.toml` hat.
 Wird eine neue Domain zur primären gemacht, wird sie zu `domains` hinzugefügt
 (welche Domain primär ist, wird nicht gespeichert). Änderungen an Diensten,
-Erweiterungen, Prozessen und dem Leerlauf-Timeout werden in keiner der beiden
-Dateien gespeichert.
+Erweiterungen und Prozessen werden in keiner der beiden Dateien gespeichert.
 
 ### Entfernte Einträge {#removals}
 
@@ -311,13 +312,14 @@ weg, wenn Yerd Node für das Projekt gar nicht verwalten soll. Siehe
 - Das **···**-Menü einer Site enthält **.yerd.toml anwenden**, das die Datei im
   Ordner der Site anwendet (nützlich für geparkte Sites, die nie durch den
   Verknüpfen-Dialog gehen), und **Nach .yerd.toml exportieren**, das die
-  aktuelle PHP-Version, HTTPS, Domains, Header, Pfadregeln und Node-Präferenz
-  der Site in die Datei schreibt und danach `.yerd.local.toml` löscht. Der Export
-  behält `name`, `[services]`, `extensions`, `idle_timeout` und `[[processes]]`
-  der Datei bei, ebenso einen `node`-Selektor, der zur
-  gespeicherten Präferenz passt (`node = "22"` bleibt also stehen, nachdem eine
-  neuere 22.x installiert wurde). Prozesse oder ein Leerlauf-Timeout, die
-  die Datei nicht schon angibt, fügt er nicht hinzu. Wurde ein geparkter Ordner zusätzlich unter
+  aktuelle PHP-Version, HTTPS, Domains, Header, Pfadregeln, Node-Präferenz und
+  das Leerlauf-Timeout der Site in die Datei schreibt und danach
+  `.yerd.local.toml` löscht. Das Leerlauf-Timeout wird weggelassen, wenn die Site
+  dem globalen Standard folgt. Der Export behält `name`, `[services]`,
+  `extensions` und `[[processes]]` der Datei bei, ebenso einen `node`-Selektor,
+  der zur gespeicherten Präferenz passt (`node = "22"` bleibt also stehen,
+  nachdem eine neuere 22.x installiert wurde). Prozesse, die die Datei nicht
+  schon angibt, fügt er nicht hinzu. Wurde ein geparkter Ordner zusätzlich unter
   einem anderen Namen verknüpft, gehört die Datei der verknüpften Site: Der
   Export der geparkten wird mit einem Fehler abgelehnt, der die verknüpfte Site
   nennt, die du stattdessen exportieren sollst.

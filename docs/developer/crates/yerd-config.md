@@ -554,20 +554,22 @@ of the crate it is pure; the daemon supplies site state as plain data.
   then scalars, arrays and tables in a fixed order with sorted keys.
 - **`ProjectFile::from_snapshot`** - builds the file for export and the wizard
   draft from a `SiteSnapshot`, keeping an existing file's `name`, `services`,
-  `extensions` and (when the caller says it still matches) `node` selector.
+  `extensions`, `processes` and (when the caller says it still matches) `node`
+  selector. `idle_timeout` is the site's own override, and is left out when the
+  site has none.
 - **`LocalFile`** (`project/local.rs`) - the model of
   [`.yerd.local.toml`](../../reference/project-file#local-overrides): `php`,
-  `secure`, `node`, `domains`, `headers` and `proxy_rules`, plus a `Removed`
-  table of committed entries that stay off this machine. It parses through its
-  own `deny_unknown_fields` wire mirror and shares the `ProjectFile` value
-  checks. `processes` is not a key, so a local file can never affect the
+  `secure`, `node`, `domains`, `idle_timeout`, `headers` and `proxy_rules`, plus
+  a `Removed` table of committed entries that stay off this machine. It parses
+  through its own `deny_unknown_fields` wire mirror and shares the `ProjectFile`
+  value checks. `processes` is not a key, so a local file can never affect the
   processes trust digest.
 - **`LocalFile::apply_delta(delta, committed, apex, tld)`** - the write-back
-  step: records one request's `SyncDelta` (set PHP/HTTPS/Node, add/remove a
-  domain, header or rule, reset domains) as the smallest difference from the
-  committed file, returning whether the model changed so the caller can skip the
-  write. The site's apex is implicit, so it is never stored as an added domain
-  or, on a reset, as a removed one.
+  step: records one request's `SyncDelta` (set PHP/HTTPS/Node, set or reset the
+  idle timeout, add/remove a domain, header or rule, reset domains) as the
+  smallest difference from the committed file, returning whether the model
+  changed so the caller can skip the write. The site's apex is implicit, so it
+  is never stored as an added domain or, on a reset, as a removed one.
 - **`ProjectFile::with_local(&LocalFile)`** - overlays the local file: committed
   entries listed in `[removed]` are dropped, then the local values are added or
   replace the committed ones.

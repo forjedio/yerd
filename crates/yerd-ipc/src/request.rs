@@ -1275,8 +1275,8 @@ pub enum Request {
         trust_processes: Option<String>,
     },
     /// Write a site's current settings to `.yerd.toml` in its directory,
-    /// keeping the file's `name`, services, extensions, processes and idle
-    /// timeout, then delete its `.yerd.local.toml`. Replies
+    /// keeping the file's `name`, services, extensions and processes, then
+    /// delete its `.yerd.local.toml`. Replies
     /// [`crate::Response::ProjectConfig`].
     ExportProjectConfig {
         /// Site name.

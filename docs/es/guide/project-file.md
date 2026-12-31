@@ -71,8 +71,8 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-Los encabezados de respuesta y las reglas de ruta de proxy que ya tenga el sitio pasan al
-archivo sin preguntar. El demonio escribe el archivo y lo aplica de
+Los encabezados de respuesta, las reglas de ruta de proxy y el tiempo de inactividad que ya
+tenga el sitio pasan al archivo sin preguntar. El demonio escribe el archivo y lo aplica de
 inmediato. El asistente necesita una terminal: sin ella (o con `--json`), `yerd init`
 en una carpeta sin archivo termina con un error de uso.
 
@@ -195,6 +195,7 @@ cambio se guarda a su lado, en `.yerd.local.toml`:
 | `yerd header set` / `remove` | `[headers]` |
 | `yerd proxy add` / `edit` / `remove` para una regla de ruta | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
+| `yerd processes settings <SITE> --idle-timeout`, **Detener tras inactividad** en la app | `idle_timeout` |
 
 El archivo local es solo de tu máquina. Yerd no modifica tu `.gitignore`, así que añade el
 archivo una vez:
@@ -210,8 +211,7 @@ local prevalece donde coinciden.
 
 Yerd solo crea el archivo local en una carpeta que tiene un `.yerd.toml`. Hacer principal un
 dominio nuevo lo añade a `domains` (qué dominio es el principal no se guarda). Los cambios en
-los servicios, las extensiones, los procesos y el tiempo de inactividad no se guardan en
-ninguno de los dos archivos.
+los servicios, las extensiones y los procesos no se guardan en ninguno de los dos archivos.
 
 ### Eliminaciones {#removals}
 
@@ -286,14 +286,15 @@ Yerd no gestione Node en absoluto en el proyecto. Consulta [Node.js](./node#per-
 - El menú **···** de un sitio tiene **Aplicar .yerd.toml**, que aplica el archivo de la
   carpeta del sitio (útil para sitios estacionados, que nunca pasan por el diálogo de
   enlace), y **Exportar a .yerd.toml**, que escribe en el archivo el PHP, HTTPS,
-  los dominios, los encabezados, las reglas de ruta y la preferencia de Node actuales del sitio, y luego
-  borra `.yerd.local.toml`. Exportar conserva el `name`, `[services]`, `extensions`,
-  `idle_timeout` y `[[processes]]` del archivo, y un selector `node`
+  los dominios, los encabezados, las reglas de ruta, la preferencia de Node y el tiempo de
+  inactividad actuales del sitio, y luego borra `.yerd.local.toml`. El tiempo de inactividad se
+  omite cuando el sitio sigue el valor global predeterminado. Exportar conserva el `name`,
+  `[services]`, `extensions` y `[[processes]]` del archivo, y un selector `node`
   que coincida con la preferencia guardada (así `node = "22"` se mantiene después de
-  instalar una 22.x más reciente). No añade procesos ni un tiempo de inactividad que el archivo
-  no declare ya. Cuando una carpeta estacionada también se ha enlazado con
-  otro nombre, el archivo pertenece al sitio enlazado: exportar el estacionado
-  se rechaza con un error que nombra el sitio enlazado que hay que exportar en su lugar.
+  instalar una 22.x más reciente). No añade procesos que el archivo no declare ya. Cuando una
+  carpeta estacionada también se ha enlazado con otro nombre, el archivo pertenece al sitio
+  enlazado: exportar el estacionado se rechaza con un error que nombra el sitio enlazado que hay
+  que exportar en su lugar.
 
 ## Limitaciones {#limitations}
 

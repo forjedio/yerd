@@ -50,7 +50,7 @@ ready = { file = "public/hot" }
 | `[headers]` | 表，名称 = 值 | 每一项都必须是有效的[响应头](./cli/headers#validation)；仅大小写不同的两个名称会被拒绝。 | 每一项都会设置到站点上，替换同名的响应头。 | `yerd header set` / `remove` |
 | `[proxy_rules]` | 表，路径前缀 = URL | 以 `/` 开头的路径前缀和 `http://` 或 `https://` 上游，与 [`yerd proxy add`](./cli/proxies) 相同。两条规则不能共用一个前缀。 | 每一条都会被添加；站点已有、但上游不同的前缀会被改为指向新上游。 | 对路径规则执行 `yerd proxy add` / `edit` / `remove` |
 | `[services]` | 表，引擎 = 版本 | 引擎为 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch`、`elasticsearch` 之一。版本为 `"*"` 或带点的前缀，例如 `"8.4"`。 | 参见[服务版本](#service-versions)。 | 不保存。 |
-| `idle_timeout` | 整数 | 分钟数，至少为 1。 | 设置站点[进程](../guide/site-processes)的空闲超时。缺省时不改动。 | 不保存。导出会保留文件中已声明的值，不会添加站点自身的值。 |
+| `idle_timeout` | 整数 | 分钟数，至少为 1。 | 设置站点[进程](../guide/site-processes)的空闲超时。缺省时不改动。 | `yerd processes settings --idle-timeout <MINUTES>` 设置它；`--idle-timeout default` 移除它。 |
 | `[[processes]]` | 表数组 | 参见[进程](#processes)。 | 在你确认命令后添加或更新每个进程，然后按文件中的顺序排列它们，因为 `run` 进程按该顺序运行。站点有而文件中没有的进程保持不变，排在它们之后。 | 不保存。导出会保留文件中已声明的进程，不会添加站点自身的进程。 |
 
 最后一列列出会把该键保存到 [`.yerd.local.toml`](#local-overrides) 的命令（或桌面应用中的相同更改）。它们从不更改 `.yerd.toml` 本身。
@@ -132,6 +132,7 @@ php = "8.3"
 secure = false
 node = "20"
 domains = ["api.acme"]
+idle_timeout = 60
 
 [headers]
 X-Debug = "1"
@@ -143,6 +144,7 @@ X-Debug = "1"
 php = true
 node = true
 domains = ["admin.acme"]
+idle_timeout = true
 headers = ["X-Frame-Options"]
 proxy_rules = ["/ws"]
 ```
@@ -151,7 +153,7 @@ proxy_rules = ["/ws"]
 
 | 键 | 在本地文件中设置 | 仅列在 `[removed]` 下 |
 | --- | --- | --- |
-| `php`、`node` | 使用本地值。 | 忽略该键，因此应用时不改动站点的值。 |
+| `php`、`node`、`idle_timeout` | 使用本地值。 | 忽略该键，因此应用时不改动站点的值。 |
 | `secure` | 使用本地值。 | 不能移除。 |
 | `domains` | 添加到已提交的域名中。 | 排除。 |
 | `[headers]` | 添加，或替换已提交的同名响应头（不区分大小写）。 | 排除。 |
@@ -161,7 +163,7 @@ proxy_rules = ["/ws"]
 - 在 `.yerd.toml` 中没有对应内容的移除条目不起作用，但会保留下来，因此当该项重新出现时（例如切换分支后）仍然有效。
 - 移除条目会阻止应用操作添加该项。如果站点上已经有该项，则不会将其去掉。
 
-无论在顶层还是在 `[removed]` 下，任何其他键都是错误，并会指明该键。这包括 `name`、`extensions`、`services`、`idle_timeout` 和 `processes`，它们只能在 `.yerd.toml` 中设置。因此，本地文件不能添加或更改[进程](#processes)，也不影响确认步骤。
+无论在顶层还是在 `[removed]` 下，任何其他键都是错误，并会指明该键。这包括 `name`、`extensions`、`services` 和 `processes`，它们只能在 `.yerd.toml` 中设置。因此，本地文件不能添加或更改[进程](#processes)，也不影响确认步骤。
 
 只有 `.yerd.local.toml` 而没有 `.yerd.toml` 时不起任何作用：`yerd init` 会将该文件夹视为没有项目文件。
 

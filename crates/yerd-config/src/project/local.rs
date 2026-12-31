@@ -3,7 +3,7 @@
 //! Yerd writes per-site changes here instead of into the committed file. It
 //! holds only what differs on this machine: values that win over the committed
 //! ones, plus a `[removed]` table naming committed entries that stay off here.
-//! It covers the six settings Yerd writes back and nothing else, so it cannot
+//! It covers the seven settings Yerd writes back and nothing else, so it cannot
 //! declare `[[processes]]` or affect their trust digest.
 
 use std::collections::BTreeMap;
@@ -36,6 +36,8 @@ pub struct LocalFile {
     pub node: Option<String>,
     /// Domains added to the committed ones, as TLD-less sub-parts.
     pub domains: Vec<Domain>,
+    /// The site's idle timeout override used here, in minutes.
+    pub idle_timeout: Option<u32>,
     /// Headers added to the committed ones, or replacing the same name.
     pub headers: Vec<ResponseHeader>,
     /// Path rules added to the committed ones, or replacing the same prefix.
@@ -55,6 +57,8 @@ pub struct Removed {
     pub node: bool,
     /// Committed domains to leave out.
     pub domains: Vec<Domain>,
+    /// Ignore the committed `idle_timeout`.
+    pub idle_timeout: bool,
     /// Names of committed headers to leave out (compared ignoring case).
     pub headers: Vec<String>,
     /// Path prefixes of committed rules to leave out.
@@ -69,6 +73,7 @@ struct LocalWire {
     node: Option<String>,
     #[serde(default)]
     domains: Vec<String>,
+    idle_timeout: Option<u32>,
     #[serde(default)]
     headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -83,6 +88,7 @@ struct RemovedWire {
     php: bool,
     node: bool,
     domains: Vec<String>,
+    idle_timeout: bool,
     headers: Vec<String>,
     proxy_rules: Vec<String>,
 }
@@ -121,7 +127,7 @@ impl LocalFile {
             headers: wire.headers,
             proxy_rules: wire.proxy_rules,
             services: BTreeMap::new(),
-            idle_timeout: None,
+            idle_timeout: wire.idle_timeout,
             processes: Vec::new(),
         })?;
         let removed = Removed {
@@ -133,6 +139,7 @@ impl LocalFile {
                 .iter()
                 .map(|raw| Domain::parse_subpart(raw).map_err(|e| invalid("removed", e)))
                 .collect::<Result<_, _>>()?,
+            idle_timeout: wire.removed.idle_timeout,
             headers: wire
                 .removed
                 .headers
@@ -146,6 +153,7 @@ impl LocalFile {
             secure: values.secure,
             node: values.node,
             domains: values.domains,
+            idle_timeout: values.idle_timeout,
             headers: values.headers,
             proxy_rules: values.proxy_rules,
             removed,
@@ -162,6 +170,7 @@ impl LocalFile {
             secure: self.secure,
             node: self.node.clone(),
             domains: self.domains.clone(),
+            idle_timeout: self.idle_timeout,
             headers: self.headers.clone(),
             proxy_rules: self.proxy_rules.clone(),
             ..ProjectFile::default()
@@ -280,6 +289,15 @@ impl LocalFile {
                 self.node = None;
                 self.removed.node |= committed.node.is_some();
             }
+            SyncDelta::IdleTimeout(Some(minutes)) => {
+                self.idle_timeout =
+                    Some(minutes).filter(|_| committed.idle_timeout != Some(minutes));
+                self.removed.idle_timeout = false;
+            }
+            SyncDelta::IdleTimeout(None) => {
+                self.idle_timeout = None;
+                self.removed.idle_timeout |= committed.idle_timeout.is_some();
+            }
             SyncDelta::AddDomain(d) => {
                 self.domains.retain(|x| *x != d);
                 self.removed.domains.retain(|x| *x != d);
@@ -383,6 +401,9 @@ impl Removed {
                 array(self.domains.iter().map(Domain::as_str))
             );
         }
+        if self.idle_timeout {
+            body.push_str("idle_timeout = true\n");
+        }
         for (key, items) in [
             ("headers", &self.headers),
             ("proxy_rules", &self.proxy_rules),
@@ -415,6 +436,9 @@ impl ProjectFile {
             .or(self.node.take().filter(|_| !removed.node));
         self.domains.retain(|d| !removed.domains.contains(d));
         self.domains.extend(local.domains.iter().cloned());
+        self.idle_timeout = local
+            .idle_timeout
+            .or(self.idle_timeout.filter(|_| !removed.idle_timeout));
         self.headers.retain(|h| {
             !removed.headers.iter().any(|n| h.has_name(n))
                 && !local.headers.iter().any(|x| h.has_name(x.name()))
@@ -479,6 +503,7 @@ mod tests {
             ("php = \"8\"", "php"),
             ("node = \"latest\"", "node"),
             ("domains = [\"a..b\"]", "domains"),
+            ("idle_timeout = 0", "idle_timeout"),
             ("[headers]\nHost = \"x\"", "headers"),
             ("[headers]\nX-A = \"1\"\nx-a = \"2\"", "headers"),
             ("[proxy_rules]\n\"app\" = \"http://a:1\"", "proxy_rules"),
@@ -503,7 +528,6 @@ mod tests {
         let cases: &[(&str, &str)] = &[
             ("name = \"acme\"", "name"),
             ("extensions = [\"redis\"]", "extensions"),
-            ("idle_timeout = 5", "idle_timeout"),
             ("[services]\nmysql = \"8.4\"", "services"),
             ("[[processes]]\nname = \"a\"\ncommand = \"x\"", "processes"),
             ("colour = \"blue\"", "colour"),
@@ -564,7 +588,8 @@ mod tests {
 
     #[test]
     fn with_local_merges_each_field() {
-        let cases: Vec<MergeCase> = vec![
+        let cases: Vec<MergeCase> =
+            vec![
             ("nothing", "", |_| {}),
             ("php set", "php = \"8.3\"", |f| f.php = Some(php("8.3"))),
             ("php removed", "[removed]\nphp = true", |f| f.php = None),
@@ -579,6 +604,17 @@ mod tests {
             ("node both", "node = \"20\"\n[removed]\nnode = true", |f| {
                 f.node = Some("20".to_owned());
             }),
+            ("idle timeout set", "idle_timeout = 60", |f| {
+                f.idle_timeout = Some(60);
+            }),
+            ("idle timeout removed", "[removed]\nidle_timeout = true", |f| {
+                f.idle_timeout = None;
+            }),
+            (
+                "idle timeout both",
+                "idle_timeout = 60\n[removed]\nidle_timeout = true",
+                |f| f.idle_timeout = Some(60),
+            ),
             ("domain set", "domains = [\"*.acme\", \"api.acme\"]", |f| {
                 f.domains.insert(0, dom("*.acme"));
             }),
@@ -653,8 +689,8 @@ mod tests {
     #[test]
     fn with_local_adds_to_an_empty_committed_file() {
         let text = "php = \"8.3\"\nsecure = false\nnode = \"20\"\ndomains = [\"api.acme\"]\n\
-                    [headers]\nX-A = \"1\"\n[proxy_rules]\n\"/a\" = \"http://a:1\"\n\
-                    [removed]\nphp = true\nnode = true";
+                    idle_timeout = 60\n[headers]\nX-A = \"1\"\n[proxy_rules]\n\"/a\" = \"http://a:1\"\n\
+                    [removed]\nphp = true\nnode = true\nidle_timeout = true";
         let merged = ProjectFile::default().with_local(&local(text));
         assert_eq!(merged, local(text).values());
     }
@@ -743,6 +779,30 @@ mod tests {
                     SyncDelta::Node(None),
                     "[removed]\nnode = true",
                 ),
+                case(
+                    "idle timeout differs",
+                    "",
+                    SyncDelta::IdleTimeout(Some(60)),
+                    "idle_timeout = 60",
+                ),
+                case(
+                    "idle timeout returns",
+                    "idle_timeout = 60\n[removed]\nidle_timeout = true",
+                    SyncDelta::IdleTimeout(Some(30)),
+                    "",
+                ),
+                case(
+                    "idle timeout set after a reset",
+                    "[removed]\nidle_timeout = true",
+                    SyncDelta::IdleTimeout(Some(60)),
+                    "idle_timeout = 60",
+                ),
+                case(
+                    "idle timeout reset",
+                    "idle_timeout = 60",
+                    SyncDelta::IdleTimeout(None),
+                    "[removed]\nidle_timeout = true",
+                ),
             ],
         );
     }
@@ -768,6 +828,18 @@ mod tests {
                     "node = \"22\"",
                 ),
                 case("node cleared", "node = \"22\"", SyncDelta::Node(None), ""),
+                case(
+                    "idle timeout set",
+                    "",
+                    SyncDelta::IdleTimeout(Some(30)),
+                    "idle_timeout = 30",
+                ),
+                case(
+                    "idle timeout reset",
+                    "idle_timeout = 30",
+                    SyncDelta::IdleTimeout(None),
+                    "",
+                ),
             ],
         );
     }
@@ -924,6 +996,10 @@ mod tests {
             (
                 SyncDelta::Node(None),
                 SyncDelta::Node(Some("22".to_owned())),
+            ),
+            (
+                SyncDelta::IdleTimeout(None),
+                SyncDelta::IdleTimeout(Some(30)),
             ),
             (
                 SyncDelta::RemoveDomain(dom("acme")),

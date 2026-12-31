@@ -333,12 +333,13 @@ impl ProjectFile {
     }
 
     /// Builds the file for a site's current state, for export and the wizard
-    /// draft. PHP, HTTPS, domains, headers and rules come from `snapshot`;
-    /// `name`, `services` and `extensions` are kept from `existing`, and `name`
-    /// is filled from the snapshot only when absent. The existing `node`
-    /// selector is kept when `node_matches` (the caller checked the stored
-    /// preference is an installed release the selector matches); otherwise the
-    /// stored exact version is written.
+    /// draft. PHP, HTTPS, domains, headers, rules and the idle timeout come from
+    /// `snapshot`; `name`, `services`, `extensions` and `processes` are kept from
+    /// `existing`, and `name` is filled from the snapshot only when absent. A
+    /// site without an idle timeout override leaves the key out. The existing
+    /// `node` selector is kept when `node_matches` (the caller checked the
+    /// stored preference is an installed release the selector matches);
+    /// otherwise the stored exact version is written.
     #[must_use]
     pub fn from_snapshot(
         snapshot: &SiteSnapshot,
@@ -360,6 +361,7 @@ impl ProjectFile {
             .collect();
         file.headers.clone_from(&snapshot.headers);
         file.proxy_rules.clone_from(&snapshot.proxy_rules);
+        file.idle_timeout = snapshot.idle_timeout_override;
         file.node = match (node_matches, file.node.take()) {
             (true, Some(selector)) => Some(selector),
             _ => snapshot.node_pref.clone(),
@@ -619,6 +621,8 @@ pub enum SyncDelta {
     Secure(bool),
     /// Set `node` to the given selector, or remove it.
     Node(Option<String>),
+    /// Set the `idle_timeout` override in minutes, or remove it.
+    IdleTimeout(Option<u32>),
     /// Add a domain.
     AddDomain(Domain),
     /// Remove a domain.
@@ -1737,21 +1741,25 @@ mod tests {
     }
 
     #[test]
-    fn from_snapshot_keeps_processes_and_idle_timeout() {
-        let existing = ProjectFile {
-            idle_timeout: Some(30),
-            processes: vec![proc("vite", "npm run dev")],
-            ..ProjectFile::default()
-        };
-        let mut snap = snapshot();
-        snap.processes = vec![proc("other", "echo")];
-        snap.idle_timeout_override = Some(5);
-        let file = ProjectFile::from_snapshot(&snap, Some(&existing), false);
-        assert_eq!(file.processes, existing.processes);
-        assert_eq!(file.idle_timeout, Some(30));
-        let fresh = ProjectFile::from_snapshot(&snap, None, false);
-        assert!(fresh.processes.is_empty());
-        assert_eq!(fresh.idle_timeout, None);
+    fn from_snapshot_keeps_processes_and_takes_the_idle_timeout() {
+        for site_override in [Some(5), None] {
+            let mut snap = snapshot();
+            snap.processes = vec![proc("other", "echo")];
+            snap.idle_timeout_override = site_override;
+            for declared in [Some(30), None] {
+                let existing = ProjectFile {
+                    idle_timeout: declared,
+                    processes: vec![proc("vite", "npm run dev")],
+                    ..ProjectFile::default()
+                };
+                let file = ProjectFile::from_snapshot(&snap, Some(&existing), false);
+                assert_eq!(file.processes, existing.processes);
+                assert_eq!(file.idle_timeout, site_override, "declared {declared:?}");
+            }
+            let fresh = ProjectFile::from_snapshot(&snap, None, false);
+            assert!(fresh.processes.is_empty());
+            assert_eq!(fresh.idle_timeout, site_override);
+        }
     }
 
     #[test]
