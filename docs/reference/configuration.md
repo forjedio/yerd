@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `45` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `46` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -43,6 +43,8 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
 | `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` or `"zh"` ([`yerd language`](cli/language)). | seeded from the OS locale (`"en"` when upgrading) |
 | `db_snapshot_keep` | integer (u32) | How many unnamed database snapshots to keep per database ([`yerd db snapshot keep`](cli/db)). Must be 1 or higher. | `10` |
+| `worktree_location` | string       | Where Yerd creates git worktrees: `"inside"` the project or as a `"sibling"` of it. | `"inside"` |
+| `scanned_repos` | array of strings | Main checkouts whose worktrees Yerd has already scanned. Managed by the daemon. | empty |
 | `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
 | `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
 | `parked`    | table                | Parked directory paths.                                           | empty          |
@@ -76,7 +78,7 @@ The free-form maps are the exception, because their keys *are* the data. `[servi
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `45`, and Yerd always writes `version = 45`. Older `version = 1` through `version = 44` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `46`, and Yerd always writes `version = 46`. Older `version = 1` through `version = 45` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -127,6 +129,14 @@ Translated text is display-only. Machine-readable output (`--json`, error `code`
 ### `db_snapshot_keep`
 
 How many unnamed [database snapshots](cli/db) to keep per database. After each successful `yerd db snapshot create`, the oldest unnamed snapshots of that database beyond this count are deleted; snapshots taken with a name are never pruned. One value applies to every database. Set it with `yerd db snapshot keep <count>` or from the desktop app's Databases card. The key is absent until set, which means `10`; `0` is rejected.
+
+### `worktree_location`
+
+Where Yerd creates a git worktree when no path is given. `"inside"` puts it in the project folder, at `<project>/<project>-<branch>`; `"sibling"` puts it next to the project, at `<project>-<branch>`. Existing worktrees stay where they are. The key is absent while it holds the default, `"inside"`.
+
+### `scanned_repos`
+
+The main checkouts whose worktrees Yerd has read successfully at least once. Worktrees that already exist at a repository's first scan are served but not set up; ones that appear later are set up fully. Managed by the daemon; you should not need to edit it.
 
 ### `[ports]`
 
@@ -1028,16 +1038,47 @@ kind = "system"
 
 Like `[favourites]`, site keys are not checked against live sites; renaming a parked site carries its override along. An app that isn't installed on this machine is not an error: Yerd shows it as not installed and falls back to the next choice. A malformed `target` (a relative path, or a name that is neither a `.app` path nor a `.desktop` id) fails validation.
 
+### `[worktrees]`
+
+The git worktrees Yerd serves (schema v46), one table per worktree keyed by its absolute folder path. **Managed by the daemon**, and omitted while there are none.
+
+| Key | Meaning |
+| --- | --- |
+| `repo` | The absolute path of the main checkout. |
+| `branch` | The branch checked out at the last scan. |
+| `domain` | The worktree's domain without the TLD, such as `feature-a.shop`. |
+| `created` | Whether Yerd created the worktree. Yerd only ever removes one it created. |
+| `added` | What Yerd added to the site that serves it: `link`, `domain`, `primary`, `php`, `node`, `secure`, `web_root`, `processes`. Only these are undone when the worktree goes. |
+| `state` | `adding`, `pending`, `provisioned`, `ready`, `failed`, `needs_setup` or `missing`. |
+| `state_before_missing` | The state to return to when a `missing` folder is back. |
+| `failure` | Why the last setup failed. |
+| `service`, `database` | The isolated database it uses, set together. Absent when it shares its parent's database or uses SQLite. |
+| `db`, `build`, `migrate`, `database_done`, `seed_done` | What an unfinished setup was asked for and how far it got. |
+
+```toml
+[worktrees."/Users/you/code/shop/shop-feature-a"]
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+domain = "feature-a.shop"
+created = true
+added = ["link", "domain", "primary"]
+state = "ready"
+```
+
+### `[[worktree_databases]]`
+
+The databases Yerd created for worktrees (schema v46): `service`, `name`, `repo`, `branch` and `complete`. An entry outlives its worktree, so a kept database can be offered again when the branch comes back. Yerd never drops a worktree database that is not listed here or is not `complete`. **Managed by the daemon**, and omitted while there are none.
+
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `45`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `46`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (45)   →  parse directly
-found  < CURRENT (45)   →  walk forward migration steps, then parse
+found  > CURRENT (46)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (46)   →  parse directly
+found  < CURRENT (46)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -1086,6 +1127,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v42 → v43`** is a bare version bump: v43 made `php` **optional** on a `[[linked]]` entry, so a site without it follows `[php] default`. Existing entries keep their `php` and stay pinned.
 - **`v43 → v44`** is a bare version bump: v44 **added** the optional `secondary_port` key on a `[services.<id>]` entry (ClickHouse's native port), which means the type's default when absent.
 - **`v44 → v45`** is a bare version bump: v45 **added** the optional `[external_apps]` table (the preferred editor and terminal, and per-site editors), which defaults to empty when absent.
+- **`v45 → v46`** is a bare version bump: v46 **added** git worktrees: the optional top-level `worktree_location` and `scanned_repos` keys, the `[worktrees]` table and the `[[worktree_databases]]` array, all of which default when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

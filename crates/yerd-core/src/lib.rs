@@ -11,6 +11,7 @@ pub mod node;
 
 pub mod detect;
 mod domain;
+pub mod dotenv;
 mod error;
 pub mod external_app;
 mod host;
@@ -37,6 +38,7 @@ pub mod site_process;
 mod tld;
 pub mod tunnel_provider;
 mod web_tool;
+pub mod worktree;
 
 /// `Server` header value the proxy stamps on its own (synthetic, non-forwarded)
 /// responses. It doubles as the signature the macOS privileged-port redirect
@@ -64,7 +66,7 @@ pub use error::{
     AppChoiceErrorReason, CoreError, DomainErrorReason, PhpVersionErrorReason,
     ProxyNameErrorReason, ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason,
     RouteRuleErrorReason, SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason,
-    UpstreamTargetErrorReason,
+    UpstreamTargetErrorReason, WorktreeErrorReason,
 };
 pub use external_app::{AppChoice, AppKind, CustomTarget, ExternalAppPrefs};
 pub use host::normalise_host;

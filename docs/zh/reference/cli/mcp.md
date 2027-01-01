@@ -38,6 +38,23 @@ claude mcp add --scope user yerd -- yerd mcp
 
 会话未启用时，每次工具调用都会重新检查该设置，因此打开开关后，正在运行的智能体会立即生效。会话一旦开始提供服务，就不再检查：关闭开关不会中断正在进行的工作，只对之后启动的会话生效。
 
+### 工作树工具 {#worktree-tools}
+
+| 工具 | 作用 |
+| --- | --- |
+| `list_worktrees` | 列出工作树及其站点、地址、分支、状态和数据库，以及已移除的工作树保留下来的数据库。 |
+| `add_worktree` | 创建工作树并完成配置。默认等待配置完成，最长 `timeout_seconds`（未指定时为 300，最大 1800）。 |
+| `wait_worktree` | 等待正在运行的配置。 |
+| `isolate_worktree_database` | 为工作树提供它自己的数据库，默认为 `empty`。返回一个用于轮询的 `job_id`。 |
+| `share_worktree_database` | 重新使用主站点的数据库。工作树自己的数据库会保留。返回一个用于轮询的 `job_id`。 |
+| `remove_worktree` | 移除 Yerd 创建的工作树。 |
+
+超时是正常结果，而不是错误：`provisioned` 或 `ready` 仍为 false，智能体可以调用 `wait_worktree`。
+
+`remove_worktree` 是**唯一会删除文件或数据库的工具**。它会拒绝不是由 Yerd 创建的工作树，也会拒绝存在未提交更改的工作树，除非智能体传入 `force`。它会保留分支，并保留数据库，除非智能体传入 `drop_database`。文件夹中的 SQLite 文件会随之删除。
+
+`reset` 和 `reseed` 这两种会替换现有数据库的数据库模式，在 MCP 上会被拒绝。如果该分支保留了数据库，智能体可以选择 `reuse` 或 `share`。
+
 ### 协议支持 {#protocol-support}
 
 | 项目 | 值 |
@@ -52,4 +69,5 @@ claude mcp add --scope user yerd -- yerd mcp
 ## 另请参阅 {#see-also}
 
 - [AI 智能体](../../guide/ai-agents)：启用服务器、工具列表和故障排除。
+- [工作树](./worktree)：在终端中执行相同的操作。
 - [守护进程控制](./daemon)：每次工具调用转发到的守护进程。

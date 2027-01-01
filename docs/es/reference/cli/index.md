@@ -41,6 +41,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | [Reglas de enrutamiento](./routes) | `route add`, `route remove`, `route list` |
 | [Encabezados de respuesta](./headers) | `header set`, `header remove`, `header list` |
 | [Procesos](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Worktrees](./worktree) | `worktree add`, `worktree list`, `worktree remove`, `worktree wait`, `worktree setup`, `worktree db isolate`, `worktree db share`, `worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
@@ -74,6 +75,8 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | `2` | Error de uso en el cliente (nombre de sitio incorrecto, dominio no válido, versión de PHP no válida, ajuste de PHP desconocido o no válido). |
 | `69` | No se pudo contactar con el demonio (en comandos que no son `doctor`). |
 | `74` | Otro fallo de transporte o de E/S. |
+
+`yerd worktree wait` añade tres: `3` cuando la carpeta no es un worktree que gestione Yerd, `4` cuando su preparación falló o no se ha ejecutado, y `5` cuando se acaba el tiempo; consulta [`worktree wait`](./worktree#wait).
 
 En la ruta de `elevate`/`unelevate` pueden aparecer códigos adicionales: `77` si no se ejecuta como root, `69` si no se pueden obtener los datos del demonio, `74` si no se encuentran los binarios hermanos del helper/demonio, y `1` si falló algún paso con privilegios. `yerd tld` usa los mismos códigos, además de `2` para un TLD no válido y `74` cuando hay que revisar el resultado del cambio; consulta [Cambiar el TLD](./elevation#changing-the-tld).
 

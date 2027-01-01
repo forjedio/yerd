@@ -41,6 +41,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | [Routing-Regeln](./routes) | `route add`, `route remove`, `route list` |
 | [Antwort-Header](./headers) | `header set`, `header remove`, `header list` |
 | [Prozesse](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Worktrees](./worktree) | `worktree add`, `worktree list`, `worktree remove`, `worktree wait`, `worktree setup`, `worktree db isolate`, `worktree db share`, `worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
@@ -74,6 +75,8 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | `2` | Bedienfehler auf Client-Seite (ungültiger Site-Name, ungültige Domain, ungültige PHP-Version, unbekannte/ungültige PHP-Einstellung). |
 | `69` | Der Daemon war nicht erreichbar (bei Befehlen außer `doctor`). |
 | `74` | Anderer Transport- oder I/O-Fehler. |
+
+`yerd worktree wait` fügt drei hinzu: `3`, wenn der Ordner kein Worktree ist, den Yerd verwaltet, `4`, wenn seine Einrichtung fehlgeschlagen ist oder nicht ausgeführt wurde, und `5`, wenn die Zeit abgelaufen ist; siehe [`worktree wait`](./worktree#wait).
 
 Bei `elevate`/`unelevate` können weitere Codes auftreten: `77`, wenn nicht als root ausgeführt, `69`, wenn die Daten des Daemons nicht abgerufen werden können, `74`, wenn die benachbarten Binärdateien von Helper/Daemon nicht gefunden werden, und `1`, wenn ein privilegierter Schritt fehlgeschlagen ist. `yerd tld` verwendet dieselben Codes, dazu `2` für eine ungültige TLD und `74`, wenn das Ergebnis der Änderung geprüft werden muss; siehe [Die TLD ändern](./elevation#changing-the-tld).
 

@@ -52,6 +52,7 @@ ready = { file = "public/hot" }
 | `[services]` | 表，引擎 = 版本 | 引擎为 `mysql`、`mariadb`、`postgres`、`mongodb`、`clickhouse`、`redis`、`meilisearch`、`elasticsearch` 之一。版本为 `"*"` 或带点的前缀，例如 `"8.4"`。 | 参见[服务版本](#service-versions)。 | 不保存。 |
 | `idle_timeout` | 整数 | 分钟数，至少为 1。 | 设置站点[进程](../guide/site-processes)的空闲超时。缺省时不改动。 | `yerd processes settings --idle-timeout <MINUTES>` 设置它；`--idle-timeout default` 移除它。 |
 | `[[processes]]` | 表数组 | 参见[进程](#processes)。 | 在你确认命令后添加或更新每个进程，然后按文件中的顺序排列它们，因为 `run` 进程按该顺序运行。站点有而文件中没有的进程保持不变，排在它们之后。 | 不保存。导出会保留文件中已声明的进程，不会添加站点自身的进程。 |
+| `[worktrees]` | 表 | 参见[工作树](#worktrees)。 | 不应用。Yerd 在初始化项目的 git 工作树时，从主检出目录读取它。 | 不保存。 |
 
 最后一列列出会把该键保存到 [`.yerd.local.toml`](#local-overrides) 的命令（或桌面应用中的相同更改）。它们从不更改 `.yerd.toml` 本身。
 
@@ -114,6 +115,35 @@ stop_grace = 70
 
 **确认**。项目文件中的进程是会在应用它的人的机器上运行的命令，因此绝不会被悄悄导入。`yerd init` 会完整打印每个进程（名称、类型、模式、工作目录和完整命令）并先询问；桌面应用显示同样的列表。Yerd 会存储你批准的这组进程的摘要，因此之后应用相同的进程时不会再次询问，而对它们的任何更改（命令、选项、顺序）都会再次询问。拒绝，或在没有终端的情况下运行 `yerd init`，会应用文件的其余部分，并跳过这些进程，同时给出警告。
 
+### 工作树 {#worktrees}
+
+`[worktrees]` 说明项目的新 git 工作树除了自己的检出内容之外还会得到什么。Yerd 只从主检出目录的 `.yerd.toml` 读取它。
+
+```toml
+[worktrees]
+include = ["auth.json", "storage/keys"]
+
+[worktrees.env]
+SESSION_DOMAIN = ".{{domain}}"
+```
+
+| 键 | 类型 | 校验 | 含义 |
+| --- | --- | --- | --- |
+| `include` | 字符串数组 | 相对于项目根目录且位于其内部的路径，并且不能是 `.git`、`vendor` 或 `node_modules`。 | 要从主检出目录复制的、被 git 忽略的文件和文件夹。 |
+| `[worktrees.env]` | 表，变量 = 值 | 有效的变量名，以及单行的值，其中除下列占位符外不含其他占位符。 | 要写入工作树 `.env` 的值。 |
+
+值中可以使用以下占位符，示例对应 `shop.test` 的 `feature/a` 分支：
+
+| 占位符 | 替换为 | 示例 |
+| --- | --- | --- |
+| <code v-pre>{{domain}}</code> | 工作树的域名。 | `feature-a.shop.test` |
+| <code v-pre>{{scheme}}</code> | `http` 或 `https`。 | `https` |
+| <code v-pre>{{branch}}</code> | 分支在域名中的形式。 | `feature-a` |
+| <code v-pre>{{parent}}</code> | 主站点的名称。 | `shop` |
+| <code v-pre>{{site}}</code> | 工作树的域名，各部分之间以 `_` 连接，可安全用于数据库名称。 | `feature_a_shop_test` |
+
+工作树中的 `.yerd.toml` 也会在那里应用，但 `name`、`domains` 和 `processes` 除外，它们属于主站点。
+
 ### 扩展 {#extensions}
 
 比较模块名称时不区分大小写，空格视为 `_`，并去掉开头的 `zend_`，因此 `opcache` 能匹配 PHP 的 `Zend OPcache`。满足以下条件之一的扩展视为可用：编译进了站点的 PHP 构建；是为该版本注册的[自定义扩展](./cli/php)；是 `xdebug` 且该版本已开启 Xdebug；或是 `pcov` 且该版本存在 Yerd 捆绑的 pcov。pcov 仅限 CLI：它通过 `phpcover` / `php<version>cover` 命令加载，不会在 `php` 或 PHP-FPM 中加载，应用时会对此给出说明。以其他方式加载的扩展（你自己添加到 `php.ini` 中的 `extension=` 行）不会被检测到，因为检查时运行的 PHP 不加载 ini 文件。否则，应用时会给出包含修复方法的警告：对于 `xdebug` 是 `yerd xdebug on <version>`，其他扩展是 `yerd php ext add <version> <path-to.so>`。
@@ -127,6 +157,8 @@ stop_grace = 70
 ```toml
 # Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
 # These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+db_isolated = true
 
 php = "8.3"
 secure = false
@@ -156,6 +188,7 @@ proxy_rules = ["/ws"]
 | `php`、`node`、`idle_timeout` | 使用本地值。 | 忽略该键，因此应用时不改动站点的值。 |
 | `secure` | 使用本地值。 | 不能移除。 |
 | `domains` | 添加到已提交的域名中。 | 排除。 |
+| `db_isolated` | 该检出是一个拥有自己数据库的 git 工作树。由 Yerd 写入；请不要手动设置。 | 不能移除。 |
 | `[headers]` | 添加，或替换已提交的同名响应头（不区分大小写）。 | 排除。 |
 | `[proxy_rules]` | 添加，或替换该前缀已提交的规则。 | 排除。 |
 
@@ -163,7 +196,7 @@ proxy_rules = ["/ws"]
 - 在 `.yerd.toml` 中没有对应内容的移除条目不起作用，但会保留下来，因此当该项重新出现时（例如切换分支后）仍然有效。
 - 移除条目会阻止应用操作添加该项。如果站点上已经有该项，则不会将其去掉。
 
-无论在顶层还是在 `[removed]` 下，任何其他键都是错误，并会指明该键。这包括 `name`、`extensions`、`services` 和 `processes`，它们只能在 `.yerd.toml` 中设置。因此，本地文件不能添加或更改[进程](#processes)，也不影响确认步骤。
+无论在顶层还是在 `[removed]` 下，任何其他键都是错误，并会指明该键。这包括 `name`、`extensions`、`services`、`processes` 和 `worktrees`，它们只能在 `.yerd.toml` 中设置。因此，本地文件不能添加或更改[进程](#processes)，也不影响确认步骤。
 
 只有 `.yerd.local.toml` 而没有 `.yerd.toml` 时不起任何作用：`yerd init` 会将该文件夹视为没有项目文件。
 
@@ -173,7 +206,7 @@ proxy_rules = ["/ws"]
 
 - 两行的头部注释；
 - `name`、`php`、`secure`、`node`、`domains`、`extensions`、`idle_timeout`，按此顺序；
-- 然后是 `[headers]`、`[proxy_rules]` 和 `[services]` 表，最后是按声明顺序排列的 `[[processes]]` 表；
+- 然后是 `[headers]`、`[proxy_rules]`、`[services]` 和 `[worktrees]` 表，最后是按声明顺序排列的 `[[processes]]` 表；
 - 数组和表的键会排序，空的键和表会被省略。
 
 `.yerd.local.toml` 以相同的方式渲染，带有自己的标题注释，`[removed]` 排在最后。只有当 `.yerd.toml` 存在，且对站点的更改改变了本地文件解析后的内容时，Yerd 才会写入它。如果某次更改使所有内容都恢复为已提交的值，已有的本地文件就只剩下标题注释。写入 `.yerd.toml` 后，导出会删除本地文件。

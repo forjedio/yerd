@@ -207,6 +207,52 @@ fn daemon_errors_render_as_failed_tool_results() {
     );
 }
 
+/// The daemon offers people `reset`, which agents don't have.
+#[test]
+fn a_kept_database_offers_only_what_an_agent_can_ask_for() {
+    let reply = complete(
+        "add_worktree",
+        json!({ "site": "app", "branch": "a", "db": "empty" }),
+        Ok(Response::Error {
+            code: ErrorCode::DatabaseKept,
+            message: "use mode reuse, or reset to start it over".into(),
+        }),
+    );
+    assert!(is_error(&reply));
+    let body = text(&reply);
+    for needle in ["`reuse`", "`share`", "only the user", "database_kept"] {
+        assert!(body.contains(needle), "{needle}: {body}");
+    }
+    assert!(!body.contains("use mode reuse"), "{body}");
+}
+
+/// Running out of time is a normal result, with what an agent needs to go on.
+#[test]
+fn an_unfinished_worktree_is_not_an_error() {
+    let provision = yerd_ipc::WorktreeProvision {
+        provisioned: false,
+        ready: false,
+        state: yerd_ipc::WorktreeState::Pending,
+        job_id: Some("job-1".into()),
+        path: Some(PathBuf::from("/w")),
+        output: vec!["composer install".into()],
+        note: Some("still being set up".into()),
+    };
+    let reply = complete(
+        "wait_worktree",
+        json!({ "path": "/w" }),
+        Ok(Response::WorktreeProvision {
+            provision: Box::new(provision),
+        }),
+    );
+    assert!(!is_error(&reply));
+    let body: Value = serde_json::from_str(text(&reply)).unwrap();
+    assert_eq!(body["type"], json!("worktree_provision"));
+    assert_eq!(body.get("provisioned"), Some(&json!(false)));
+    assert_eq!(body.get("job_id"), Some(&json!("job-1")));
+    assert_eq!(body.get("note"), Some(&json!("still being set up")));
+}
+
 #[test]
 fn transport_failures_render_as_failed_tool_results() {
     let reply = complete(

@@ -1,5 +1,11 @@
 import { t } from "@/i18n";
-import type { GroupsState, SiteEntry, SiteFramework, StatusReport } from "@/ipc/types";
+import type {
+  GroupsState,
+  SiteEntry,
+  SiteFramework,
+  SiteWorktree,
+  StatusReport,
+} from "@/ipc/types";
 import { FRAMEWORK_LABELS, portsReady } from "@/lib/overview";
 
 /**
@@ -168,17 +174,86 @@ function favouritesFirst(a: SiteEntry, b: SiteEntry): number {
 }
 
 /**
+ * Splits `sites` into the rows that place themselves and, by parent name, the
+ * worktrees that follow their parent. A worktree whose parent is not in `sites`
+ * places itself. Both keep the order of `sites`.
+ */
+function splitWorktrees(sites: readonly SiteEntry[]): {
+  roots: SiteEntry[];
+  children: Map<string, SiteEntry[]>;
+} {
+  const parents = new Set(sites.filter((s) => !s.worktree).map((s) => s.name));
+  const roots: SiteEntry[] = [];
+  const children = new Map<string, SiteEntry[]>();
+  for (const s of sites) {
+    const parent = s.worktree?.parent;
+    if (parent === undefined || !parents.has(parent)) {
+      roots.push(s);
+      continue;
+    }
+    children.set(parent, [...(children.get(parent) ?? []), s]);
+  }
+  return { roots, children };
+}
+
+/** Whether `site` is a worktree listed under its parent in `section`. */
+export function isNestedWorktree(section: SiteSection, site: SiteEntry): boolean {
+  const parent = site.worktree?.parent;
+  return parent !== undefined && section.sites.some((s) => s.name === parent && !s.worktree);
+}
+
+/** How a worktree's setup is doing, for the list and the inspector. */
+export interface WorktreeStatus {
+  tone: "ok" | "busy" | "warn" | "bad";
+  label: string;
+}
+
+/** The status of a worktree in `state`. */
+export function worktreeStatus(state: SiteWorktree["state"]): WorktreeStatus {
+  switch (state) {
+    case "ready":
+      return { tone: "ok", label: t("sites.worktree.stateReady") };
+    case "needs_setup":
+      return { tone: "warn", label: t("sites.worktree.stateNeedsSetup") };
+    case "failed":
+      return { tone: "bad", label: t("sites.worktree.stateFailed") };
+    case "missing":
+      return { tone: "bad", label: t("sites.worktree.stateMissing") };
+    default:
+      return { tone: "busy", label: t("sites.worktree.stateSettingUp") };
+  }
+}
+
+/** Whether a worktree is waiting for the user to set it up. */
+export function canSetUp(site: SiteEntry): boolean {
+  return site.worktree?.state === "needs_setup" || site.worktree?.state === "failed";
+}
+
+/** Whether `site` can get worktrees: a Laravel site that isn't one itself. */
+export function canAddWorktree(site: SiteEntry): boolean {
+  return site.is_laravel === true && !site.worktree;
+}
+
+/** The command that removes a worktree Yerd did not create, for a POSIX shell. */
+export function worktreeRemoveCommand(path: string): string {
+  const quoted = /^[A-Za-z0-9/._-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
+  return `git worktree remove ${quoted}`;
+}
+
+/**
  * The list's sections: user groups in their stored order, then one section per
  * parked folder holding its ungrouped sites, then ungrouped linked sites, then
  * any ungrouped parked site whose folder matches no parked root (defensive, e.g.
  * a symlinked root). A membership naming a group that no longer exists counts as
  * ungrouped. Empty groups and folders stay visible while nothing is filtered so
  * they remain manageable; Linked and the trailing section show only with sites.
- * Within a section, starred sites come first, then the rest, each by name.
+ * Within a section, starred sites come first, then the rest, each by name. A
+ * worktree follows its parent, in the parent's section whatever its own group
+ * or folder; one whose parent is not in `sites` is placed like any other site.
  */
 export function buildSections(input: BuildSectionsInput): SiteSection[] {
   const { groups, parked, filtering } = input;
-  const sites = [...input.sites].sort(favouritesFirst);
+  const { roots: sites, children } = splitWorktrees([...input.sites].sort(favouritesFirst));
   const known = new Set(groups.order.map(asciiLower));
   const groupOf = (s: SiteEntry): string | null => {
     const g = memberGroup(groups, s.name);
@@ -218,7 +293,11 @@ export function buildSections(input: BuildSectionsInput): SiteSection[] {
 
   const keepEmpty = (sec: SiteSection) =>
     sec.sites.length > 0 || (!filtering && (sec.kind === "group" || sec.kind === "dir"));
-  return [...groupSections, ...dirSections, linked, other].filter(keepEmpty);
+  const withWorktrees = (sec: SiteSection): SiteSection => ({
+    ...sec,
+    sites: sec.sites.flatMap((s) => [s, ...(children.get(s.name) ?? [])]),
+  });
+  return [...groupSections, ...dirSections, linked, other].filter(keepEmpty).map(withWorktrees);
 }
 
 /** How many rows a collapsed-by-length section shows before "+ N more". */

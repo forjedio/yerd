@@ -149,6 +149,7 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
     *state.app_ports.write().await =
         crate::laravel_app::ports_map(&guard, &router, &framework_sites);
     *state.router.write().await = router;
+    crate::worktree::publish_sites(&guard, state).await;
     *state.wordpress_sites.write().await = wordpress_sites;
     *state.laravel_sites.write().await = laravel_sites;
     *state.framework_sites.write().await = framework_sites;
@@ -170,7 +171,7 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
 /// wanted. Watch/unwatch failures are logged at debug and otherwise ignored -
 /// e.g. a parked root that doesn't exist on disk simply isn't watched (and is
 /// retried on the next reconcile).
-fn reconcile(
+pub(crate) fn reconcile(
     watcher: &mut dyn Watcher,
     tracked: &mut HashSet<PathBuf>,
     desired: &HashSet<PathBuf>,

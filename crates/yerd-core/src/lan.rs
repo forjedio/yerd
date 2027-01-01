@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::ops::RangeInclusive;
 
+use crate::dotenv::env_value;
+
 /// Ports handed out to sites opened on the LAN. Kept clear of the app-site
 /// pool (`8100..=8999`), the rootless web ports (`8080`/`8443`) and the
 /// remote-setup port (`7073`).
@@ -73,38 +75,8 @@ fn is_port(s: &str) -> bool {
 pub fn local_url_keys(env: &str, tld: &str) -> Vec<&'static str> {
     URL_ENV_KEYS
         .into_iter()
-        .filter(|key| last_value(env, key).is_some_and(|value| url_host_in_tld(value, tld)))
+        .filter(|key| env_value(env, key).is_some_and(|value| url_host_in_tld(value, tld)))
         .collect()
-}
-
-fn last_value<'a>(env: &'a str, key: &str) -> Option<&'a str> {
-    env.lines().rev().find_map(|line| {
-        let line = line.trim();
-        let line = line.strip_prefix("export ").unwrap_or(line);
-        let (k, v) = line.split_once('=')?;
-        (k.trim() == key).then(|| dotenv_value(v))
-    })
-}
-
-/// A `.env` value with its quotes and any trailing ` # comment` removed. A `#`
-/// inside quotes, or one not preceded by whitespace, is part of the value.
-fn dotenv_value(raw: &str) -> &str {
-    let raw = raw.trim();
-    for quote in ['"', '\''] {
-        if let Some(rest) = raw.strip_prefix(quote) {
-            return rest.split_once(quote).map_or(rest, |(inner, _)| inner);
-        }
-    }
-    let end = raw
-        .char_indices()
-        .find(|&(i, c)| {
-            c == '#'
-                && raw
-                    .get(..i)
-                    .is_some_and(|before| before.ends_with(char::is_whitespace))
-        })
-        .map_or(raw.len(), |(i, _)| i);
-    raw.get(..end).unwrap_or(raw).trim_end()
 }
 
 fn url_host_in_tld(value: &str, tld: &str) -> bool {

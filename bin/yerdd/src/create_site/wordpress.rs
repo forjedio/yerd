@@ -514,7 +514,7 @@ pub(super) async fn rollback(
 /// dev tools). Installing/starting the engine is never rolled back on
 /// failure - a database engine is shared, persistent infrastructure, not a
 /// per-site artifact.
-pub(super) async fn ensure_database_engine(
+pub(crate) async fn ensure_database_engine(
     id: &str,
     def: &Arc<dyn ServiceDefinition>,
     state: &Arc<DaemonState>,

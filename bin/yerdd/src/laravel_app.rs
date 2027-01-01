@@ -894,7 +894,7 @@ mod tests {
 
     #[test]
     fn new_lan_port_clash_reports_only_new_clashes() {
-        let cases = [
+        let cases = vec![
             (
                 "no clash",
                 Config::default(),

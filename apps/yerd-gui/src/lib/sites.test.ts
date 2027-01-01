@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   aliasCount,
   buildSections,
+  canAddWorktree,
+  canSetUp,
   frameworkDetail,
   frameworkLabel,
   groupNameAvailable,
   httpsDetail,
   isAppSite,
+  isNestedWorktree,
   matchesChip,
   memberGroup,
   normalizeDomain,
@@ -23,9 +26,17 @@ import {
   untildify,
   urlParts,
   visibleRows,
+  worktreeRemoveCommand,
+  worktreeStatus,
   type SiteSection,
 } from "./sites";
-import type { GroupsState, ProxyEntry, SiteEntry, StatusReport } from "@/ipc/types";
+import type {
+  GroupsState,
+  ProxyEntry,
+  SiteEntry,
+  SiteWorktree,
+  StatusReport,
+} from "@/ipc/types";
 
 function site(name: string, overrides: Partial<SiteEntry> = {}): SiteEntry {
   return {
@@ -129,6 +140,107 @@ describe("memberGroup", () => {
     ["__proto__", undefined],
   ])("%s → %s", (name, expected) => {
     expect(memberGroup(groups, name)).toBe(expected);
+  });
+});
+
+function worktree(
+  name: string,
+  parent: string | undefined,
+  overrides: Partial<SiteEntry> = {},
+  info: Partial<SiteWorktree> = {},
+): SiteEntry {
+  return site(name, {
+    kind: "linked",
+    document_root: `/elsewhere/${name}`,
+    worktree: { parent, branch: name, state: "ready", created_by_yerd: true, ...info },
+    ...overrides,
+  });
+}
+
+describe("worktrees in buildSections", () => {
+  const herd = "/home/a/Herd";
+  const build = (sites: SiteEntry[], groups: GroupsState = NO_GROUPS, filtering = false) =>
+    buildSections({ sites, groups, parked: [herd], filtering });
+
+  it("lists worktrees directly after their parent, in the parent's section", () => {
+    const sections = build([
+      site("zeta"),
+      worktree("shop-b", "shop"),
+      site("shop"),
+      worktree("shop-a", "shop", { kind: "parked", document_root: `${herd}/shop-a` }),
+      site("alpha"),
+    ]);
+    expect(keys(sections)).toEqual([`dir:${herd}`]);
+    expect(names(sections[0])).toEqual(["alpha", "shop", "shop-a", "shop-b", "zeta"]);
+  });
+
+  it("keeps a worktree with its parent whatever group it is in itself", () => {
+    const sections = build([site("shop"), site("blog"), worktree("shop-a", "shop")], {
+      order: ["Work", "Other"],
+      members: { shop: "Work", "shop-a": "Other" },
+    });
+    expect(names(sections.find((s) => s.key === "Work"))).toEqual(["shop", "shop-a"]);
+    expect(names(sections.find((s) => s.key === "Other"))).toEqual([]);
+  });
+
+  it("does not let a starred worktree leave its parent", () => {
+    const sections = build([
+      site("alpha"),
+      site("shop"),
+      worktree("shop-a", "shop"),
+      worktree("shop-b", "shop", { favourite: true }),
+    ]);
+    expect(names(sections[0])).toEqual(["alpha", "shop", "shop-b", "shop-a"]);
+  });
+
+  it.each([
+    ["filtered out", "shop"],
+    ["gone", undefined],
+  ])("still lists a worktree whose parent is %s", (_label, parent) => {
+    const sections = build([worktree("shop-a", parent)], NO_GROUPS, true);
+    expect(keys(sections)).toEqual([":linked"]);
+    expect(names(sections[0])).toEqual(["shop-a"]);
+    expect(isNestedWorktree(sections[0]!, sections[0]!.sites[0]!)).toBe(false);
+  });
+
+  it("marks only a worktree listed with its parent as nested", () => {
+    const section = build([site("shop"), worktree("shop-a", "shop")])[0]!;
+    expect(section.sites.map((s) => isNestedWorktree(section, s))).toEqual([false, true]);
+  });
+
+  it("counts worktrees towards the overflow", () => {
+    const many = Array.from({ length: OVERFLOW_LIMIT }, (_, i) => worktree(`shop-${i}`, "shop"));
+    const section = build([site("shop"), ...many])[0]!;
+    expect(visibleRows(section, false, false)).toMatchObject({ hidden: 1 });
+  });
+});
+
+describe("worktree helpers", () => {
+  it.each<[SiteWorktree["state"], string, boolean]>([
+    ["adding", "busy", false],
+    ["pending", "busy", false],
+    ["provisioned", "busy", false],
+    ["ready", "ok", false],
+    ["failed", "bad", true],
+    ["needs_setup", "warn", true],
+    ["missing", "bad", false],
+  ])("%s reads as %s", (state, tone, settable) => {
+    expect(worktreeStatus(state).tone).toBe(tone);
+    expect(canSetUp(worktree("shop-a", "shop", {}, { state }))).toBe(settable);
+  });
+
+  it("offers worktrees for a Laravel site that isn't one", () => {
+    expect(canAddWorktree(site("shop", { is_laravel: true }))).toBe(true);
+    expect(canAddWorktree(site("blog", { is_wordpress: true }))).toBe(false);
+    expect(canAddWorktree(worktree("shop-a", "shop", { is_laravel: true }))).toBe(false);
+  });
+
+  it.each([
+    ["/code/shop/shop-a", "git worktree remove /code/shop/shop-a"],
+    ["/my code/shop-a", "git worktree remove '/my code/shop-a'"],
+    ["/it's/shop-a", "git worktree remove '/it'\\''s/shop-a'"],
+  ])("quotes %s for the shell", (path, want) => {
+    expect(worktreeRemoveCommand(path)).toBe(want);
   });
 });
 

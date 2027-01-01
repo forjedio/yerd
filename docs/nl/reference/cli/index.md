@@ -41,6 +41,7 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 | [Routeringsregels](./routes) | `route add`, `route remove`, `route list` |
 | [Response-headers](./headers) | `header set`, `header remove`, `header list` |
 | [Processen](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Worktrees](./worktree) | `worktree add`, `worktree list`, `worktree remove`, `worktree wait`, `worktree setup`, `worktree db isolate`, `worktree db share`, `worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
@@ -74,6 +75,8 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 | `2` | Gebruiksfout aan de clientkant (ongeldige sitenaam, ongeldig domein, ongeldige PHP-versie, onbekende of ongeldige PHP-instelling). |
 | `69` | De daemon was onbereikbaar (bij andere commando's dan `doctor`). |
 | `74` | Een andere transport- of I/O-fout. |
+
+`yerd worktree wait` voegt er drie toe: `3` als de map geen worktree is die Yerd beheert, `4` als het inrichten is mislukt of niet is uitgevoerd, en `5` als de tijd om is; zie [`worktree wait`](./worktree#wait).
 
 Voor `elevate`/`unelevate` kunnen er extra codes voorkomen: `77` als het niet als root draait, `69` als de gegevens van de daemon niet opgehaald kunnen worden, `74` als de helper- of daemonbinaries ernaast niet gevonden worden, en `1` als een stap met verhoogde rechten mislukt. `yerd tld` gebruikt dezelfde codes, plus `2` voor een ongeldige TLD en `74` als de uitkomst van de wijziging moet worden gecontroleerd; zie [De TLD wijzigen](./elevation#changing-the-tld).
 

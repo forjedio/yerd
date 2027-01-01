@@ -22,6 +22,13 @@ import {
   listDbSnapshots,
   restoreDbSnapshot,
   setDbSnapshotKeep,
+  listWorktrees,
+  setWorktreeLocation,
+  worktreeAdd,
+  worktreeRemove,
+  worktreeSetDatabase,
+  worktreeSetup,
+  worktreeWait,
   dropBucket,
   listBuckets,
   s3Credentials,
@@ -1253,6 +1260,90 @@ describe("database snapshot commands", () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await setDbSnapshotKeep(5);
     expect(invokeMock).toHaveBeenCalledWith("set_db_snapshot_keep", { keep: 5 });
+  });
+});
+
+describe("git worktrees", () => {
+  beforeEach(() => invokeMock.mockReset());
+
+  const PATH = "/code/shop/shop-feature-x";
+
+  it("listWorktrees asks for one site, or for all", async () => {
+    invokeMock.mockResolvedValue({ type: "worktrees", worktrees: [], location: "inside" });
+    expect((await listWorktrees("shop")).location).toBe("inside");
+    expect(invokeMock).toHaveBeenCalledWith("list_worktrees", { site: "shop" });
+    await listWorktrees();
+    expect(invokeMock).toHaveBeenLastCalledWith("list_worktrees", { site: null });
+  });
+
+  it("worktreeAdd sends the spec and returns the job", async () => {
+    invokeMock.mockResolvedValue({
+      type: "worktree_provision",
+      provisioned: false,
+      ready: false,
+      state: "adding",
+      job_id: "j1",
+    });
+    const spec = { site: "shop", branch: "feature/x", wait: false };
+    expect((await worktreeAdd(spec)).job_id).toBe("j1");
+    expect(invokeMock).toHaveBeenCalledWith("worktree_add", { spec });
+  });
+
+  it("worktreeWait sends the folder and the timeout", async () => {
+    invokeMock.mockResolvedValue({
+      type: "worktree_provision",
+      provisioned: true,
+      ready: true,
+      state: "ready",
+    });
+    expect((await worktreeWait(PATH, 60)).ready).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("worktree_wait", { path: PATH, timeoutSeconds: 60 });
+  });
+
+  it("worktreeSetup sends null for every option left out", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j2" });
+    await expect(worktreeSetup(PATH)).resolves.toBe("j2");
+    expect(invokeMock).toHaveBeenCalledWith("worktree_setup", {
+      path: PATH,
+      build: null,
+      db: null,
+      migrate: null,
+    });
+    await worktreeSetup(PATH, { build: "skip", db: "empty", migrate: false });
+    expect(invokeMock).toHaveBeenLastCalledWith("worktree_setup", {
+      path: PATH,
+      build: "skip",
+      db: "empty",
+      migrate: false,
+    });
+  });
+
+  it("worktreeSetDatabase sends the mode", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j3" });
+    await expect(worktreeSetDatabase(PATH, "clone-main")).resolves.toBe("j3");
+    expect(invokeMock).toHaveBeenCalledWith("worktree_set_database", {
+      path: PATH,
+      db: "clone-main",
+      migrate: null,
+    });
+  });
+
+  it("worktreeRemove sends both choices and keeps the daemon's refusal code", async () => {
+    invokeMock.mockResolvedValue({ type: "worktree_removed", database: { outcome: "none" } });
+    expect((await worktreeRemove(PATH, true, false)).database).toEqual({ outcome: "none" });
+    expect(invokeMock).toHaveBeenCalledWith("worktree_remove", {
+      path: PATH,
+      force: true,
+      dropDatabase: false,
+    });
+    invokeMock.mockRejectedValueOnce({ code: "worktree_dirty", message: "1 uncommitted change" });
+    await expect(worktreeRemove(PATH, false, false)).rejects.toMatchObject({ code: "worktree_dirty" });
+  });
+
+  it("setWorktreeLocation sends the location", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setWorktreeLocation("sibling");
+    expect(invokeMock).toHaveBeenCalledWith("set_worktree_location", { location: "sibling" });
   });
 });
 

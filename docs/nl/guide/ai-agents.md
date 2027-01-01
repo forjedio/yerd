@@ -74,6 +74,7 @@ als verbonden in de lijst te staan, met zijn tools beschikbaar.
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (zet Xdebug aan/uit voor een versie, met optionele modi en een start bij elk request of met een trigger; laat `enabled` weg om alleen de modi of de start te wijzigen en de huidige aan/uit-stand te houden; minstens een van `enabled`, `modes` of `start` is vereist) |
 | Services | `list_services`, `list_databases`, `create_database`, `snapshot_database` (sla een [snapshot](../reference/cli/db#snapshots) op in Yerds eigen snapshotmap), `start_service`, `restart_service` |
 | Siteprocessen | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Worktrees | `list_worktrees`, `add_worktree`, `wait_worktree`, `isolate_worktree_database`, `share_worktree_database`, `remove_worktree` (zie [Git-worktrees](./worktrees)) |
 | Logs | `read_logs` (het einde van de log van een service, een siteproces of het [FPM-logboek](../reference/cli/php#fpm-log) van een PHP-versie; tot 500 regels) |
 | Mail | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (zet het opvangen via de extensie globaal aan of uit; opnemen per site schakel je in via [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
@@ -82,12 +83,24 @@ als verbonden in de lijst te staan, met zijn tools beschikbaar.
 
 ### Wat agents niet kunnen {#what-agents-cannot-do}
 
-Er zijn **geen destructieve tools**. Een agent kan aanmaken en configureren, maar
-kan geen database droppen, PHP of een service verwijderen, een site ontkoppelen
+Er is **één destructieve tool**, `remove_worktree`, die hieronder wordt
+beschreven. Verder kan een agent aanmaken en configureren, maar
+kan hij geen database droppen, PHP of een service verwijderen, een site ontkoppelen
 of niet meer parkeren, je opgevangen mail, dumps of Insights-gegevens wissen, of
 een site publiek delen via een tunnel. Een agent kan services en siteprocessen
 starten en herstarten, maar niet stoppen, en de `manual`-processen van een site
 kan hij niet starten of herstarten: die draaien alleen als jij ze start.
+
+`remove_worktree` bestaat zodat een agent de checkouts kan opruimen waarin hij
+werkt. De tool verwijdert alleen een [git-worktree](./worktrees) die Yerd heeft
+aangemaakt, nooit je hoofdcheckout of een worktree die je met git hebt gemaakt.
+Hij verwijdert de map van de worktree, inclusief een SQLite-databasebestand dat
+erin staat, en bewaart de branch. Niet-gecommitte wijzigingen houden hem tegen
+tenzij de agent vraagt ze weg te gooien, en de eigen database van de worktree
+blijft bewaard tenzij de agent vraagt hem te droppen. Een agent kan de bestaande
+database van een worktree niet resetten of opnieuw seeden. De tool is
+gemarkeerd als een tool die dingen wijzigt, zodat je client het je eerst kan
+vragen.
 
 Een agent kan een snapshot van een database maken, maar geen snapshot
 terugzetten, verwijderen of een naam geven, en geen back-up maken naar een pad
@@ -95,8 +108,8 @@ dat hij zelf kiest. Zijn snapshots hebben nooit een naam, dus ze tellen mee voor
 het bewaaraantal per database, en zodra dat bereikt is, wordt de oudste naamloze
 snapshot verwijderd; je snapshots met een naam worden nooit verwijderd.
 
-Elke tool draagt MCP-annotaties (alleen lezen of niet, en of hij het internet
-op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een
+Elke tool draagt MCP-annotaties (alleen lezen of niet, destructief of niet, en
+of hij het internet op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een
 wijziging toch vraagt.
 
 **Niets wat een agent kan doen, stuurt je data van je machine af.** Proxy-upstreams
@@ -113,7 +126,7 @@ lijsten: als mens, bewust.
 
 ## Langlopend werk {#long-running-work}
 
-`create_site`, `install_php` en `snapshot_database` duren veel langer dan één aanroep, dus ze starten
+`create_site`, `install_php`, `snapshot_database` en de twee databasetools voor worktrees duren veel langer dan één aanroep, dus ze starten
 een achtergrondtaak en geven meteen een `job_id` terug. De agent vraagt daarna
 `job_status` op met dat id (en geeft bij elke aanroep de `next_cursor` van de
 vorige mee om alleen nieuwe logregels te krijgen) totdat `state` de waarde
@@ -126,6 +139,10 @@ duren in plaats van de gebruikelijke tien seconden. Een service of siteproces
 starten of herstarten antwoordt ook in één aanroep en mag tot tweeënhalve minuut
 duren, omdat de eerste start van een database traag kan zijn; Insights-opvragingen
 krijgen dertig seconden.
+
+`add_worktree` wacht zelf op het opzetten, hoogstens vijf minuten tenzij de
+agent om een andere limiet vraagt. Is dat niet genoeg, dan gaat het opzetten
+door en roept de agent `wait_worktree` aan.
 
 Taken worden in het geheugen bijgehouden. Herstart de daemon midden in een taak,
 dan is het id weg: de agent krijgt dat te horen en wordt gevraagd de uitkomst
@@ -149,6 +166,7 @@ Yerd-app (of voer `yerdd` uit) en probeer het opnieuw.
 ## Zie ook {#see-also}
 
 - [`yerd mcp`](../reference/cli/mcp) - de commandoreferentie en het stdio-contract.
+- [Git-worktrees](./worktrees) - wat de worktree-tools opzetten.
 - [Mail opvangen](./mail) en [Insights](./laravel-dumps) - de functies
   achter de mail- en dumptools.
 - [De daemon](./daemon) - waar agents eigenlijk mee praten.

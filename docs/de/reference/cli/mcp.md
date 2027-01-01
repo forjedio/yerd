@@ -64,6 +64,30 @@ sofort erreicht. Sobald eine Sitzung Werkzeuge bereitstellt, prüft sie nicht
 mehr: Das Ausschalten unterbricht laufende Arbeit nicht und gilt für danach
 gestartete Sitzungen.
 
+### Worktree-Werkzeuge {#worktree-tools}
+
+| Werkzeug | Was es tut |
+| --- | --- |
+| `list_worktrees` | Worktrees mit Site, Adresse, Branch, Zustand und Datenbank sowie die Datenbanken, die von entfernten behalten wurden. |
+| `add_worktree` | Einen Worktree anlegen und einrichten. Wartet standardmäßig auf die Einrichtung, bis zu `timeout_seconds` (300, wenn nicht angegeben, höchstens 1800). |
+| `wait_worktree` | Auf eine laufende Einrichtung warten. |
+| `isolate_worktree_database` | Einem Worktree eine eigene Datenbank geben, standardmäßig `empty`. Gibt eine `job_id` zum Abfragen zurück. |
+| `share_worktree_database` | Wieder die Datenbank der Hauptsite verwenden. Die eigene des Worktrees bleibt erhalten. Gibt eine `job_id` zum Abfragen zurück. |
+| `remove_worktree` | Einen Worktree entfernen, den Yerd angelegt hat. |
+
+Läuft die Zeit ab, ist das ein normales Ergebnis, kein Fehler: `provisioned` oder
+`ready` ist dann noch false, und der Agent kann `wait_worktree` aufrufen.
+
+`remove_worktree` ist das **einzige Werkzeug, das Dateien oder eine Datenbank
+löscht**. Es lehnt einen Worktree ab, den Yerd nicht angelegt hat, und nicht
+committete Änderungen, sofern der Agent nicht `force` übergibt. Es behält den
+Branch und behält die Datenbank, sofern der Agent nicht `drop_database` übergibt.
+Eine SQLite-Datei im Ordner wird mit ihm gelöscht.
+
+Die Datenbankmodi `reset` und `reseed`, die eine vorhandene Datenbank ersetzen,
+werden über MCP abgelehnt. Wurde für den Branch eine Datenbank behalten, werden
+dem Agenten `reuse` oder `share` angeboten.
+
 ### Protokollunterstützung {#protocol-support}
 
 | Eintrag | Wert |
@@ -82,4 +106,5 @@ stdio-Client sendet sie.
 ## Siehe auch {#see-also}
 
 - [KI-Agenten](../../guide/ai-agents): den Server aktivieren, die Werkzeugliste und Fehlerbehebung.
+- [Worktrees](./worktree): dieselben Aktionen im Terminal.
 - [Daemon-Steuerung](./daemon): der Daemon, an den jeder Werkzeugaufruf weitergeleitet wird.

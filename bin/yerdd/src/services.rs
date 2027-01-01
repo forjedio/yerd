@@ -1173,7 +1173,8 @@ fn remove_superseded(
 /// also removes its logs and config files. A failed config save there only
 /// warns, keeps the entry and leftover files, and still reports success because
 /// files were already removed; a retry won't clear the entry (the version is
-/// no longer installed), but `yerd service remove <id>` does.
+/// no longer installed), but `yerd service remove <id>` does. Either of the last
+/// version or a purge also clears the engine's worktree database records.
 pub async fn uninstall_service(
     service_id: &str,
     version: &str,
@@ -1224,6 +1225,9 @@ pub async fn uninstall_service(
     match outcome {
         Ok(retained) => {
             after_uninstall(&*def, retained, purge, &state.dirs);
+            if last || purge {
+                crate::db_clone::forget_service(state, def.id()).await;
+            }
             if last && forget_instance(&*def, state).await && purge {
                 if let Err(e) = service_install::remove_service_leftovers(def.id(), &state.dirs) {
                     tracing::warn!(service = def.id(), error = %e,
@@ -3526,6 +3530,41 @@ mod tests {
                 let saved = yerd_config::Config::load(&state.config_path).unwrap();
                 assert!(!saved.services.instances.contains_key(service));
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn uninstalling_the_last_version_or_purging_forgets_worktree_databases() {
+        let owner = crate::db_clone::DatabaseOwner {
+            repo: "/code/shop".to_owned(),
+            branch: "a".to_owned(),
+        };
+        let cases: [(&str, &[&str], bool, bool); 3] = [
+            ("mysql", &["8.4.0"], false, false),
+            ("mysql", &["8.4.0", "9.0.0"], false, true),
+            ("postgres", &["16.0", "17.0"], true, false),
+        ];
+        for (service, installed, purge, kept) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            for version in installed {
+                install_fake(&state.dirs, service, version);
+            }
+            for recorded in [service, "mariadb"] {
+                crate::db_clone::record(&state, recorded, "shop_a", &owner, true)
+                    .await
+                    .unwrap();
+            }
+            let first = installed.first().unwrap();
+            let resp = uninstall_service(service, first, purge, &state).await;
+            assert!(matches!(resp, Response::Ok), "{installed:?}: {resp:?}");
+            let cfg = state.config.lock().await;
+            let left = |service: &str| {
+                let mut records = cfg.worktree_databases.iter();
+                records.any(|record| record.database.service == service)
+            };
+            assert_eq!(left(service), kept, "{installed:?} {purge}");
+            assert!(left("mariadb"));
         }
     }
 

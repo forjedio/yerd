@@ -709,6 +709,31 @@ pub enum Response {
         /// `Response` small; the wire shape is unchanged.
         prefs: Box<yerd_core::ExternalAppPrefs>,
     },
+    /// Reply to [`crate::Request::ListWorktrees`].
+    Worktrees {
+        /// The registered worktrees, in path order.
+        worktrees: Vec<crate::WorktreeInfo>,
+        /// Databases left behind by removed worktrees.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        kept_databases: Vec<crate::KeptWorktreeDatabase>,
+        /// Where new worktrees go.
+        location: crate::WorktreeLocation,
+    },
+    /// Reply to [`crate::Request::WorktreeAdd`] and
+    /// [`crate::Request::WorktreeWait`].
+    WorktreeProvision {
+        /// How far setup got.
+        #[serde(flatten)]
+        provision: Box<crate::WorktreeProvision>,
+    },
+    /// Reply to [`crate::Request::WorktreeRemove`].
+    WorktreeRemoved {
+        /// What happened to its database.
+        database: crate::WorktreeDatabaseOutcome,
+        /// What went wrong after the worktree was removed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        warnings: Vec<String>,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -847,6 +872,9 @@ pub struct SiteEntry {
     /// Omitted when it isn't.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan_port: Option<u16>,
+    /// The git worktree this site serves. Omitted for an ordinary site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<crate::SiteWorktree>,
 }
 
 #[derive(Deserialize)]
@@ -876,6 +904,8 @@ struct SiteEntryWire {
     added_at: Option<u64>,
     #[serde(default)]
     lan_port: Option<u16>,
+    #[serde(default)]
+    worktree: Option<crate::SiteWorktree>,
 }
 
 impl From<SiteEntryWire> for SiteEntry {
@@ -895,6 +925,7 @@ impl From<SiteEntryWire> for SiteEntry {
             framework: w.framework,
             added_at: w.added_at,
             lan_port: w.lan_port,
+            worktree: w.worktree,
         }
     }
 }
@@ -1103,6 +1134,14 @@ pub enum ErrorCode {
     /// TLD's resolver is missing or the old one is still present. Returned
     /// only for [`crate::Request::SetTld`], so older clients never receive it.
     TldElevationRequired,
+    /// A worktree has uncommitted changes. Returned only for
+    /// [`crate::Request::WorktreeRemove`] without `force`, so older clients
+    /// never receive it.
+    WorktreeDirty,
+    /// The requested database mode would replace an existing isolated database;
+    /// the message names the modes that don't. Returned only for the worktree
+    /// requests, so older clients never receive it.
+    DatabaseKept,
     /// Catch-all for daemon-side failures that don't fit a typed code.
     /// Expand this enum rather than overloading `Internal`.
     Internal,
@@ -1196,6 +1235,9 @@ mod variant_name_pinning {
             Response::MigrationCandidates { .. } => {}
             Response::MigrationPlan { .. } => {}
             Response::ExternalApps { .. } => {}
+            Response::Worktrees { .. } => {}
+            Response::WorktreeProvision { .. } => {}
+            Response::WorktreeRemoved { .. } => {}
         }
     }
 
@@ -1220,6 +1262,8 @@ mod variant_name_pinning {
             ErrorCode::ProcessStartFailed => {}
             ErrorCode::ProcessRefused => {}
             ErrorCode::TldElevationRequired => {}
+            ErrorCode::WorktreeDirty => {}
+            ErrorCode::DatabaseKept => {}
             ErrorCode::Internal => {}
         }
     }
@@ -1228,6 +1272,15 @@ mod variant_name_pinning {
     #[allow(clippy::too_many_lines)]
     fn touch_every_variant() {
         pin_response(Response::Pong);
+        pin_response(Response::Worktrees {
+            worktrees: vec![],
+            kept_databases: vec![],
+            location: crate::WorktreeLocation::Inside,
+        });
+        pin_response(Response::WorktreeRemoved {
+            database: crate::WorktreeDatabaseOutcome::None,
+            warnings: vec![],
+        });
         pin_response(Response::Sites { sites: vec![] });
         pin_response(Response::Ok);
         pin_response(Response::Error {
@@ -1782,6 +1835,8 @@ mod variant_name_pinning {
             ErrorCode::ProcessStartFailed,
             ErrorCode::ProcessRefused,
             ErrorCode::TldElevationRequired,
+            ErrorCode::WorktreeDirty,
+            ErrorCode::DatabaseKept,
             ErrorCode::Internal,
         ] {
             pin_code(c);

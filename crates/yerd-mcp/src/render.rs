@@ -52,6 +52,14 @@ fn text_result(text: &str) -> Value {
     })
 }
 
+/// Replaces the daemon's message, which offers people `reset` too. An agent can't
+/// ask for that, so it is told what it can.
+const DATABASE_KEPT: &str = "This would replace an existing database that belongs to this \
+    worktree or was kept for its branch; list_worktrees names it. Pass db `reuse` to use it, or \
+    db `share` to add_worktree (or call share_worktree_database) for the main site's. Starting \
+    it over deletes its data, so only the user can do that, with `yerd worktree setup --db \
+    reset` (daemon error: database_kept)";
+
 fn render_error(tool: &str, code: ErrorCode, message: &str) -> Value {
     if tool == "job_status" && code == ErrorCode::NotFound {
         return tool_error(&format!(
@@ -59,6 +67,9 @@ fn render_error(tool: &str, code: ErrorCode, message: &str) -> Value {
              lost when the daemon restarted. Check the outcome directly instead, e.g. with \
              list_sites or list_php."
         ));
+    }
+    if code == ErrorCode::DatabaseKept {
+        return tool_error(DATABASE_KEPT);
     }
     let code = to_value(&code);
     let code = code.as_str().unwrap_or("error");

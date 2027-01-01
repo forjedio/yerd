@@ -928,3 +928,59 @@ describe("SiteInspector WordPress auto-login", () => {
     expect(wordpressAdminUsers).not.toHaveBeenCalled();
   });
 });
+
+describe("SiteInspector worktrees", () => {
+  const worktreeSite = (info: Partial<NonNullable<SiteEntry["worktree"]>> = {}) =>
+    site({
+      name: "blog-x",
+      document_root: "/srv/blog/blog-x",
+      worktree: { parent: "blog", branch: "feature/x", state: "ready", created_by_yerd: true, ...info },
+    });
+
+  function item(w: VueWrapper, id: string) {
+    return w.find(`[data-testid="${id}"]`);
+  }
+
+  it("offers Add worktree on a Laravel site only", async () => {
+    const w = mountInspector();
+    await item(w, "add-worktree-item").trigger("click");
+    await nextTick();
+    expect(w.emitted("addWorktree")?.[0]).toEqual([site()]);
+    expect(item(w, "inspector-worktree").exists()).toBe(false);
+    expect(item(mountInspector(wpSite()), "add-worktree-item").exists()).toBe(false);
+    expect(item(mountInspector(worktreeSite()), "add-worktree-item").exists()).toBe(false);
+  });
+
+  it("removes a worktree Yerd created as a worktree, never by unlinking it", async () => {
+    const w = mountInspector(worktreeSite());
+    expect(item(w, "inspector-worktree").text()).toContain("feature/x");
+    expect(item(w, "inspector-worktree-foreign").exists()).toBe(false);
+    expect(item(w, "inspector-footer-action").exists()).toBe(false);
+    await item(w, "inspector-remove-worktree").trigger("click");
+    expect(w.emitted("removeWorktree")?.[0]).toEqual([worktreeSite()]);
+  });
+
+  it("disables removal and shows the git command for one Yerd did not create", () => {
+    const w = mountInspector(worktreeSite({ created_by_yerd: false }));
+    expect(item(w, "inspector-remove-worktree").attributes("disabled")).toBeDefined();
+    expect(item(w, "inspector-worktree-foreign").text()).toContain(
+      "git worktree remove /srv/blog/blog-x",
+    );
+    expect(item(w, "inspector-footer-action").exists()).toBe(true);
+  });
+
+  it.each([
+    ["needs_setup", true],
+    ["failed", true],
+    ["pending", false],
+    ["ready", false],
+  ] as const)("offers Set up for %s: %s", async (state, offered) => {
+    const w = mountInspector(worktreeSite({ state }));
+    const setup = item(w, "inspector-worktree-setup");
+    expect(setup.exists()).toBe(offered);
+    expect(item(w, "setup-worktree-item").exists()).toBe(offered);
+    if (!offered) return;
+    await setup.trigger("click");
+    expect(w.emitted("setUpWorktree")).toHaveLength(1);
+  });
+});

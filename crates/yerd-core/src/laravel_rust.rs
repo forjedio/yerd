@@ -12,6 +12,7 @@ use crate::error::CoreError;
 use crate::laravel_app::{managed_server_of, AppFramework};
 use crate::site_process::SiteProcess;
 
+pub use crate::dotenv::set_env_values;
 pub use crate::laravel_app::{
     allocate_port, managed_command, server_command, COLD_BUILD_READY_WINDOW, MIN_IDLE_MINUTES,
     PORT_RANGE,
@@ -115,52 +116,6 @@ pub fn set_database_feature(cargo_toml: &str, feature: &str) -> Option<String> {
         }
     }
     done.then_some(out)
-}
-
-/// `env` with each `(key, value)` written as `KEY=value`: the first active
-/// (not `#` commented) `KEY=` line is replaced, keeping its line ending, and an
-/// absent key is appended on a new line.
-#[must_use]
-pub fn set_env_values(env: &str, pairs: &[(&str, &str)]) -> String {
-    let mut lines: Vec<String> = env.split_inclusive('\n').map(str::to_owned).collect();
-    for (key, value) in pairs {
-        let prefix = format!("{key}=");
-        let found = lines
-            .iter_mut()
-            .find(|line| line.trim_start().starts_with(&prefix));
-        if let Some(line) = found {
-            *line = format!("{key}={value}{}", line_ending(line));
-        } else {
-            append_env_line(&mut lines, &format!("{key}={value}"));
-        }
-    }
-    lines.concat()
-}
-
-fn line_ending(line: &str) -> &'static str {
-    if line.ends_with("\r\n") {
-        "\r\n"
-    } else if line.ends_with('\n') {
-        "\n"
-    } else {
-        ""
-    }
-}
-
-/// Append `entry` as a new line, using CRLF when the file already does and
-/// terminating an unterminated last line first.
-fn append_env_line(lines: &mut Vec<String>, entry: &str) {
-    let newline = if lines.iter().any(|l| l.ends_with("\r\n")) {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    if let Some(last) = lines.last_mut() {
-        if !last.ends_with('\n') {
-            last.push_str(newline);
-        }
-    }
-    lines.push(format!("{entry}{newline}"));
 }
 
 #[cfg(test)]

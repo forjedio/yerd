@@ -33,7 +33,7 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 
 | 键          | TOML 类型            | 含义                                                               | 默认值         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `45`。 | `n/a (required)` |
+| `version`   | 整数                 | 磁盘上的架构版本。**必填**；本版本写入 `46`。 | `n/a (required)` |
 | `tld`       | 字符串               | Yerd 的解析器所服务的 TLD。                                       | `"test"`       |
 | `dns_port`  | 整数（u16）          | 内置 `.test` DNS 应答器使用的回环端口。                           | `1053`         |
 | `update_channel` | 字符串          | 自我更新渠道：`"stable"` 或 `"edge"`。                            | `"stable"`     |
@@ -43,6 +43,8 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 | `lan_setup_port` | 整数（u16）     | 局域网远程设备引导端点使用的端口。                                 | `7073`         |
 | `language`  | 字符串               | CLI 和桌面应用的界面语言：`"en"`、`"fr"`、`"es"`、`"nl"`、`"de"` 或 `"zh"`（[`yerd language`](cli/language)）。 | 根据操作系统区域设置初始化（升级时为 `"en"`） |
 | `db_snapshot_keep` | 整数（u32）   | 每个数据库保留多少个未命名的数据库快照（[`yerd db snapshot keep`](cli/db)）。必须为 1 或更大。 | `10` |
+| `worktree_location` | 字符串        | Yerd 创建 git 工作树的位置：项目 `"inside"`（内部），或作为项目的 `"sibling"`（并列文件夹）。 | `"inside"` |
+| `scanned_repos` | 字符串数组      | Yerd 已经扫描过其工作树的主检出目录。由守护进程维护。 | 空 |
 | `ports`     | 表                   | HTTP / HTTPS 监听端口。                                           | `80` / `443`   |
 | `php`       | 表                   | PHP 默认值、全局 ini 设置、按版本覆盖项和进程池设置。              | 见下文         |
 | `parked`    | 表                   | 托管目录路径。                                                    | 空             |
@@ -76,7 +78,7 @@ Yerd 把所有持久状态保存在一个 TOML 文件中：`yerd.toml`。本页�
 
 ### `version` {#version}
 
-架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `45`，Yerd 总是写入 `version = 45`。较旧的 `version = 1` 到 `version = 44` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
+架构版本。此键是**必填**的：缺少 `version` 是严重错误（`MissingVersion`），非整数或负数的值会被拒绝（`NonIntegerVersion`）。当前架构版本为 `46`，Yerd 总是写入 `version = 46`。较旧的 `version = 1` 到 `version = 45` 文件会在加载时自动向前迁移。见下文的[架构版本](#schema-versioning-and-migration)。
 
 ### `tld` {#tld}
 
@@ -127,6 +129,14 @@ Yerd 的解析器所应答的顶级域名，不带前导点。默认值为 `test
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
 每个数据库保留多少个未命名的[数据库快照](cli/db)。每次 `yerd db snapshot create` 成功后，该数据库超出此数量的最旧的未命名快照会被删除；带名称的快照永远不会被清理。一个值适用于所有数据库。可以用 `yerd db snapshot keep <count>` 或在桌面应用的数据库卡片中设置。在设置之前该键不存在，表示 `10`；`0` 会被拒绝。
+
+### `worktree_location` {#worktree-location}
+
+未给出路径时，Yerd 创建 git 工作树的位置。`"inside"` 把它放在项目文件夹内，即 `<project>/<project>-<branch>`；`"sibling"` 把它放在项目旁边，即 `<project>-<branch>`。现有的工作树会留在原处。该键为默认值 `"inside"` 时不存在。
+
+### `scanned_repos` {#scanned-repos}
+
+Yerd 至少成功读取过一次其工作树的主检出目录。仓库第一次被扫描时已经存在的工作树会被提供服务，但不会被初始化；之后出现的工作树则会被完整初始化。由守护进程维护；你应该不需要编辑它。
 
 ### `[ports]` {#ports}
 
@@ -862,16 +872,47 @@ kind = "system"
 
 与 `[favourites]` 一样，站点键不会与现有站点核对；重命名托管站点时，其编辑器设置会随之迁移。本机未安装的应用不算错误：Yerd 会将其显示为未安装，并回退到下一个选择。格式错误的 `target`（相对路径，或既不是 `.app` 路径也不是 `.desktop` id 的名称）无法通过校验。
 
+### `[worktrees]` {#worktrees}
+
+Yerd 提供服务的 git 工作树（架构 v46），每个工作树一个表，以其文件夹的绝对路径为键。**由守护进程维护**，没有工作树时省略。
+
+| 键 | 含义 |
+| --- | --- |
+| `repo` | 主检出目录的绝对路径。 |
+| `branch` | 上次扫描时检出的分支。 |
+| `domain` | 工作树不带 TLD 的域名，例如 `feature-a.shop`。 |
+| `created` | 该工作树是否由 Yerd 创建。Yerd 只会移除它自己创建的工作树。 |
+| `added` | Yerd 为提供该工作树的站点添加了什么：`link`、`domain`、`primary`、`php`、`node`、`secure`、`web_root`、`processes`。工作树移除时只撤销这些。 |
+| `state` | `adding`、`pending`、`provisioned`、`ready`、`failed`、`needs_setup` 或 `missing`。 |
+| `state_before_missing` | `missing` 的文件夹回来后要恢复到的状态。 |
+| `failure` | 上次初始化失败的原因。 |
+| `service`、`database` | 它使用的独立数据库，两者一起设置。共享父站点的数据库或使用 SQLite 时不存在。 |
+| `db`、`build`、`migrate`、`database_done`、`seed_done` | 未完成的初始化被要求做什么，以及进行到了哪一步。 |
+
+```toml
+[worktrees."/Users/you/code/shop/shop-feature-a"]
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+domain = "feature-a.shop"
+created = true
+added = ["link", "domain", "primary"]
+state = "ready"
+```
+
+### `[[worktree_databases]]` {#worktree-databases}
+
+Yerd 为工作树创建的数据库（架构 v46）：`service`、`name`、`repo`、`branch` 和 `complete`。条目的存续时间比其工作树更长，因此分支回来时可以再次提供保留下来的数据库。Yerd 绝不会删除未在此列出或不是 `complete` 的工作树数据库。**由守护进程维护**，没有条目时省略。
+
 ## 架构版本与迁移 {#schema-versioning-and-migration}
 
-每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `45`。
+每个配置文件都**必须**带有顶层的 `version = N` 键：它是触发向前迁移的唯一依据。当前架构版本为 `46`。
 
 守护进程加载文件时，会根据读到的版本决定处理方式：
 
 ```text
-found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (45)   →  parse directly
-found  < CURRENT (45)   →  walk forward migration steps, then parse
+found  > CURRENT (46)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (46)   →  parse directly
+found  < CURRENT (46)   →  walk forward migration steps, then parse
 ```
 
 由比你正在运行的版本*更新*的 Yerd 写入的文件会被拒绝，而不会被误读。较旧的文件会在常规的反序列化和校验运行之前，逐个版本地原地向前迁移：
@@ -920,6 +961,7 @@ found  < CURRENT (45)   →  walk forward migration steps, then parse
 - **`v42 → v43`** 只是版本号递增：v43 让 `[[linked]]` 条目中的 `php` 变为**可选**，没有它的站点跟随 `[php] default`。现有条目保留其 `php`，仍然保持固定。
 - **`v43 → v44`** 只是版本号递增：v44 在 `[services.<id>]` 条目上**添加**了可选的 `secondary_port` 键（ClickHouse 的原生端口），缺省时表示该类型的默认值。
 - **`v44 → v45`** 只是版本号递增：v45 **添加**了可选的 `[external_apps]` 表（首选编辑器、首选终端以及各站点的编辑器），缺省时为空。
+- **`v45 → v46`** 只是版本号递增：v46 **添加**了 git 工作树：可选的顶层键 `worktree_location` 和 `scanned_repos`、`[worktrees]` 表以及 `[[worktree_databases]]` 数组，它们缺省时都取默认值。
 
 磁盘上的架构版本有意与 IPC 协议版本解耦，两者各自独立演进。
 

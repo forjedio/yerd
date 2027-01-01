@@ -58,6 +58,29 @@ turning the toggle on reaches a running agent immediately. Once a session is
 serving, it stops checking - turning the toggle off does not interrupt work in
 progress, and applies to sessions started afterwards.
 
+### Worktree tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_worktrees` | Worktrees with their site, address, branch, state and database, and the databases kept from removed ones. |
+| `add_worktree` | Create a worktree and set it up. Waits for the setup by default, up to `timeout_seconds` (300 unless given, at most 1800). |
+| `wait_worktree` | Wait for a setup that is running. |
+| `isolate_worktree_database` | Give a worktree its own database, `empty` by default. Returns a `job_id` to poll. |
+| `share_worktree_database` | Use the main site's database again. The worktree's own is kept. Returns a `job_id` to poll. |
+| `remove_worktree` | Remove a worktree Yerd created. |
+
+Running out of time is a normal result, not an error: `provisioned` or `ready` is
+still false, and the agent can call `wait_worktree`.
+
+`remove_worktree` is the **only tool that deletes files or a database**. It
+refuses a worktree Yerd didn't create, and uncommitted changes unless the agent
+passes `force`. It keeps the branch, and keeps the database unless the agent passes `drop_database`.
+A SQLite file in the folder is deleted with it.
+
+The `reset` and `reseed` database modes, which replace an existing database, are
+refused over MCP. When a database was kept for the branch, the agent is offered
+`reuse` or `share`.
+
 ### Protocol support
 
 | Item | Value |
@@ -75,4 +98,5 @@ Yerd offers its newest and the client decides whether to proceed. Batched
 ## See also
 
 - [AI Agents](../../guide/ai-agents) - enabling the server, the tool list, and troubleshooting.
+- [Worktrees](./worktree) - the same actions from a terminal.
 - [Daemon control](./daemon) - the daemon each tool call is forwarded to.

@@ -11,6 +11,10 @@
  * status errors (so App.vue skips its auto-start); `onboarding: true` keeps it
  * unreachable on a never-set-up machine until start_daemon is called.
  *
+ * `worktrees: true` (with `gui`) adds three git worktrees of acme-shop, a kept
+ * database and the worktree commands; without it `list_worktrees` answers as an
+ * older daemon would, so Settings shows no Git worktrees group.
+ *
  * Unanswered commands log `unmocked: <cmd> <args>` at debug level; the harness
  * reports those as warnings.
  *
@@ -250,6 +254,16 @@
   ];
   const createLogs = new Map([["laravel", laravelCreateLog], ["wordpress", wordpressCreateLog], ["go", goCreateLog]]);
   const createLog = createLogs.get(shot.createFramework) ?? rustCreateLog;
+  const worktreeLog = [
+    "$ git worktree add -b feature/reports acme-shop-feature-reports develop",
+    "Preparing worktree (new branch 'feature/reports')",
+    "HEAD is now at 4c1f9a2 Add the order export",
+    "$ composer install --no-interaction",
+    "Installing dependencies from lock file (including require-dev)",
+    "Package operations: 112 installs, 0 updates, 0 removals",
+    "  - Installing laravel/framework (v12.38.1): Extracting archive",
+    "  - Installing pestphp/pest (v4.1.3): Extracting archive",
+  ];
   const viteLog = [
     "> dev",
     "> vite",
@@ -285,6 +299,28 @@
   const NOW_S = Math.floor(NOW / 1000);
   let groups = { order: [], members: {} };
   let tunnels = [];
+  const worktreeParent = "acme-shop";
+  const worktreeFixtures = shot.worktrees ? [
+    {
+      label: "feature-checkout", branch: "feature/checkout", state: "ready", created_by_yerd: true,
+      database: { service: "mysql", name: "acme_shop_feature_checkout" },
+    },
+    { label: "fix-invoice-totals", branch: "fix/invoice-totals", state: "failed", created_by_yerd: true, failure: "Migrating" },
+    {
+      label: "agent-search", branch: "agent/search", state: "needs_setup", created_by_yerd: false,
+      path: "/Users/dev/Code/worktrees/acme-shop-agent-search",
+    },
+  ].map((w) => ({
+    path: `/Users/dev/Sites/${worktreeParent}/${worktreeParent}-${w.label}`, ...w,
+    parent: worktreeParent, site: `${worktreeParent}-${w.label}`, domain: `${w.label}.${worktreeParent}.test`,
+  })) : [];
+  const keptWorktreeDatabases = [
+    { parent: worktreeParent, branch: "feature/search", database: { service: "mysql", name: "acme_shop_feature_search" } },
+  ];
+  let worktreeLocation = "inside";
+  const worktreeSite = ({ site: name, path, domain, label, failure, ...worktree }, i) => site(name, "8.4", "laravel", {
+    document_root: path, primary_domain: domain, added_at: NOW_S - (3 - i) * 3600, worktree,
+  });
   const applyGuiProfile = () => {
     const parkedSite = (name, php, framework, extra = {}) => site(name, php, framework, { kind: "parked", ...extra });
     sites = [
@@ -304,7 +340,8 @@
       site("legacy-app", "7.4", null, { secure: false, document_root: "/Users/dev/Code/legacy-app", added_at: NOW_S - 50 * DAY }),
     ];
     groups = { order: ["Client work"], members: { "acme-shop": "Client work", crm: "Client work", invoicing: "Client work", portal: "Client work" } };
-    report.sites = { parked: 9, linked: 1, secured: 7 };
+    sites.push(...worktreeFixtures.map(worktreeSite));
+    report.sites = { parked: 9, linked: 1 + worktreeFixtures.length, secured: 7 + worktreeFixtures.length };
     report.default_php = "8.4";
     report.php = [
       { version: "7.4", installed_patch: "7.4.33", state: "stopped", pid: null, listen: null, rss_bytes: null, update_available: null },
@@ -678,6 +715,9 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
     if (args?.jobId === "job-tinker") {
       return { type: "job_progress", state: "succeeded", phase: "Done", log: firstPage(args, tinkerLog), next_cursor: tinkerLog.length, error: null };
     }
+    if (args?.jobId === "job-worktree") {
+      return { type: "job_progress", state: "running", phase: "Installing dependencies", log: firstPage(args, worktreeLog), next_cursor: worktreeLog.length, error: null };
+    }
     if (args?.jobId === "job-tool") {
       return { type: "job_progress", state: "running", phase: "Installing", log: firstPage(args, toolLog), next_cursor: toolLog.length, error: null };
     }
@@ -764,6 +804,35 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
       },
     };
   };
+  const listWorktrees = (args) => {
+    if (!shot.worktrees) return { type: "ok" };
+    const listed = worktreeFixtures.filter((w) => !args?.site || w.parent === args.site);
+    return {
+      type: "worktrees",
+      worktrees: listed.map(({ label, ...info }) => info),
+      kept_databases: keptWorktreeDatabases,
+      location: worktreeLocation,
+    };
+  };
+  const worktreeRemove = (args) => {
+    const i = worktreeFixtures.findIndex((w) => w.path === args?.path);
+    const removed = i < 0 ? undefined : worktreeFixtures.splice(i, 1)[0];
+    sites = sites.filter((s) => s.document_root !== args?.path);
+    if (!removed?.database) return { type: "worktree_removed", database: { outcome: "none" } };
+    return { type: "worktree_removed", database: { outcome: args?.dropDatabase ? "dropped" : "kept", database: removed.database } };
+  };
+  const worktreeHandlers = shot.worktrees ? {
+    worktree_add: () => ({ type: "worktree_provision", provisioned: false, ready: false, state: "adding", job_id: "job-worktree" }),
+    worktree_wait: (args) => ({ type: "worktree_provision", provisioned: true, ready: true, state: "ready", path: args?.path }),
+    worktree_setup: () => ({ type: "job_started", job_id: "job-worktree" }),
+    worktree_set_database: () => ({ type: "job_started", job_id: "job-worktree" }),
+    worktree_remove: worktreeRemove,
+    set_worktree_location: (args) => {
+      worktreeLocation = args?.location ?? worktreeLocation;
+      return { type: "ok" };
+    },
+    job_cancel: () => ({ type: "ok" }),
+  } : {};
   const platform = () => "macos";
   const lanSites = shot.lan ? [
     { site: "acme-shop", port: 7400, url: "http://192.168.1.42:7400", listening: true },
@@ -938,6 +1007,8 @@ body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-
     set_autostart_daemon: noReply,
     set_autostart_gui: noReply,
     set_gui_minimized: noReply,
+    list_worktrees: listWorktrees,
+    ...worktreeHandlers,
   }));
   let cbId = 0;
   const callbacks = {};

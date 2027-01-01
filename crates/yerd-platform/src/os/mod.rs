@@ -17,10 +17,11 @@ pub(crate) mod active {
 
     #[cfg(target_os = "linux")]
     pub use super::linux::{
-        LinuxAppLauncher as ActiveAppLauncher, LinuxLibvipsProbe as ActiveLibvipsProbe,
-        LinuxLocaleSource as ActiveLocaleSource, LinuxPaths as ActivePaths,
-        LinuxPortBinder as ActivePortBinder, LinuxPortRedirector as ActivePortRedirector,
-        LinuxProcessTable as ActiveProcessTable, LinuxResolverInstaller as ActiveResolverInstaller,
+        tree_copy_command, LinuxAppLauncher as ActiveAppLauncher,
+        LinuxLibvipsProbe as ActiveLibvipsProbe, LinuxLocaleSource as ActiveLocaleSource,
+        LinuxPaths as ActivePaths, LinuxPortBinder as ActivePortBinder,
+        LinuxPortRedirector as ActivePortRedirector, LinuxProcessTable as ActiveProcessTable,
+        LinuxResolverInstaller as ActiveResolverInstaller,
         LinuxSystemMetrics as ActiveSystemMetrics, LinuxSystemOpener as ActiveSystemOpener,
         LinuxSystemProxySource as ActiveSystemProxySource,
         LinuxTerminalLauncher as ActiveTerminalLauncher, LinuxTrustStore as ActiveTrustStore,
@@ -28,10 +29,11 @@ pub(crate) mod active {
 
     #[cfg(target_os = "macos")]
     pub use super::macos::{
-        MacosAppLauncher as ActiveAppLauncher, MacosLibvipsProbe as ActiveLibvipsProbe,
-        MacosLocaleSource as ActiveLocaleSource, MacosPaths as ActivePaths,
-        MacosPortBinder as ActivePortBinder, MacosPortRedirector as ActivePortRedirector,
-        MacosProcessTable as ActiveProcessTable, MacosResolverInstaller as ActiveResolverInstaller,
+        tree_copy_command, MacosAppLauncher as ActiveAppLauncher,
+        MacosLibvipsProbe as ActiveLibvipsProbe, MacosLocaleSource as ActiveLocaleSource,
+        MacosPaths as ActivePaths, MacosPortBinder as ActivePortBinder,
+        MacosPortRedirector as ActivePortRedirector, MacosProcessTable as ActiveProcessTable,
+        MacosResolverInstaller as ActiveResolverInstaller,
         MacosSystemMetrics as ActiveSystemMetrics, MacosSystemOpener as ActiveSystemOpener,
         MacosSystemProxySource as ActiveSystemProxySource,
         MacosTerminalLauncher as ActiveTerminalLauncher, MacosTrustStore as ActiveTrustStore,
@@ -39,7 +41,8 @@ pub(crate) mod active {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub use super::unsupported::{
-        UnsupportedAppLauncher as ActiveAppLauncher, UnsupportedLibvipsProbe as ActiveLibvipsProbe,
+        tree_copy_command, UnsupportedAppLauncher as ActiveAppLauncher,
+        UnsupportedLibvipsProbe as ActiveLibvipsProbe,
         UnsupportedLocaleSource as ActiveLocaleSource, UnsupportedPaths as ActivePaths,
         UnsupportedPortBinder as ActivePortBinder,
         UnsupportedPortRedirector as ActivePortRedirector,

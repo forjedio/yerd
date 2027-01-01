@@ -357,7 +357,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 46\n"));
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 46\n"));
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 45\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 46\n"));
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 45\n"));
+    assert!(s.starts_with("version = 46\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -401,7 +401,7 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 45\n"));
+    assert!(s.starts_with("version = 46\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
 }
 
@@ -413,7 +413,7 @@ fn v40_config_migrates_to_v41_with_no_web_tools() {
     assert_eq!(migrated, Config::from_toml(&v41).unwrap());
     assert!(migrated.web_tools.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 45\n"));
+    assert!(s.starts_with("version = 46\n"));
     assert!(!s.contains("web_tools"), "got: {s}");
 }
 
@@ -471,7 +471,7 @@ fn v41_config_migrates_to_v42_with_no_lan_ports() {
     assert_eq!(migrated, Config::from_toml(&v42).unwrap());
     assert!(migrated.lan_ports.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 45\n"));
+    assert!(s.starts_with("version = 46\n"));
     assert!(!s.contains("lan_ports"), "got: {s}");
 }
 
@@ -481,8 +481,154 @@ fn v44_config_migrates_to_v45_with_empty_external_apps() {
     let migrated = Config::from_toml(v44).unwrap();
     assert!(migrated.external_apps.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 45\n"));
+    assert!(s.starts_with("version = 46\n"));
     assert!(!s.contains("external_apps"), "got: {s}");
+}
+
+#[test]
+fn v45_config_migrates_to_v46_with_no_worktrees() {
+    let v45 = "version = 45\ntld = \"test\"\n";
+    let migrated = Config::from_toml(v45).unwrap();
+    assert_eq!(migrated, Config::from_toml("version = 46\n").unwrap());
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 46\n"));
+    for key in ["worktree", "scanned_repos"] {
+        assert!(!s.contains(key), "{key}: {s}");
+    }
+}
+
+#[test]
+fn worktrees_round_trip() {
+    use yerd_config::{WorktreeDatabase, WorktreeDatabaseRef, WorktreeEntry, WorktreeRequest};
+    use yerd_core::worktree::deps::WorktreeBuild;
+    use yerd_core::worktree::plan::WorktreeDbMode;
+    use yerd_core::worktree::{WorktreeAddition, WorktreeLocation, WorktreeState};
+
+    let database = WorktreeDatabaseRef {
+        service: "mysql".to_owned(),
+        name: "shop_feature_a".to_owned(),
+    };
+    let ready = WorktreeEntry {
+        repo: "/code/shop".to_owned(),
+        branch: "feature/a".to_owned(),
+        domain: yerd_core::Domain::parse_subpart("feature-a.shop").unwrap(),
+        created: true,
+        added: [WorktreeAddition::Link, WorktreeAddition::Domain].into(),
+        state: WorktreeState::Ready,
+        state_before_missing: None,
+        failure: None,
+        database: Some(database.clone()),
+        request: WorktreeRequest::default(),
+    };
+    let unfinished = WorktreeEntry {
+        created: false,
+        added: [].into(),
+        state: WorktreeState::Missing,
+        state_before_missing: Some(WorktreeState::Failed),
+        failure: Some("interrupted".to_owned()),
+        database: None,
+        request: WorktreeRequest {
+            db: Some(WorktreeDbMode::CloneBranch("feature/a".to_owned())),
+            build: Some(WorktreeBuild::Script("prod".to_owned())),
+            migrate: Some(false),
+            database_done: true,
+            seed_done: true,
+        },
+        ..ready.clone()
+    };
+    let mut config = Config::default();
+    config.worktree_location = WorktreeLocation::Sibling;
+    config.scanned_repos.insert("/code/shop".to_owned());
+    config
+        .worktrees
+        .insert("/code/shop/shop-feature-a".to_owned(), ready);
+    config
+        .worktrees
+        .insert("/code/shop b".to_owned(), unfinished);
+    config.worktree_databases.push(WorktreeDatabase {
+        database,
+        repo: "/code/shop".to_owned(),
+        branch: "feature/a".to_owned(),
+        complete: true,
+    });
+    let s = config.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&s).unwrap(), config, "{s}");
+}
+
+#[test]
+fn worktree_validation_table() {
+    use yerd_config::ValidateErrorReason as R;
+    let entry = |extra: &str| {
+        format!("[worktrees.\"/w\"]\nrepo = \"/r\"\nbranch = \"a\"\nstate = \"ready\"\n{extra}")
+    };
+    let record = |service: &str, name: &str| {
+        format!(
+            "[[worktree_databases]]\nservice = \"{service}\"\nname = \"{name}\"\nrepo = \"/r\"\nbranch = \"a\"\n"
+        )
+    };
+    let cases = [
+        (
+            "scanned_repos = [\"shop\"]\n".to_owned(),
+            R::WorktreePathNotAbsolute,
+        ),
+        (
+            entry("domain = \"a.shop\"\n").replace("\"/w\"", "\"w\""),
+            R::WorktreePathNotAbsolute,
+        ),
+        (
+            entry("domain = \"a.shop\"\n").replace("\"/r\"", "\"r\""),
+            R::WorktreePathNotAbsolute,
+        ),
+        (entry("domain = \"*.shop\"\n"), R::WorktreeWildcardDomain),
+        (
+            entry("domain = \"a.shop\"\nservice = \"mysql\"\n"),
+            R::WorktreeDatabaseIncomplete,
+        ),
+        (
+            entry("domain = \"a.shop\"\nservice = \"mysql\"\ndatabase = \"\"\n"),
+            R::WorktreeDatabaseIncomplete,
+        ),
+        (record("mysql", ""), R::WorktreeDatabaseUnnamed),
+        (
+            format!("{}{}", record("mysql", "x"), record("mysql", "x")),
+            R::WorktreeDatabaseDuplicate,
+        ),
+    ];
+    for (body, want) in cases {
+        match Config::from_toml(&format!("version = 46\n{body}")) {
+            Err(yerd_config::ConfigError::Validate { reason }) => {
+                assert_eq!(reason, want, "{body}");
+            }
+            other => panic!("expected {want:?} for {body}, got {other:?}"),
+        }
+    }
+    for body in [
+        entry("domain = \"a.shop\"\ndb = \"drop\"\n"),
+        entry("domain = \"a.shop\"\nbuild = \"script:deploy\"\n"),
+        entry("domain = \"a shop\"\n"),
+    ] {
+        assert!(
+            matches!(
+                Config::from_toml(&format!("version = 46\n{body}")),
+                Err(yerd_config::ConfigError::Core(_))
+            ),
+            "{body}"
+        );
+    }
+    assert!(matches!(
+        Config::from_toml(&format!(
+            "version = 46\n{}",
+            entry("domain = \"a.shop\"\nport = 1\n")
+        )),
+        Err(yerd_config::ConfigError::Parse(_))
+    ));
+}
+
+#[test]
+fn worktree_database_without_complete_is_incomplete() {
+    let src = "version = 46\n[[worktree_databases]]\nservice = \"mysql\"\nname = \"x\"\nrepo = \"/r\"\nbranch = \"a\"\n";
+    let c = Config::from_toml(src).unwrap();
+    assert!(!c.worktree_databases[0].complete);
 }
 
 #[test]

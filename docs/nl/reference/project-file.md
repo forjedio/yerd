@@ -59,6 +59,7 @@ de eigen mapnaam.
 | `[services]` | tabel, engine = versie | De engine is een van `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. De versie is `"*"` of een prefix met punten zoals `"8.4"`. | Zie [Serviceversies](#service-versions). | Niet opgeslagen. |
 | `idle_timeout` | integer | Minuten, minimaal 1. | Stelt de inactiviteitstimeout van de [processen](../guide/site-processes) van de site in. Zonder deze sleutel blijft die ongemoeid. | `yerd processes settings --idle-timeout <MINUTES>` stelt hem in; `--idle-timeout default` verwijdert hem. |
 | `[[processes]]` | array van tabellen | Zie [Processen](#processes). | Voegt elk proces toe of werkt het bij nadat je de commando's hebt bevestigd, en zet ze daarna in de volgorde van het bestand, omdat `run`-processen in die volgorde draaien. Processen die de site heeft maar het bestand niet, blijven ongemoeid en komen erna. | Niet opgeslagen. Exporteren behoudt de processen die al in het bestand staan en voegt die van de site zelf niet toe. |
+| `[worktrees]` | tabel | Zie [Worktrees](#worktrees). | Niet toegepast. Yerd leest het uit de hoofdcheckout als het een git-worktree van het project inricht. | Niet opgeslagen. |
 
 De laatste kolom noemt de commando's (of dezelfde wijziging in de desktop-app) die
 de sleutel opslaan in [`.yerd.local.toml`](#local-overrides). Ze wijzigen
@@ -150,6 +151,37 @@ en bij elke wijziging (een commando, een flag, de volgorde) wel. Weiger je, of
 voer je `yerd init` uit zonder terminal, dan wordt de rest van het bestand
 toegepast en worden de processen met een waarschuwing overgeslagen.
 
+### Worktrees {#worktrees}
+
+`[worktrees]` zegt wat een nieuwe git-worktree van het project krijgt naast zijn
+eigen checkout. Yerd leest het alleen uit de `.yerd.toml` van de hoofdcheckout.
+
+```toml
+[worktrees]
+include = ["auth.json", "storage/keys"]
+
+[worktrees.env]
+SESSION_DOMAIN = ".{{domain}}"
+```
+
+| Sleutel | Type | Validatie | Betekenis |
+| --- | --- | --- | --- |
+| `include` | array van strings | Paden relatief aan de hoofdmap van het project die erbinnen blijven, en niet `.git`, `vendor` of `node_modules`. | Bestanden en mappen die git negeert en die uit de hoofdcheckout worden gekopieerd. |
+| `[worktrees.env]` | tabel, variabele = waarde | Een geldige variabelenaam, en een waarde van één regel zonder andere placeholders dan die hieronder. | Waarden die in de `.env` van de worktree worden geschreven. |
+
+Waarden kunnen deze placeholders gebruiken, hier getoond voor de branch `feature/a` van `shop.test`:
+
+| Placeholder | Wordt | Voorbeeld |
+| --- | --- | --- |
+| <code v-pre>{{domain}}</code> | Het domein van de worktree. | `feature-a.shop.test` |
+| <code v-pre>{{scheme}}</code> | `http` of `https`. | `https` |
+| <code v-pre>{{branch}}</code> | De branch zoals hij in het domein staat. | `feature-a` |
+| <code v-pre>{{parent}}</code> | De naam van de hoofdsite. | `shop` |
+| <code v-pre>{{site}}</code> | Het domein van de worktree met `_` tussen de delen, veilig in een databasenaam. | `feature_a_shop_test` |
+
+Een `.yerd.toml` in een worktree geldt daar ook, behalve `name`, `domains` en
+`processes`, die bij de hoofdsite horen.
+
 ### Extensies {#extensions}
 
 Modulenamen worden hoofdletterongevoelig vergeleken, met spaties als `_` en
@@ -178,6 +210,8 @@ nooit zowel `php` als `removed.php`:
 ```toml
 # Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
 # These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+db_isolated = true
 
 php = "8.3"
 secure = false
@@ -209,6 +243,7 @@ als uitgangspunt:
 | `php`, `node`, `idle_timeout` | De lokale waarde wordt gebruikt. | Genegeerd, dus toepassen laat de waarde van de site ongemoeid. |
 | `secure` | De lokale waarde wordt gebruikt. | Kan niet worden verwijderd. |
 | `domains` | Toegevoegd aan de gecommitte domeinen. | Weggelaten. |
+| `db_isolated` | De checkout is een git-worktree met een eigen database. Yerd schrijft dit; stel het niet met de hand in. | Kan niet worden verwijderd. |
 | `[headers]` | Toegevoegd, of vervangt de gecommitte header met die naam (hoofdletters maken niet uit). | Weggelaten. |
 | `[proxy_rules]` | Toegevoegd, of vervangt de gecommitte regel voor die prefix. | Weggelaten. |
 
@@ -221,8 +256,8 @@ als uitgangspunt:
   Ze haalt het niet van een site af die het al heeft.
 
 Elke andere sleutel is een fout die de sleutel noemt, zowel op het hoogste niveau
-als onder `[removed]`. Dat geldt ook voor `name`, `extensions`, `services`
-en `processes`, die alleen `.yerd.toml` kan instellen. Het lokale
+als onder `[removed]`. Dat geldt ook voor `name`, `extensions`, `services`,
+`processes` en `worktrees`, die alleen `.yerd.toml` kan instellen. Het lokale
 bestand kan dus geen [proces](#processes) toevoegen of wijzigen, en het heeft geen
 invloed op de bevestiging.
 
@@ -239,7 +274,7 @@ desktop-app. Elke keer wordt het hele bestand op dezelfde manier opgebouwd:
 - de headercommentaar van twee regels;
 - `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
   die volgorde;
-- daarna de tabellen `[headers]`, `[proxy_rules]` en `[services]`, en als laatste
+- daarna de tabellen `[headers]`, `[proxy_rules]`, `[services]` en `[worktrees]`, en als laatste
   de `[[processes]]`-tabellen, in hun opgegeven volgorde;
 - arrays en tabelsleutels gesorteerd, en lege sleutels en tabellen weggelaten.
 

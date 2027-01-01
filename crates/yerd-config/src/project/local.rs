@@ -3,8 +3,9 @@
 //! Yerd writes per-site changes here instead of into the committed file. It
 //! holds only what differs on this machine: values that win over the committed
 //! ones, plus a `[removed]` table naming committed entries that stay off here.
-//! It covers the seven settings Yerd writes back and nothing else, so it cannot
-//! declare `[[processes]]` or affect their trust digest.
+//! It covers the seven settings Yerd writes back and, in a git worktree, whether
+//! the database is isolated. Nothing else is allowed, so it cannot declare
+//! `[[processes]]` or affect their trust digest.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -13,7 +14,10 @@ use std::path::Path;
 use serde::Deserialize;
 use yerd_core::{Domain, PhpVersion, ProxyRule, ResponseHeader};
 
-use super::{array, check_domain_for_tld, invalid, normalise_prefix, ProjectFile, SyncDelta, Wire};
+use super::{
+    array, check_domain_for_tld, invalid, normalise_prefix, ProjectFile, SyncDelta, Wire,
+    WorktreeSettingsWire,
+};
 use crate::error::ProjectError;
 
 /// The local overrides file's name, beside [`crate::PROJECT_FILE_NAME`].
@@ -42,6 +46,9 @@ pub struct LocalFile {
     pub headers: Vec<ResponseHeader>,
     /// Path rules added to the committed ones, or replacing the same prefix.
     pub proxy_rules: Vec<ProxyRule>,
+    /// Whether this checkout, a git worktree, has its own database. Written by
+    /// Yerd and not part of the committed file.
+    pub db_isolated: bool,
     /// Committed entries that do not apply here.
     pub removed: Removed,
 }
@@ -78,6 +85,8 @@ struct LocalWire {
     headers: BTreeMap<String, String>,
     #[serde(default)]
     proxy_rules: BTreeMap<String, String>,
+    #[serde(default)]
+    db_isolated: bool,
     #[serde(default)]
     removed: RemovedWire,
 }
@@ -129,6 +138,7 @@ impl LocalFile {
             services: BTreeMap::new(),
             idle_timeout: wire.idle_timeout,
             processes: Vec::new(),
+            worktrees: WorktreeSettingsWire::default(),
         })?;
         let removed = Removed {
             php: wire.removed.php,
@@ -156,6 +166,7 @@ impl LocalFile {
             idle_timeout: values.idle_timeout,
             headers: values.headers,
             proxy_rules: values.proxy_rules,
+            db_isolated: wire.db_isolated,
             removed,
         };
         file.canonicalise();
@@ -210,14 +221,19 @@ impl LocalFile {
             .map_err(as_local)
     }
 
-    /// Renders the file: a two-line header comment, the values in `.yerd.toml`
-    /// order, then `[removed]`. Deterministic for equal values.
+    /// Renders the file: a two-line header comment, `db_isolated`, the values in
+    /// `.yerd.toml` order, then `[removed]`. Deterministic for equal values.
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut canonical = self.clone();
         canonical.canonicalise();
         format!(
-            "{LOCAL_HEADER_COMMENT}{}{}",
+            "{LOCAL_HEADER_COMMENT}{}{}{}",
+            if canonical.db_isolated {
+                "\ndb_isolated = true\n"
+            } else {
+                ""
+            },
             canonical.values().render_body(),
             canonical.removed.render()
         )
@@ -530,6 +546,7 @@ mod tests {
             ("extensions = [\"redis\"]", "extensions"),
             ("[services]\nmysql = \"8.4\"", "services"),
             ("[[processes]]\nname = \"a\"\ncommand = \"x\"", "processes"),
+            ("[worktrees]\ninclude = [\"a\"]", "worktrees"),
             ("colour = \"blue\"", "colour"),
             ("[removed]\nsecure = true", "secure"),
             ("[removed]\nname = true", "name"),
@@ -562,6 +579,19 @@ mod tests {
     fn empty_file_renders_only_its_header() {
         assert_eq!(local(""), LocalFile::default());
         assert_eq!(LocalFile::default().to_toml(), LOCAL_HEADER_COMMENT);
+    }
+
+    #[test]
+    fn db_isolated_renders_above_every_table_and_is_not_merged() {
+        let file = local("db_isolated = true\n[headers]\nX-A = \"1\"");
+        assert_eq!(
+            file.to_toml(),
+            format!("{LOCAL_HEADER_COMMENT}\ndb_isolated = true\n\n[headers]\nX-A = \"1\"\n")
+        );
+        assert_eq!(
+            committed().with_local(&local("db_isolated = true")),
+            committed()
+        );
     }
 
     #[test]
@@ -747,6 +777,12 @@ mod tests {
                     "",
                 ),
                 case("php same", "", SyncDelta::Php(php("8.4")), ""),
+                case(
+                    "the worktree database marker survives",
+                    "db_isolated = true",
+                    SyncDelta::Php(php("8.3")),
+                    "db_isolated = true\nphp = \"8.3\"",
+                ),
                 case(
                     "php set after a clear",
                     "[removed]\nphp = true",

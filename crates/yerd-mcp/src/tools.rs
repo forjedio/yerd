@@ -10,6 +10,14 @@
 //! typically added itself, and the daemon already refuses to remove a site's
 //! last domain.
 //!
+//! `remove_worktree` is the one destructive exception. Agents work in worktrees
+//! they made themselves, and leaving those behind is the larger harm. The daemon
+//! keeps it narrow: only a worktree Yerd created can be removed, uncommitted
+//! changes are refused without `force`, the branch is always kept, and the
+//! database is dropped only on request and only if Yerd created it for that
+//! worktree. Starting a kept database over (`reset`, `reseed`) is not offered,
+//! so an agent can't empty one by re-adding a branch.
+//!
 //! Starting and restarting services and site processes is included: it only
 //! runs what Yerd would run on its own, and a restart is recoverable. `manual`
 //! site processes are the exception: they are arbitrary user commands such as a
@@ -39,7 +47,10 @@ use std::str::FromStr;
 
 use serde_json::{json, Value};
 use yerd_core::{PhpVersion, XdebugMode, XdebugStart};
-use yerd_ipc::{InsightsRange, InsightsSort, Request};
+use yerd_ipc::{
+    InsightsRange, InsightsSort, Request, WorktreeAddSpec, WorktreeBuild, WorktreeDbMode,
+    DEFAULT_WORKTREE_TIMEOUT_SECONDS,
+};
 
 use crate::ArgError;
 
@@ -109,6 +120,30 @@ const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "list_proxies",
         description: "List whole-host proxies and path-prefix proxy rules.",
+    },
+    ToolDef {
+        name: "list_worktrees",
+        description: "List the git worktrees Yerd serves with their domain, parent site, branch, setup state and database, and the databases kept from removed ones.",
+    },
+    ToolDef {
+        name: "add_worktree",
+        description: "Create a git worktree of a Laravel site and serve it as its own site at <branch>.<site>.<tld>, with its .env, dependencies, database and build set up; a reply with ready false is not an error, so follow its note.",
+    },
+    ToolDef {
+        name: "remove_worktree",
+        description: "Delete a worktree Yerd created, its folder and any SQLite file in it included, and stop serving it; its branch is kept, and so is its database unless drop_database is true.",
+    },
+    ToolDef {
+        name: "wait_worktree",
+        description: "Wait until a worktree is set up, also one made with plain git worktree add; running out of time is not an error.",
+    },
+    ToolDef {
+        name: "isolate_worktree_database",
+        description: "Give a worktree its own database (background job: poll job_status with the returned job_id).",
+    },
+    ToolDef {
+        name: "share_worktree_database",
+        description: "Point a worktree back at the main site's database, keeping its own (background job: poll job_status with the returned job_id).",
     },
     ToolDef {
         name: "list_php",
@@ -326,6 +361,27 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
             prefix: req_str(args, "prefix")?,
         },
         "list_proxies" => Request::ListProxies,
+        "list_worktrees" => Request::ListWorktrees {
+            site: opt_str(args, "site")?,
+        },
+        "add_worktree" => Request::WorktreeAdd {
+            spec: Box::new(add_worktree_spec(args)?),
+        },
+        "remove_worktree" => Request::WorktreeRemove {
+            path: PathBuf::from(req_str(args, "path")?),
+            force: opt_bool(args, "force", false)?,
+            drop_database: opt_bool(args, "drop_database", false)?,
+        },
+        "wait_worktree" => Request::WorktreeWait {
+            path: PathBuf::from(req_str(args, "path")?),
+            timeout_seconds: worktree_timeout(args)?,
+        },
+        "isolate_worktree_database" => isolate_worktree_request(args)?,
+        "share_worktree_database" => Request::WorktreeSetDatabase {
+            path: PathBuf::from(req_str(args, "path")?),
+            db: WorktreeDbMode::Share,
+            migrate: None,
+        },
         "list_php" => Request::ListPhp,
         "list_available_php" => Request::AvailablePhp,
         "install_php" => Request::InstallPhpStreamed {
@@ -430,6 +486,144 @@ const INSIGHTS_RANGES: &[(&str, InsightsRange)] = &[
     ("24h", InsightsRange::OneDay),
 ];
 
+/// The longest a worktree tool holds its reply, the daemon's own cap.
+const MAX_WORKTREE_TIMEOUT: u32 = 1800;
+/// The database modes an agent may ask for, for error messages and the schema.
+const WORKTREE_DB_MODES: &str = "auto, empty, clone-main, clone-<branch>, reuse";
+
+/// What `add_worktree` creates. `db` stays unset when it isn't given, so the
+/// daemon can tell a default from a choice.
+fn add_worktree_spec(args: &Value) -> Result<WorktreeAddSpec, ArgError> {
+    let branch = opt_ref(args, "branch")?;
+    let base = opt_ref(args, "base")?;
+    let git_args = opt_strings(args, "git_args")?;
+    if branch.is_none() && git_args.is_empty() {
+        return Err(ArgError::NeedsOneOf("`branch` or `git_args`"));
+    }
+    let extra = if branch.is_some() { "branch" } else { "base" };
+    if !git_args.is_empty() && (branch.is_some() || base.is_some()) {
+        return Err(ArgError::Invalid {
+            name: "git_args",
+            reason: format!("it can't be combined with `{extra}`"),
+        });
+    }
+    if yerd_core::worktree::git::overwrites(&git_args) {
+        return Err(ArgError::Invalid {
+            name: "git_args",
+            reason: "-B, -f and --force can discard work, so only the user can use them, with \
+                     `yerd worktree add`"
+                .to_owned(),
+        });
+    }
+    Ok(WorktreeAddSpec {
+        site: req_str(args, "site")?,
+        branch,
+        base,
+        git_args,
+        build: opt_worktree_build(args)?,
+        db: opt_worktree_db(args)?,
+        migrate: opt_bool(args, "migrate", true)?,
+        wait: opt_bool(args, "wait", true)?,
+        timeout_seconds: worktree_timeout(args)?,
+    })
+}
+
+/// What to build. A `worker:` is refused, because it starts a site process even
+/// when that is `manual`, which agents may not do.
+fn opt_worktree_build(args: &Value) -> Result<WorktreeBuild, ArgError> {
+    match opt_parsed(args, "build")? {
+        Some(WorktreeBuild::Worker(_)) => Err(ArgError::Invalid {
+            name: "build",
+            reason: "a worker can be any command, so only the user can start one this way, with \
+                     `yerd worktree setup --build`"
+                .to_owned(),
+        }),
+        build => Ok(build.unwrap_or(WorktreeBuild::Auto)),
+    }
+}
+
+/// `isolate_worktree_database`, which refuses `share`: that has its own tool.
+fn isolate_worktree_request(args: &Value) -> Result<Request, ArgError> {
+    let db = opt_worktree_db(args)?.unwrap_or(WorktreeDbMode::Empty);
+    if db == WorktreeDbMode::Share {
+        return Err(ArgError::NotAllowed {
+            name: "db",
+            allowed: WORKTREE_DB_MODES.to_owned(),
+        });
+    }
+    Ok(Request::WorktreeSetDatabase {
+        path: PathBuf::from(req_str(args, "path")?),
+        db,
+        migrate: maybe_bool(args, "migrate")?,
+    })
+}
+
+fn worktree_timeout(args: &Value) -> Result<u32, ArgError> {
+    bounded_u32(
+        args,
+        "timeout_seconds",
+        DEFAULT_WORKTREE_TIMEOUT_SECONDS,
+        MAX_WORKTREE_TIMEOUT,
+    )
+}
+
+/// An optional database mode. The ones that replace a database that may hold
+/// data are refused here, so they never reach the daemon from an agent.
+fn opt_worktree_db(args: &Value) -> Result<Option<WorktreeDbMode>, ArgError> {
+    let mode = opt_parsed(args, "db")?;
+    if matches!(mode, Some(WorktreeDbMode::Reset | WorktreeDbMode::Reseed)) {
+        return Err(ArgError::Invalid {
+            name: "db",
+            reason: "it replaces what the database holds, so only the user can ask for it, with \
+                     `yerd worktree setup --db`"
+                .to_owned(),
+        });
+    }
+    Ok(mode)
+}
+
+/// An optional git ref. One starting with `-` would be read as an option.
+fn opt_ref(args: &Value, name: &'static str) -> Result<Option<String>, ArgError> {
+    let value = opt_str(args, name)?;
+    if value.as_ref().is_some_and(|value| value.starts_with('-')) {
+        return Err(ArgError::Invalid {
+            name,
+            reason: "it must not start with `-`".to_owned(),
+        });
+    }
+    Ok(value)
+}
+
+fn opt_parsed<T>(args: &Value, name: &'static str) -> Result<Option<T>, ArgError>
+where
+    T: FromStr,
+    T::Err: std::fmt::Display,
+{
+    opt_str(args, name)?
+        .map(|value| {
+            value.parse().map_err(|e: T::Err| ArgError::Invalid {
+                name,
+                reason: e.to_string(),
+            })
+        })
+        .transpose()
+}
+
+fn opt_strings(args: &Value, name: &'static str) -> Result<Vec<String>, ArgError> {
+    let expected = || ArgError::Type {
+        name,
+        expected: "an array of strings",
+    };
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or_else(expected))
+            .collect(),
+        Some(_) => Err(expected()),
+    }
+}
+
 /// `read_logs` maps to one of three log requests, chosen by `source`. Each
 /// source needs its own identifying arguments; the others are ignored.
 fn read_logs_request(args: &Value) -> Result<Request, ArgError> {
@@ -478,6 +672,8 @@ fn annotations_for(name: &str) -> Value {
         "list_sites",
         "list_parked",
         "list_proxies",
+        "list_worktrees",
+        "wait_worktree",
         "list_php",
         "list_available_php",
         "list_services",
@@ -500,6 +696,7 @@ fn annotations_for(name: &str) -> Value {
         "add_domain",
         "add_proxy",
         "add_proxy_rule",
+        "add_worktree",
         "install_php",
         "create_database",
         "start_service",
@@ -519,6 +716,7 @@ fn annotations_for(name: &str) -> Value {
     ];
     const OPEN_WORLD: &[&str] = &[
         "create_site",
+        "add_worktree",
         "list_available_php",
         "install_php",
         "set_xdebug",
@@ -786,6 +984,55 @@ fn schema_for(name: &str) -> Value {
             ],
             &["site"],
         ),
+        "list_worktrees" => schema(
+            &[("site", string_prop("Only this site's worktrees"))],
+            &[],
+        ),
+        "add_worktree" => schema(
+            &[
+                ("site", string_prop("The Laravel site served from the repository's main checkout")),
+                ("branch", string_prop("Branch to check out, created when it doesn't exist; required unless git_args is given")),
+                ("base", string_prop("What a new branch starts from (default: the main checkout's HEAD)")),
+                ("git_args", json!({
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Arguments for git worktree add instead of branch and base; a path must be absolute and may be left out; -B, -f and --force are refused",
+                })),
+                ("build", string_prop("What to build: auto (default), skip or script:<name>")),
+                ("db", string_prop("Database: share (default: the main site's), auto, empty, clone-main, clone-<branch> or reuse (the one kept for this branch)")),
+                ("migrate", bool_prop("Run migrations on the worktree's own database (default true)")),
+                ("wait", bool_prop("Wait until setup ends or timeout_seconds passes (default true); when false, use wait_worktree or job_status later")),
+                ("timeout_seconds", bounded_int_prop("Longest to wait, in seconds (default 300)", MAX_WORKTREE_TIMEOUT)),
+            ],
+            &["site"],
+        ),
+        "remove_worktree" => schema(
+            &[
+                ("path", string_prop("The worktree's absolute folder, from list_worktrees")),
+                ("force", bool_prop("Discard uncommitted changes, which are otherwise refused (default false)")),
+                ("drop_database", bool_prop("Also drop the worktree's own database, if Yerd created it (default false)")),
+            ],
+            &["path"],
+        ),
+        "wait_worktree" => schema(
+            &[
+                ("path", string_prop("The worktree's absolute folder")),
+                ("timeout_seconds", bounded_int_prop("Longest to wait, in seconds (default 300)", MAX_WORKTREE_TIMEOUT)),
+            ],
+            &["path"],
+        ),
+        "isolate_worktree_database" => schema(
+            &[
+                ("path", string_prop("The worktree's absolute folder, from list_worktrees")),
+                ("db", string_prop("What it starts with: empty (default), clone-main, clone-<branch>, auto or reuse (the one kept for this branch)")),
+                ("migrate", bool_prop("Run migrations on it")),
+            ],
+            &["path"],
+        ),
+        "share_worktree_database" => schema(
+            &[("path", string_prop("The worktree's absolute folder, from list_worktrees"))],
+            &["path"],
+        ),
         "get_insights_request" => schema(
             &[
                 ("site", string_prop("Site name")),
@@ -796,7 +1043,7 @@ fn schema_for(name: &str) -> Value {
         ),
         "job_status" => schema(
             &[
-                ("job_id", string_prop("Job id returned by create_site, install_php or snapshot_database")),
+                ("job_id", string_prop("Job id returned by create_site, install_php, snapshot_database or a worktree tool")),
                 ("cursor", int_prop("Log cursor: pass the next_cursor from the previous poll to get only new lines (default 0)")),
             ],
             &["job_id"],

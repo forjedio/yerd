@@ -69,6 +69,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v42_to_v43,
     migrate_v43_to_v44,
     migrate_v44_to_v45,
+    migrate_v45_to_v46,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -454,6 +455,13 @@ fn migrate_v44_to_v45(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 45)
 }
 
+/// `v45 → v46`: bump the version. v46 added the optional `worktree_location`,
+/// `scanned_repos`, `[worktrees]` and `[[worktree_databases]]`, all empty or
+/// default when absent.
+fn migrate_v45_to_v46(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 46)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -523,7 +531,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 45);
+        assert_eq!(crate::CURRENT_VERSION, 46);
     }
 
     #[test]
@@ -736,6 +744,15 @@ mod tests {
         migrate_v44_to_v45(&mut v).unwrap();
         assert_eq!(read_version(&v).unwrap(), 45);
         assert_eq!(v["php"]["default"].as_str(), Some("8.4"));
+    }
+
+    #[test]
+    fn v45_to_v46_is_a_bare_version_bump() {
+        let mut v: Value = toml::from_str("version = 45\n[php]\ndefault = \"8.4\"\n").unwrap();
+        migrate_v45_to_v46(&mut v).unwrap();
+        assert_eq!(read_version(&v).unwrap(), 46);
+        assert_eq!(v["php"]["default"].as_str(), Some("8.4"));
+        assert_eq!(v.as_table().unwrap().len(), 2);
     }
 
     #[test]

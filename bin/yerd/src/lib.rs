@@ -50,6 +50,7 @@ pub mod tinker_cmd;
 pub mod tool_shim;
 pub mod transport;
 pub mod uninstall;
+pub mod worktree_cmd;
 #[cfg(unix)]
 pub mod wp_shim;
 
@@ -190,6 +191,7 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
             action: crate::cli::HeaderAction::List { site: Some(site) },
         } => run_header_list(site, cli.json).await,
         Command::Processes { action } => processes_cmd::run(action, cli.json).await,
+        Command::Worktree { action } => Box::pin(worktree_cmd::run(action, cli.json)).await,
         Command::Adminer { action } => {
             adminer_cmd::run(action, cli.json, &yerd_platform::ActiveSystemOpener::new()).await
         }

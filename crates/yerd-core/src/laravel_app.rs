@@ -96,7 +96,18 @@ pub const MIN_IDLE_MINUTES: u32 = 30;
 /// busy by `is_free`. `None` when the range is exhausted.
 #[must_use]
 pub fn allocate_port(taken: &BTreeSet<u16>, is_free: impl Fn(u16) -> bool) -> Option<u16> {
-    PORT_RANGE
+    allocate_port_in(PORT_RANGE, taken, is_free)
+}
+
+/// The first port in `range` that is neither in `taken` nor reported busy by
+/// `is_free`. `None` when the range is exhausted.
+#[must_use]
+pub fn allocate_port_in(
+    range: RangeInclusive<u16>,
+    taken: &BTreeSet<u16>,
+    is_free: impl Fn(u16) -> bool,
+) -> Option<u16> {
+    range
         .into_iter()
         .find(|p| !taken.contains(p) && is_free(*p))
 }

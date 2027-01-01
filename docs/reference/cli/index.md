@@ -41,6 +41,7 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | [Routing rules](./routes) | `route add`, `route remove`, `route list` |
 | [Response headers](./headers) | `header set`, `header remove`, `header list` |
 | [Processes](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Worktrees](./worktree) | `worktree add`, `worktree list`, `worktree remove`, `worktree wait`, `worktree setup`, `worktree db isolate`, `worktree db share`, `worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
@@ -74,6 +75,8 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | `2` | Client-side usage error (bad site name, invalid domain, invalid PHP version, unknown/invalid PHP setting). |
 | `69` | The daemon was unreachable (for non-`doctor` commands). |
 | `74` | Other transport / I/O failure. |
+
+`yerd worktree wait` adds three: `3` when the folder is not a worktree Yerd manages, `4` when its setup failed or has not been run, and `5` when the time is up; see [`worktree wait`](./worktree#wait).
 
 For the `elevate`/`unelevate` path, additional codes can surface: `77` if not run as root, `69` if the daemon's facts can't be fetched, `74` if the helper/daemon sibling binaries can't be located, and `1` if any privileged step failed. `yerd tld` uses the same codes, plus `2` for an invalid TLD and `74` when the change's result needs checking; see [Changing the TLD](./elevation#changing-the-tld).
 

@@ -49,6 +49,7 @@ import {
   getTrayIconVariant,
   installCliToPath,
   IpcError,
+  listWorktrees,
   openLoginItems,
   removeCliFromPath,
   setAutostartDaemon,
@@ -60,6 +61,7 @@ import {
   setStopDaemonOnQuit,
   setSymlinkProtection,
   setTrayIconVariant,
+  setWorktreeLocation,
 } from "@/ipc/client";
 import type {
   AppLifecycle,
@@ -68,6 +70,7 @@ import type {
   Language,
   TitleBarStyle,
   TrayIconVariant,
+  WorktreeLocation,
 } from "@/ipc/types";
 import { portFromAddr, settingsBanners } from "@/lib/settings";
 import { useTheme } from "@/lib/theme";
@@ -228,13 +231,44 @@ onMounted(() => {
   void loadTrayIconVariant();
   if (running.value) {
     void loadApplicationPorts();
+    void loadWorktreeLocation();
   }
 });
 
 // Reload the editable port values whenever the daemon comes up.
 watch(running, (up) => {
-  if (up) void loadApplicationPorts();
+  if (!up) return;
+  void loadApplicationPorts();
+  void loadWorktreeLocation();
 });
+
+// ── git worktrees ──
+/** Null until loaded, and with a daemon that has no worktree support. */
+const worktreeLocation = ref<WorktreeLocation | null>(null);
+const worktreeLocationOptions = computed(() => [
+  { value: "inside" as const, label: t("settings.general.worktrees.inside") },
+  { value: "sibling" as const, label: t("settings.general.worktrees.sibling") },
+]);
+
+async function loadWorktreeLocation(): Promise<void> {
+  try {
+    worktreeLocation.value = (await listWorktrees()).location;
+  } catch {
+    worktreeLocation.value = null;
+  }
+}
+
+async function changeWorktreeLocation(next: WorktreeLocation): Promise<void> {
+  busy.value = "worktree-location";
+  try {
+    await setWorktreeLocation(next);
+    worktreeLocation.value = next;
+  } catch (e) {
+    toast.error(t("settings.general.errors.worktreeLocation"), (e as IpcError).message);
+  } finally {
+    busy.value = null;
+  }
+}
 
 // ── application ports (HTTP/HTTPS fallback, DNS, mail, dumps) ──
 const { applyAndRestart, validate: validateFallbackPorts, validateLoopback } =
@@ -896,6 +930,25 @@ async function toggleStopOnQuit(on: boolean): Promise<void> {
                 :aria-label="$t('settings.general.symlink.label')"
                 aria-describedby="symlink-protection-desc"
                 @update:model-value="onSymlinkProtectionToggle"
+              />
+            </template>
+          </SettingRow>
+        </SettingsGroup>
+
+        <SettingsGroup
+          v-if="running && worktreeLocation !== null"
+          :label="$t('settings.general.worktrees.group')"
+        >
+          <SettingRow :label="$t('settings.general.worktrees.location')">
+            <template #description>{{ $t("settings.general.worktrees.description") }}</template>
+            <template #control>
+              <Select
+                :model-value="worktreeLocation"
+                :options="worktreeLocationOptions"
+                :disabled="busy === 'worktree-location'"
+                :aria-label="$t('settings.general.worktrees.location')"
+                class="h-[34px] w-[200px]"
+                @update:model-value="changeWorktreeLocation"
               />
             </template>
           </SettingRow>

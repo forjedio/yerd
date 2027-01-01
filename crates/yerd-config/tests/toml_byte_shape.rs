@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 45\n"),
-        "expected first line `version = 45`; got: {s}"
+        s.starts_with("version = 46\n"),
+        "expected first line `version = 46`; got: {s}"
     );
 }
 
@@ -90,6 +90,98 @@ fn populated_external_apps() -> Config {
         .site_editors
         .insert("blog".to_owned(), yerd_core::AppChoice::System);
     c
+}
+
+#[test]
+fn default_config_omits_worktrees() {
+    let s = Config::default().to_toml().unwrap();
+    for key in ["worktree", "scanned_repos"] {
+        assert!(!s.contains(key), "{key}: {s}");
+    }
+}
+
+#[test]
+fn worktree_scalars_precede_the_tables() {
+    let mut c = Config::default();
+    c.worktree_location = yerd_core::worktree::WorktreeLocation::Sibling;
+    c.scanned_repos.insert("/code/shop".to_owned());
+    let s = c.to_toml().unwrap();
+    let added = "worktree_location = \"sibling\"\nscanned_repos = [\"/code/shop\"]\n";
+    let at = s.find(added).expect("keys present");
+    assert!(at < s.find("\n[").unwrap(), "got: {s}");
+    assert_eq!(s.replace(added, ""), Config::default().to_toml().unwrap());
+}
+
+#[test]
+fn worktree_tables_are_emitted_last() {
+    use yerd_config::{WorktreeDatabase, WorktreeDatabaseRef, WorktreeEntry, WorktreeRequest};
+    use yerd_core::worktree::{WorktreeAddition, WorktreeState};
+    let database = WorktreeDatabaseRef {
+        service: "mysql".to_owned(),
+        name: "shop_a".to_owned(),
+    };
+    let mut c = Config::default();
+    c.worktrees.insert(
+        "/code/shop/shop-a".to_owned(),
+        WorktreeEntry {
+            repo: "/code/shop".to_owned(),
+            branch: "a".to_owned(),
+            domain: yerd_core::Domain::parse_subpart("a.shop").unwrap(),
+            created: true,
+            added: [
+                WorktreeAddition::Link,
+                WorktreeAddition::Domain,
+                WorktreeAddition::Primary,
+            ]
+            .into(),
+            state: WorktreeState::Failed,
+            state_before_missing: None,
+            failure: Some("interrupted".to_owned()),
+            database: Some(database.clone()),
+            request: WorktreeRequest {
+                db: Some(yerd_core::worktree::plan::WorktreeDbMode::CloneMain),
+                build: Some(yerd_core::worktree::deps::WorktreeBuild::Skip),
+                migrate: Some(true),
+                database_done: true,
+                seed_done: false,
+            },
+        },
+    );
+    c.worktree_databases.push(WorktreeDatabase {
+        database,
+        repo: "/code/shop".to_owned(),
+        branch: "a".to_owned(),
+        complete: false,
+    });
+    let default = Config::default().to_toml().unwrap();
+    let want = r#"
+[worktrees."/code/shop/shop-a"]
+repo = "/code/shop"
+branch = "a"
+domain = "a.shop"
+created = true
+added = [
+    "link",
+    "domain",
+    "primary",
+]
+state = "failed"
+failure = "interrupted"
+service = "mysql"
+database = "shop_a"
+db = "clone-main"
+build = "skip"
+migrate = true
+database_done = true
+
+[[worktree_databases]]
+service = "mysql"
+name = "shop_a"
+repo = "/code/shop"
+branch = "a"
+complete = false
+"#;
+    assert_eq!(c.to_toml().unwrap(), format!("{default}{want}"));
 }
 
 #[test]

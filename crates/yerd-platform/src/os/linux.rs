@@ -46,6 +46,7 @@ use crate::pure::{
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
+use crate::tree_copy::TreeCopyCommand;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
 use crate::{
     BindPairErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
@@ -1284,6 +1285,18 @@ impl LocaleSource for LinuxLocaleSource {
     fn preferred_locale(&self) -> Option<String> {
         env_locale()
     }
+}
+
+/// Copies a tree with reflinks, falling back to a plain copy.
+/// The `Result` is for the platforms that have no such command.
+#[allow(clippy::unnecessary_wraps)]
+pub fn tree_copy_command(source: &Path, target: &Path) -> Result<TreeCopyCommand, PlatformError> {
+    Ok(TreeCopyCommand::new(
+        "cp",
+        &["-a", "--reflink=auto"],
+        source,
+        target,
+    ))
 }
 
 #[cfg(test)]

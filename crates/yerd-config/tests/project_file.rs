@@ -28,6 +28,12 @@ Access-Control-Allow-Origin = "*"
 [services]
 mysql = "8.4"
 redis = "*"
+
+[worktrees]
+include = ["auth.json", "storage/keys"]
+
+[worktrees.env]
+SESSION_DOMAIN = ".{{domain}}"
 "#;
 
 #[test]
@@ -44,6 +50,7 @@ fn render_parse_round_trip_is_stable() {
         "secure = false",
         "php = \"8.3\"\n[services]\npostgres = \"17\"",
         "[headers]\nX-B = \"2\"\nx-a = \"1\"",
+        "[worktrees.env]\nA = \"x y\"\n[[processes]]\nname = \"vite\"\ncommand = \"vite\"",
         "[proxy_rules]\n\"/ws\" = \"https://[::1]:6001\"\n\"/\" = \"http://localhost\"",
     ];
     for input in inputs {
@@ -65,6 +72,8 @@ fn headers_render_sorted_ignoring_case() {
 
 const LOCAL_EXAMPLE: &str = r#"# Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
 # These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+db_isolated = true
 
 secure = false
 node = "20"
@@ -109,6 +118,8 @@ fn local_render_parse_round_trip_is_stable() {
         LOCAL_EXAMPLE,
         "",
         "php = \"8.3\"",
+        "db_isolated = true",
+        "db_isolated = false",
         "[removed]\nnode = true",
         "[removed]\nidle_timeout = true",
         "[headers]\nX-B = \"2\"\nx-a = \"1\"\n[removed]\nheaders = [\"X-D\", \"x-c\"]",

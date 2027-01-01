@@ -11,6 +11,9 @@ use std::fmt;
 use yerd_core::network::{OutboundProxyMode, ProxyUrl};
 use yerd_core::site_process::{SiteProcessDefaults, SiteProcessSet};
 use yerd_core::tunnel_provider::TunnelProvider;
+use yerd_core::worktree::deps::WorktreeBuild;
+use yerd_core::worktree::plan::WorktreeDbMode;
+use yerd_core::worktree::{WorktreeAddition, WorktreeLocation, WorktreeState};
 use yerd_core::ExternalAppPrefs;
 use yerd_core::{
     Domain, Language, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
@@ -155,6 +158,18 @@ pub struct Config {
     /// lowercased site name. A GUI overlay like [`FavouritesSection`]: keys are
     /// never validated against live sites. Empty by default.
     pub external_apps: ExternalAppPrefs,
+    /// Where Yerd creates a git worktree when no path is given.
+    pub worktree_location: WorktreeLocation,
+    /// Main checkouts whose worktrees were read successfully at least once.
+    /// Worktrees found by a repository's first scan are served but not
+    /// provisioned; later ones are provisioned.
+    pub scanned_repos: BTreeSet<String>,
+    /// The git worktrees Yerd serves, keyed by canonical folder path. Empty by
+    /// default.
+    pub worktrees: BTreeMap<String, WorktreeEntry>,
+    /// The databases Yerd created for worktrees. A record outlives its
+    /// worktree, so a kept database can be offered again. Empty by default.
+    pub worktree_databases: Vec<WorktreeDatabase>,
 }
 
 impl Default for Config {
@@ -197,8 +212,80 @@ impl Default for Config {
             web_tools: WebToolsSection::default(),
             lan_ports: LanPortsSection::default(),
             external_apps: ExternalAppPrefs::default(),
+            worktree_location: WorktreeLocation::default(),
+            scanned_repos: BTreeSet::new(),
+            worktrees: BTreeMap::new(),
+            worktree_databases: Vec::new(),
         }
     }
+}
+
+/// One registered git worktree (see [`Config::worktrees`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeEntry {
+    /// The main checkout's canonical path. The parent site is looked up by it,
+    /// so renaming or unlinking that site loses nothing.
+    pub repo: String,
+    /// The branch checked out at the last scan, or the folder name when
+    /// detached.
+    pub branch: String,
+    /// The domain the worktree answers, without the TLD. Fixed at registration.
+    pub domain: Domain,
+    /// Whether Yerd ran `git worktree add` for it. Only such a worktree is ever
+    /// removed by Yerd.
+    pub created: bool,
+    /// What Yerd added to the site that serves it.
+    pub added: BTreeSet<WorktreeAddition>,
+    /// Where it is in its life.
+    pub state: WorktreeState,
+    /// The state to return to once a [`WorktreeState::Missing`] folder is back.
+    pub state_before_missing: Option<WorktreeState>,
+    /// Why it is [`WorktreeState::Failed`]: the failing step, or `interrupted`.
+    pub failure: Option<String>,
+    /// The isolated database it uses. `None` means the parent's, or `SQLite`.
+    pub database: Option<WorktreeDatabaseRef>,
+    /// The choices of an unfinished provisioning job, cleared once
+    /// [`WorktreeState::Ready`].
+    pub request: WorktreeRequest,
+}
+
+/// A database on one of Yerd's services.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WorktreeDatabaseRef {
+    /// The service instance id (`mysql`).
+    pub service: String,
+    /// The database name.
+    pub name: String,
+}
+
+/// What an unfinished provisioning job was asked for and how far it got, so
+/// `yerd worktree setup` can resume it. `None` means the default applies.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorktreeRequest {
+    /// The database mode.
+    pub db: Option<WorktreeDbMode>,
+    /// The build choice.
+    pub build: Option<WorktreeBuild>,
+    /// Whether to run migrations.
+    pub migrate: Option<bool>,
+    /// Whether the database step has finished.
+    pub database_done: bool,
+    /// Whether the seed step has finished.
+    pub seed_done: bool,
+}
+
+/// A database Yerd created for a worktree (see [`Config::worktree_databases`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeDatabase {
+    /// Where it is.
+    pub database: WorktreeDatabaseRef,
+    /// The main checkout's canonical path.
+    pub repo: String,
+    /// The branch it was created for.
+    pub branch: String,
+    /// Whether it was fully loaded. An incomplete one is never offered again
+    /// and never dropped.
+    pub complete: bool,
 }
 
 /// Settings of the daemon-owned web tools (see [`Config::web_tools`]).

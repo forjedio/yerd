@@ -847,6 +847,12 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
     follow_job(&job_id, json, what, &mut interrupts).await
 }
 
+/// Follow a job that is already running to the end, as [`follow`] does.
+pub(crate) async fn follow_started(job_id: &yerd_ipc::JobId, json: bool, what: &str) -> ExitCode {
+    let mut interrupts = ctrl_c_presses().await;
+    follow_job(job_id, json, what, &mut interrupts).await
+}
+
 async fn follow_job(
     job_id: &yerd_ipc::JobId,
     json: bool,

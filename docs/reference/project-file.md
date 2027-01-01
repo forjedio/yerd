@@ -59,6 +59,7 @@ folder name.
 | `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch`, `elasticsearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not saved. |
 | `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | `yerd processes settings --idle-timeout <MINUTES>` sets it; `--idle-timeout default` removes it. |
 | `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not saved. Export keeps the ones the file already declares and doesn't add the site's own. |
+| `[worktrees]` | table | See [Worktrees](#worktrees). | Not applied. Yerd reads it from the main checkout when it sets up a git worktree of the project. | Not saved. |
 
 The last column names the commands (or the same change in the desktop app) that
 save the key to [`.yerd.local.toml`](#local-overrides). They never change
@@ -146,6 +147,37 @@ ask again, and any change to them (a command, a flag, the order) asks again.
 Declining, or running `yerd init` without a terminal, applies the rest of the
 file and skips the processes with a warning.
 
+### Worktrees
+
+`[worktrees]` says what a new git worktree of the project gets besides its own
+checkout. Yerd reads it only from the main checkout's `.yerd.toml`.
+
+```toml
+[worktrees]
+include = ["auth.json", "storage/keys"]
+
+[worktrees.env]
+SESSION_DOMAIN = ".{{domain}}"
+```
+
+| Key | Type | Validation | Meaning |
+| --- | --- | --- | --- |
+| `include` | array of strings | Paths relative to the project root that stay inside it, and not `.git`, `vendor` or `node_modules`. | Git-ignored files and folders to copy from the main checkout. |
+| `[worktrees.env]` | table, variable = value | A valid variable name, and a single-line value with no placeholder other than the ones below. | Values to write into the worktree's `.env`. |
+
+Values can use these placeholders, shown for the branch `feature/a` of `shop.test`:
+
+| Placeholder | Becomes | Example |
+| --- | --- | --- |
+| <code v-pre>{{domain}}</code> | The worktree's domain. | `feature-a.shop.test` |
+| <code v-pre>{{scheme}}</code> | `http` or `https`. | `https` |
+| <code v-pre>{{branch}}</code> | The branch as it appears in the domain. | `feature-a` |
+| <code v-pre>{{parent}}</code> | The main site's name. | `shop` |
+| <code v-pre>{{site}}</code> | The worktree's domain with `_` between its parts, safe in a database name. | `feature_a_shop_test` |
+
+A `.yerd.toml` in a worktree applies there too, except for `name`, `domains` and
+`processes`, which belong to the main site.
+
 ### Extensions
 
 Module names are compared case-insensitively with spaces as `_` and a leading
@@ -173,6 +205,8 @@ This example shows every key. A real file has only what differs, and never both
 ```toml
 # Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
 # These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+db_isolated = true
 
 php = "8.3"
 secure = false
@@ -203,6 +237,7 @@ project merges the two files, starting from `.yerd.toml`:
 | `php`, `node`, `idle_timeout` | The local value is used. | Ignored, so apply leaves the site's value alone. |
 | `secure` | The local value is used. | Can't be removed. |
 | `domains` | Added to the committed domains. | Left out. |
+| `db_isolated` | The checkout is a git worktree with its own database. Yerd writes this; don't set it by hand. | Can't be removed. |
 | `[headers]` | Added, or replaces the committed header of that name (ignoring case). | Left out. |
 | `[proxy_rules]` | Added, or replaces the committed rule for that prefix. | Left out. |
 
@@ -213,8 +248,8 @@ project merges the two files, starting from `.yerd.toml`:
   site that already has it.
 
 Any other key is an error naming that key, both at the top level and under
-`[removed]`. That includes `name`, `extensions`, `services` and `processes`,
-which only `.yerd.toml` can set. The local file therefore can't add or change a
+`[removed]`. That includes `name`, `extensions`, `services`, `processes` and
+`worktrees`, which only `.yerd.toml` can set. The local file therefore can't add or change a
 [process](#processes), and it doesn't affect the confirmation.
 
 A `.yerd.local.toml` without a `.yerd.toml` does nothing: `yerd init` treats the
@@ -230,8 +265,8 @@ desktop app. Every write renders the whole file the same way:
 - the two-line header comment;
 - `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
   that order;
-- then the `[headers]`, `[proxy_rules]` and `[services]` tables, and the
-  `[[processes]]` tables last, in their declared order;
+- then the `[headers]`, `[proxy_rules]`, `[services]` and `[worktrees]` tables, and
+  the `[[processes]]` tables last, in their declared order;
 - arrays and table keys sorted, and empty keys and tables left out.
 
 `.yerd.local.toml` is rendered the same way with its own header comment, and

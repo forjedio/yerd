@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `45`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `46`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -43,6 +43,8 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
 | `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` oder `"zh"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
 | `db_snapshot_keep` | Ganzzahl (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder größer sein. | `10` |
+| `worktree_location` | String       | Wo Yerd Git-Worktrees anlegt: `"inside"` im Projekt oder als `"sibling"` daneben. | `"inside"` |
+| `scanned_repos` | Array von Strings | Haupt-Checkouts, deren Worktrees Yerd bereits gescannt hat. Vom Daemon verwaltet. | leer |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
@@ -76,7 +78,7 @@ Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `45`, und Yerd schreibt immer `version = 45`. Ältere Dateien von `version = 1` bis `version = 44` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `46`, und Yerd schreibt immer `version = 46`. Ältere Dateien von `version = 1` bis `version = 45` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -127,6 +129,14 @@ Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben au
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
 Wie viele unbenannte [Datenbank-Snapshots](cli/db) pro Datenbank behalten werden. Nach jedem erfolgreichen `yerd db snapshot create` werden die ältesten unbenannten Snapshots dieser Datenbank über dieser Anzahl gelöscht; Snapshots mit Namen werden nie entfernt. Ein Wert gilt für alle Datenbanken. Du setzt ihn mit `yerd db snapshot keep <count>` oder in der Desktop-App auf der Karte **Datenbanken**. Der Schlüssel fehlt, bis er gesetzt wird, und steht dann für `10`; `0` wird abgelehnt.
+
+### `worktree_location` {#worktree-location}
+
+Wo Yerd einen Git-Worktree anlegt, wenn kein Pfad angegeben ist. `"inside"` legt ihn in den Projektordner, unter `<project>/<project>-<branch>`; `"sibling"` legt ihn neben das Projekt, unter `<project>-<branch>`. Vorhandene Worktrees bleiben, wo sie sind. Der Schlüssel fehlt, solange er den Standard `"inside"` hat.
+
+### `scanned_repos` {#scanned-repos}
+
+Die Haupt-Checkouts, deren Worktrees Yerd mindestens einmal erfolgreich gelesen hat. Worktrees, die beim ersten Scan eines Repositorys schon existieren, werden ausgeliefert, aber nicht eingerichtet; solche, die später auftauchen, werden vollständig eingerichtet. Vom Daemon verwaltet; du solltest den Schlüssel nicht bearbeiten müssen.
 
 ### `[ports]` {#ports}
 
@@ -1050,16 +1060,47 @@ kind = "system"
 
 Wie bei `[favourites]` werden Site-Schlüssel nicht gegen bestehende Sites geprüft; benennst du eine geparkte Site um, zieht ihr Editor mit. Eine App, die auf diesem Rechner nicht installiert ist, ist kein Fehler: Yerd zeigt sie als nicht installiert an und greift auf die nächste Wahl zurück. Ein fehlerhaftes `target` (ein relativer Pfad oder ein Name, der weder ein `.app`-Pfad noch eine `.desktop`-ID ist) besteht die Validierung nicht.
 
+### `[worktrees]` {#worktrees}
+
+Die Git-Worktrees, die Yerd ausliefert (Schema v46), eine Tabelle pro Worktree, mit seinem absoluten Ordnerpfad als Schlüssel. **Vom Daemon verwaltet** und weggelassen, solange es keine gibt.
+
+| Schlüssel | Bedeutung |
+| --- | --- |
+| `repo` | Der absolute Pfad des Haupt-Checkouts. |
+| `branch` | Der Branch, der beim letzten Scan ausgecheckt war. |
+| `domain` | Die Domain des Worktrees ohne die TLD, zum Beispiel `feature-a.shop`. |
+| `created` | Ob Yerd den Worktree angelegt hat. Yerd entfernt immer nur einen, den es selbst angelegt hat. |
+| `added` | Was Yerd der Site hinzugefügt hat, die ihn ausliefert: `link`, `domain`, `primary`, `php`, `node`, `secure`, `web_root`, `processes`. Nur das wird rückgängig gemacht, wenn der Worktree verschwindet. |
+| `state` | `adding`, `pending`, `provisioned`, `ready`, `failed`, `needs_setup` oder `missing`. |
+| `state_before_missing` | Der Zustand, zu dem zurückgekehrt wird, wenn ein als `missing` markierter Ordner wieder da ist. |
+| `failure` | Warum die letzte Einrichtung fehlgeschlagen ist. |
+| `service`, `database` | Die isolierte Datenbank, die er nutzt, beide zusammen gesetzt. Fehlen, wenn er die Datenbank seiner Hauptsite teilt oder SQLite nutzt. |
+| `db`, `build`, `migrate`, `database_done`, `seed_done` | Was für eine unfertige Einrichtung verlangt wurde und wie weit sie gekommen ist. |
+
+```toml
+[worktrees."/Users/you/code/shop/shop-feature-a"]
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+domain = "feature-a.shop"
+created = true
+added = ["link", "domain", "primary"]
+state = "ready"
+```
+
+### `[[worktree_databases]]` {#worktree-databases}
+
+Die Datenbanken, die Yerd für Worktrees angelegt hat (Schema v46): `service`, `name`, `repo`, `branch` und `complete`. Ein Eintrag überlebt seinen Worktree, sodass eine behaltene Datenbank wieder angeboten werden kann, wenn der Branch zurückkommt. Yerd löscht nie eine Worktree-Datenbank, die hier nicht aufgeführt oder nicht `complete` ist. **Vom Daemon verwaltet** und weggelassen, solange es keine gibt.
+
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `45`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `46`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (45)   →  parse directly
-found  < CURRENT (45)   →  walk forward migration steps, then parse
+found  > CURRENT (46)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (46)   →  parse directly
+found  < CURRENT (46)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:
@@ -1108,6 +1149,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v42 → v43`** ist eine reine Versionserhöhung: v43 hat `php` in einem `[[linked]]`-Eintrag **optional** gemacht, sodass eine Site ohne diesen Schlüssel `[php] default` folgt. Bestehende Einträge behalten ihr `php` und bleiben festgelegt.
 - **`v43 → v44`** ist eine reine Versionserhöhung: v44 hat den optionalen Schlüssel `secondary_port` in einem `[services.<id>]`-Eintrag **hinzugefügt** (ClickHouses nativer Port), der ohne Angabe den Standard des Typs bedeutet.
 - **`v44 → v45`** ist eine reine Versionserhöhung: v45 hat die optionale Tabelle `[external_apps]` **hinzugefügt** (bevorzugter Editor und bevorzugtes Terminal sowie Editoren pro Site), die ohne Angabe leer ist.
+- **`v45 → v46`** ist eine reine Versionserhöhung: v46 hat Git-Worktrees **hinzugefügt**: die optionalen Schlüssel `worktree_location` und `scanned_repos` auf oberster Ebene, die Tabelle `[worktrees]` und das Array `[[worktree_databases]]`, die ohne Angabe alle ihren Standard haben.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 

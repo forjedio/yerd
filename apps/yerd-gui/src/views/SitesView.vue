@@ -4,10 +4,12 @@ import { useI18n } from "vue-i18n";
 import { FileInput, FolderMinus, FolderPlus, Layers, Plus, SearchX, Trash2 } from "lucide-vue-next";
 
 import NewSiteDialog from "@/components/site-create/NewSiteDialog.vue";
+import AddWorktreeDialog from "@/components/sites/AddWorktreeDialog.vue";
 import BulkImportDialog from "@/components/sites/BulkImportDialog.vue";
 import ImportSettingsDialog from "@/components/sites/ImportSettingsDialog.vue";
 import LinkFolderDialog, { type LinkRequest } from "@/components/sites/LinkFolderDialog.vue";
 import ProcessTrustDialog, { type ProcessTrustChoice } from "@/components/sites/ProcessTrustDialog.vue";
+import RemoveWorktreeDialog from "@/components/sites/RemoveWorktreeDialog.vue";
 import SiteFilterChips from "@/components/sites/SiteFilterChips.vue";
 import SiteInspector from "@/components/sites/SiteInspector.vue";
 import SitesEmptyState from "@/components/sites/SitesEmptyState.vue";
@@ -954,6 +956,32 @@ async function confirmUnlink(): Promise<void> {
   }
 }
 
+// ── git worktrees ──
+const worktreeOpen = ref(false);
+/** The site to add a worktree to, or null while setting one up. */
+const worktreeParent = ref<SiteEntry | null>(null);
+/** The worktree to set up, or null while adding one. */
+const worktreeSetup = ref<SiteEntry | null>(null);
+const removeWorktreeOpen = ref(false);
+const removeWorktreeTarget = ref<SiteEntry | null>(null);
+
+function openAddWorktree(site: SiteEntry): void {
+  worktreeParent.value = site;
+  worktreeSetup.value = null;
+  worktreeOpen.value = true;
+}
+
+function openSetUpWorktree(site: SiteEntry): void {
+  worktreeParent.value = null;
+  worktreeSetup.value = site;
+  worktreeOpen.value = true;
+}
+
+function openRemoveWorktree(site: SiteEntry): void {
+  removeWorktreeTarget.value = site;
+  removeWorktreeOpen.value = true;
+}
+
 // ── new site ──
 const newSiteOpen = ref(false);
 const siteNames = computed(() => sites.value.map((s) => s.name));
@@ -1239,6 +1267,9 @@ const inspectorProps = computed(() => {
               @apply-project-file="applySiteProjectFile"
               @export-project-file="exportSiteProjectFile"
               @import-settings="openImportSettings"
+              @add-worktree="openAddWorktree"
+              @set-up-worktree="openSetUpWorktree"
+              @remove-worktree="openRemoveWorktree"
               @domains-changed="reload"
               @toggle-favourite="toggleFavourite"
               @create-group-and-move="createGroupAndMove"
@@ -1271,6 +1302,9 @@ const inspectorProps = computed(() => {
       @apply-project-file="applySiteProjectFile"
       @export-project-file="exportSiteProjectFile"
       @import-settings="openImportSettings"
+      @add-worktree="openAddWorktree"
+      @set-up-worktree="openSetUpWorktree"
+      @remove-worktree="openRemoveWorktree"
       @domains-changed="reload"
       @toggle-favourite="toggleFavourite"
       @create-group-and-move="createGroupAndMove"
@@ -1290,6 +1324,24 @@ const inspectorProps = computed(() => {
       :initial-name="newSiteName"
       @created="onCreated"
       @existing="openLink"
+    />
+
+    <AddWorktreeDialog
+      v-model:open="worktreeOpen"
+      :site="worktreeParent"
+      :setup="worktreeSetup"
+      :sites="sites"
+      :report="report ?? null"
+      :tld="tld"
+      :refresh="reload"
+    />
+
+    <RemoveWorktreeDialog
+      v-model:open="removeWorktreeOpen"
+      :site="removeWorktreeTarget"
+      :tld="tld"
+      :home="home"
+      @removed="reload"
     />
 
     <ProcessTrustDialog

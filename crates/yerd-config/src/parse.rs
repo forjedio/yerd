@@ -107,6 +107,11 @@ struct Wire {
     // v40: the global snapshot keep-count. Absent means the default.
     #[serde(default)]
     db_snapshot_keep: Option<u32>,
+    // v46: where new worktrees go, and the repositories already scanned.
+    #[serde(default)]
+    worktree_location: yerd_core::worktree::WorktreeLocation,
+    #[serde(default)]
+    scanned_repos: BTreeSet<String>,
     #[serde(default)]
     ports: PortsWire,
     #[serde(default)]
@@ -196,6 +201,104 @@ struct Wire {
     // v45: optional `[external_apps]` table; absent in v44 and earlier → empty.
     #[serde(default)]
     external_apps: ExternalAppsSectionWire,
+    // v46: optional `[worktrees]` table and `[[worktree_databases]]` array;
+    // absent in v45 and earlier → empty.
+    #[serde(default)]
+    worktrees: BTreeMap<String, WorktreeEntryWire>,
+    #[serde(default)]
+    worktree_databases: Vec<WorktreeDatabaseWire>,
+}
+
+/// One `[worktrees."<path>"]` table. The isolated database and the unfinished
+/// request are flat keys on disk and grouped in the schema.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorktreeEntryWire {
+    repo: String,
+    branch: String,
+    domain: String,
+    #[serde(default)]
+    created: bool,
+    #[serde(default)]
+    added: BTreeSet<yerd_core::worktree::WorktreeAddition>,
+    state: yerd_core::worktree::WorktreeState,
+    #[serde(default)]
+    state_before_missing: Option<yerd_core::worktree::WorktreeState>,
+    #[serde(default)]
+    failure: Option<String>,
+    #[serde(default)]
+    service: Option<String>,
+    #[serde(default)]
+    database: Option<String>,
+    #[serde(default)]
+    db: Option<String>,
+    #[serde(default)]
+    build: Option<String>,
+    #[serde(default)]
+    migrate: Option<bool>,
+    #[serde(default)]
+    database_done: bool,
+    #[serde(default)]
+    seed_done: bool,
+}
+
+impl TryFrom<WorktreeEntryWire> for crate::schema::WorktreeEntry {
+    type Error = ConfigError;
+
+    fn try_from(w: WorktreeEntryWire) -> Result<Self, Self::Error> {
+        let database = match (w.service, w.database) {
+            (None, None) => None,
+            (Some(service), Some(name)) if !service.is_empty() && !name.is_empty() => {
+                Some(crate::schema::WorktreeDatabaseRef { service, name })
+            }
+            _ => return Err(ve(ValidateErrorReason::WorktreeDatabaseIncomplete)),
+        };
+        Ok(Self {
+            repo: w.repo,
+            branch: w.branch,
+            domain: yerd_core::Domain::parse_subpart(&w.domain)?,
+            created: w.created,
+            added: w.added,
+            state: w.state,
+            state_before_missing: w.state_before_missing,
+            failure: w.failure,
+            database,
+            request: crate::schema::WorktreeRequest {
+                db: w.db.map(|db| db.parse()).transpose()?,
+                build: w.build.map(|build| build.parse()).transpose()?,
+                migrate: w.migrate,
+                database_done: w.database_done,
+                seed_done: w.seed_done,
+            },
+        })
+    }
+}
+
+/// One `[[worktree_databases]]` entry. An absent `complete` is `false`, which
+/// is the value that never offers or drops the database.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorktreeDatabaseWire {
+    service: String,
+    name: String,
+    repo: String,
+    branch: String,
+    #[serde(default)]
+    complete: bool,
+}
+
+impl From<WorktreeDatabaseWire> for crate::schema::WorktreeDatabase {
+    fn from(w: WorktreeDatabaseWire) -> Self {
+        Self {
+            database: crate::schema::WorktreeDatabaseRef {
+                service: w.service,
+                name: w.name,
+            },
+            repo: w.repo,
+            branch: w.branch,
+            complete: w.complete,
+        }
+    }
 }
 
 /// The `[external_apps]` table. Strict, unlike the permissive core
@@ -1112,6 +1215,14 @@ impl TryFrom<Wire> for Config {
                 parked: w.lan_ports.parked,
             },
             external_apps: w.external_apps.into(),
+            worktree_location: w.worktree_location,
+            scanned_repos: w.scanned_repos,
+            worktrees: w
+                .worktrees
+                .into_iter()
+                .map(|(path, entry)| Ok((path, entry.try_into()?)))
+                .collect::<Result<_, ConfigError>>()?,
+            worktree_databases: w.worktree_databases.into_iter().map(Into::into).collect(),
         })
     }
 }
@@ -1515,6 +1626,7 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
     validate_laravel_rust(c)?;
     validate_lan_ports(c)?;
     validate_external_apps(c)?;
+    validate_worktrees(c)?;
     c.site_process_defaults.validate()?;
     if c.web_tools
         .adminer
@@ -1678,6 +1790,35 @@ fn validate_external_apps(c: &Config) -> Result<(), ConfigError> {
             }
             Err(other) => Err(ConfigError::Core(other)),
         })
+}
+
+/// Worktree paths are absolute, a worktree's domain is exact, and each created
+/// database is recorded once. Sites and repositories are not checked: a
+/// worktree outlives its parent site.
+fn validate_worktrees(c: &Config) -> Result<(), ConfigError> {
+    let paths = c
+        .scanned_repos
+        .iter()
+        .chain(c.worktrees.iter().flat_map(|(path, e)| [path, &e.repo]))
+        .chain(c.worktree_databases.iter().map(|d| &d.repo));
+    for path in paths {
+        if !std::path::Path::new(path).is_absolute() {
+            return Err(ve(ValidateErrorReason::WorktreePathNotAbsolute));
+        }
+    }
+    if c.worktrees.values().any(|e| e.domain.is_wildcard()) {
+        return Err(ve(ValidateErrorReason::WorktreeWildcardDomain));
+    }
+    let mut seen = BTreeSet::new();
+    for record in &c.worktree_databases {
+        if record.database.service.is_empty() || record.database.name.is_empty() {
+            return Err(ve(ValidateErrorReason::WorktreeDatabaseUnnamed));
+        }
+        if !seen.insert(&record.database) {
+            return Err(ve(ValidateErrorReason::WorktreeDatabaseDuplicate));
+        }
+    }
+    Ok(())
 }
 
 /// `[lan_ports]`: linked keys name a `[[linked]]` site, every port is
@@ -2258,7 +2399,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 45,
+                current: 46,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

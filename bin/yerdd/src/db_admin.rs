@@ -40,20 +40,26 @@ use crate::state::DaemonState;
 
 /// `list databases <svc>` - the user databases (system schemas filtered out).
 /// A native restore's leftover moved-aside copy is listed, so it can be found
-/// and dropped.
+/// and dropped. Clears the worktree records of databases that are gone.
 pub async fn list(service_id: &str, state: &DaemonState) -> Response {
-    let ctx = match prepare(service_id, state).await {
-        Ok(c) => c,
-        Err(r) => return r,
-    };
-    match run_client(&ctx, database::list_sql(ctx.engine)).await {
+    match prepare(service_id, state).await {
+        Ok(ctx) => list_on(&ctx, state).await,
+        Err(r) => r,
+    }
+}
+
+pub(crate) async fn list_on(ctx: &DbCtx, state: &DaemonState) -> Response {
+    match run_client(ctx, database::list_sql(ctx.engine)).await {
         Ok(stdout) => match database::parse_db_list(ctx.engine, &stdout) {
-            Ok(names) => Response::Databases {
-                databases: names
-                    .into_iter()
-                    .map(|name| DatabaseSummary { name })
-                    .collect(),
-            },
+            Ok(names) => {
+                crate::db_clone::forget_unlisted(state, &ctx.service_id, &names).await;
+                Response::Databases {
+                    databases: names
+                        .into_iter()
+                        .map(|name| DatabaseSummary { name })
+                        .collect(),
+                }
+            }
             Err(e) => internal(e),
         },
         Err(r) => r,
@@ -61,34 +67,45 @@ pub async fn list(service_id: &str, state: &DaemonState) -> Response {
 }
 
 /// `create database <svc> <name>`. Holds the database's operation lock, so a
-/// create cannot land while a restore of the same name is running.
+/// create cannot land while a restore of the same name is running. The new
+/// database is the user's, so a worktree record left under its name is cleared.
 pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Response {
-    let ctx = match prepare(service_id, state).await {
-        Ok(c) => c,
-        Err(r) => return r,
-    };
-    if let Err(e) = database::validate_db_name(name) {
-        return invalid_name(&e.to_string());
-    }
-    if database::is_reserved_database(ctx.engine, name) {
-        return refuse_reserved(&ctx, name);
-    }
-    let _guard = match lock_db(state, &ctx, name) {
-        Ok(g) => g,
-        Err(r) => return r,
-    };
-    match run_client(&ctx, &database::create_sql(ctx.engine, name)).await {
-        Ok(_) => Response::Ok,
+    match prepare(service_id, state).await {
+        Ok(ctx) => create_on(&ctx, name, state).await,
         Err(r) => r,
     }
 }
 
-/// `drop database <svc> <name>` - refuses system databases.
-pub async fn drop(service_id: &str, name: &str, state: &DaemonState) -> Response {
-    let ctx = match prepare(service_id, state).await {
-        Ok(c) => c,
+pub(crate) async fn create_on(ctx: &DbCtx, name: &str, state: &DaemonState) -> Response {
+    if let Err(e) = database::validate_db_name(name) {
+        return invalid_name(&e.to_string());
+    }
+    if database::is_reserved_database(ctx.engine, name) {
+        return refuse_reserved(ctx, name);
+    }
+    let _guard = match lock_db(state, ctx, name) {
+        Ok(g) => g,
         Err(r) => return r,
     };
+    match run_client(ctx, &database::create_sql(ctx.engine, name)).await {
+        Ok(_) => {
+            crate::db_clone::forget_database(state, &ctx.service_id, name).await;
+            Response::Ok
+        }
+        Err(r) => r,
+    }
+}
+
+/// `drop database <svc> <name>` - refuses system databases. Also clears the
+/// database's worktree record.
+pub async fn drop(service_id: &str, name: &str, state: &DaemonState) -> Response {
+    match prepare(service_id, state).await {
+        Ok(ctx) => drop_on(&ctx, name, state).await,
+        Err(r) => r,
+    }
+}
+
+pub(crate) async fn drop_on(ctx: &DbCtx, name: &str, state: &DaemonState) -> Response {
     if let Err(e) = database::validate_existing_db_name(name) {
         return invalid_name(&e.to_string());
     }
@@ -103,10 +120,13 @@ pub async fn drop(service_id: &str, name: &str, state: &DaemonState) -> Response
         };
     }
     if database::is_protected_database(ctx.engine, name) {
-        return refuse_default(&ctx, name);
+        return refuse_default(ctx, name);
     }
-    match run_client(&ctx, &database::drop_sql(ctx.engine, name)).await {
-        Ok(_) => Response::Ok,
+    match run_client(ctx, &database::drop_sql(ctx.engine, name)).await {
+        Ok(_) => {
+            crate::db_clone::forget_database(state, &ctx.service_id, name).await;
+            Response::Ok
+        }
         Err(r) => r,
     }
 }
@@ -667,9 +687,9 @@ async fn start_replay_job(
 /// startup, before any job can start. A missing directory is a no-op and every
 /// other error is logged, never fatal. Returns how many files were removed.
 /// Only transfer files are swept at the engine level, where no part file is
-/// ever written.
+/// ever written. The dumps of interrupted worktree database copies go too.
 pub fn sweep_part_files(data: &Path) -> usize {
-    let mut removed = 0;
+    let mut removed = sweep_leftovers_in(&crate::db_clone::clone_dir(data), |_| true);
     for engine_dir in subdirs(&data.join("snapshots")) {
         removed += sweep_leftovers_in(&engine_dir, |name| {
             name.starts_with(".yerd-transfer-") && snapshot::is_leftover(name)
@@ -816,7 +836,7 @@ impl Drop for DbOpGuard {
 
 /// Claim `db` for one operation, or the translated busy error when another
 /// operation on it is running.
-fn lock_db(state: &DaemonState, ctx: &DbCtx, db: &str) -> Result<DbOpGuard, Response> {
+pub(crate) fn lock_db(state: &DaemonState, ctx: &DbCtx, db: &str) -> Result<DbOpGuard, Response> {
     state
         .db_ops
         .try_acquire(&ctx.service_id, db)
@@ -933,7 +953,7 @@ pub(crate) async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbC
 
 /// Run one SQL statement through the bundled client, returning stdout on a clean
 /// exit or a mapped [`Response::Error`] otherwise.
-async fn run_client(ctx: &DbCtx, sql: &str) -> Result<String, Response> {
+pub(crate) async fn run_client(ctx: &DbCtx, sql: &str) -> Result<String, Response> {
     run_client_with(ctx, &[], sql).await
 }
 
@@ -1121,7 +1141,7 @@ fn mb(bytes: u64) -> String {
 /// `dst` (whose path, `dst_path`, is only used in error messages). The child's stderr
 /// is read concurrently, so a chatty dump tool cannot fill its pipe and deadlock.
 /// Returns the bytes written.
-async fn dump_to(
+pub(crate) async fn dump_to(
     ctx: &DbCtx,
     db: &str,
     dst: tokio::fs::File,
@@ -1226,6 +1246,11 @@ impl ReplayError {
         }
     }
 
+    /// The reply for the failure.
+    pub(crate) fn into_response(self) -> Response {
+        self.response
+    }
+
     /// Note in the error that the state before the restore is saved as `id`.
     pub(crate) fn with_saved(self, lang: Language, id: Option<&str>) -> Self {
         let Some(id) = id else {
@@ -1261,7 +1286,7 @@ impl ReplayError {
 /// source is then streamed (gunzipped when `.gz`) into the restore client's stdin
 /// while its stderr is drained, starting with the raw bytes already read for the
 /// content check.
-async fn replay(
+pub(crate) async fn replay(
     ctx: &DbCtx,
     db: &str,
     source: &Path,
@@ -1700,9 +1725,14 @@ impl SafetyPlan {
 
 /// Removes a part file when dropped, unless disarmed: covers errors and a cancel
 /// that drops the work future mid-dump.
-struct PartGuard(Option<PathBuf>);
+pub(crate) struct PartGuard(Option<PathBuf>);
 
 impl PartGuard {
+    /// A guard for the part file at `path`.
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self(Some(path))
+    }
+
     fn disarm(&mut self) {
         self.0 = None;
     }
@@ -2253,7 +2283,7 @@ fn with_partial_warning(lang: Language, name: &str, response: Response) -> Respo
 }
 
 /// The message a failed job reports for an error response.
-fn error_message(r: Response) -> String {
+pub(crate) fn error_message(r: Response) -> String {
     match r {
         Response::Error { message, .. } => message,
         other => format!("{other:?}"),
@@ -2360,7 +2390,7 @@ fn invalid_name(detail: &str) -> Response {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_support::state_in;
 
@@ -3441,7 +3471,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn write_script(path: &Path, body: &str) {
+    pub(crate) fn write_script(path: &Path, body: &str) {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -3454,7 +3484,12 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn fake_engine_with(dir: &Path, on_list: &str, on_dump: &str, on_drop: &str) -> DbCtx {
+    pub(crate) fn fake_engine_with(
+        dir: &Path,
+        on_list: &str,
+        on_dump: &str,
+        on_drop: &str,
+    ) -> DbCtx {
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let calls = dir.join("calls");
@@ -3480,7 +3515,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn calls(dir: &Path) -> Vec<String> {
+    pub(crate) fn calls(dir: &Path) -> Vec<String> {
         std::fs::read_to_string(dir.join("calls"))
             .unwrap_or_default()
             .lines()
@@ -3511,9 +3546,9 @@ mod tests {
         file_names(dir)
     }
 
-    const EXISTS: &str = "echo 617070";
+    pub(crate) const EXISTS: &str = "echo 617070";
     const JAN_1_2000_MS: u64 = 946_684_800_000;
-    const DUMP_OK: &str = "echo 'CREATE TABLE saved (x INT);'";
+    pub(crate) const DUMP_OK: &str = "echo 'CREATE TABLE saved (x INT);'";
 
     #[cfg(unix)]
     #[tokio::test]

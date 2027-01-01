@@ -212,7 +212,15 @@
         "guiAutostart": "Couldn't change app autostart",
         "minimized": "Couldn't change the minimized option",
         "daemonWithApp": "Couldn't change the start-with-app option",
-        "daemonStopOnQuit": "Couldn't change the stop-on-quit option"
+        "daemonStopOnQuit": "Couldn't change the stop-on-quit option",
+        "worktreeLocation": "Couldn't change the worktree location"
+      },
+      "worktrees": {
+        "group": "Git worktrees",
+        "location": "Location of new worktrees",
+        "description": "Where a new worktree's folder goes. Worktrees you already have stay where they are.",
+        "inside": "Inside the project",
+        "sibling": "Beside the project"
       }
     },
     "externalApps": {
@@ -1595,6 +1603,58 @@
         "doneWarnings": "Imported from {tool} with {count} warning | Imported from {tool} with {count} warnings",
         "failed": "Import from {tool} failed"
       }
+    },
+    "worktree": {
+      "stateReady": "Ready",
+      "stateNeedsSetup": "Needs setup",
+      "stateFailed": "Setup failed",
+      "stateMissing": "Folder missing",
+      "stateSettingUp": "Setting up",
+      "of": "Worktree of {site}",
+      "ofNone": "Worktree of a project that is no longer a site",
+      "ownDatabase": "own database {database}",
+      "addItem": "Add worktree…",
+      "setUp": "Set up",
+      "removeItem": "Remove worktree…",
+      "notCreated": "Yerd did not create this worktree, so it will not remove it. Run {command} in the project instead.",
+      "addTitle": "Add a worktree to {site}",
+      "settingUp": "Setting up {branch}",
+      "ready": "{branch} is ready",
+      "setupFailed": "Couldn't set up {branch}",
+      "branch": "Branch",
+      "branchHint": "An existing branch is checked out. Any other name creates a new one.",
+      "base": "Base",
+      "baseHint": "What a new branch starts from. Left empty, it starts from the project's current commit.",
+      "database": "Database",
+      "keptNamed": "The database {database} was kept from an earlier worktree of this branch. Choose whether to use it again.",
+      "kept": "A database was kept from an earlier worktree of this branch. Choose whether to use it again.",
+      "dbDefault": "Default (shared with the main site, SQLite is copied)",
+      "dbShare": "Share the main site's database",
+      "dbAuto": "Automatic, by comparing migrations",
+      "dbEmpty": "New empty database, migrated",
+      "dbReseed": "New database, migrated and seeded",
+      "dbCloneMain": "Copy of the main site's database",
+      "dbCloneBranch": "Copy of {branch}'s database",
+      "dbReuse": "Use the kept database",
+      "dbReset": "Start the kept database over, deleting its data",
+      "build": "Build",
+      "buildAuto": "Automatic",
+      "buildSkip": "Don't build",
+      "buildScript": "Run the {name} script",
+      "buildWorker": "Start the {name} process",
+      "add": "Add worktree",
+      "resumeHint": "The worktree was kept. Use Set up on it to carry on.",
+      "doneSummary": "Branch {branch} of {site}",
+      "removeTitle": "Remove {domain}?",
+      "removeBody": "This deletes the worktree folder {path} and removes its site. The branch {branch} is kept.",
+      "removeSqlite": "Any SQLite database file in the folder is deleted too.",
+      "discard": "Discard uncommitted changes",
+      "drop": "Also drop the database {database}",
+      "dropLabel": "Also drop the database",
+      "remove": "Remove worktree",
+      "removed": "Removed {domain}",
+      "databaseKept": "The database {database} was kept.",
+      "databaseDropped": "The database {database} was dropped."
     }
   },
   "siteCreate": {
@@ -1811,7 +1871,12 @@
         "installingName": "Installing {name}",
         "migrating": "Migrating",
         "registering": "Registering with Yerd",
-        "readyAt": "Ready at {url}"
+        "readyAt": "Ready at {url}",
+        "creatingWorktree": "Creating worktree",
+        "copyingFiles": "Copying files",
+        "preparingDatabase": "Preparing database",
+        "installingDependencies": "Installing dependencies",
+        "building": "Building"
       }
     }
   },

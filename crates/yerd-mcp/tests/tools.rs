@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 use yerd_core::PhpVersion;
-use yerd_ipc::Request;
+use yerd_ipc::{Request, WorktreeAddSpec, WorktreeBuild, WorktreeDbMode};
 use yerd_mcp::{Availability, Outgoing, Server, LATEST_PROTOCOL_VERSION};
 
 fn ready() -> Server {
@@ -79,6 +79,12 @@ fn catalog_names_are_pinned() {
         "add_proxy_rule",
         "remove_proxy_rule",
         "list_proxies",
+        "list_worktrees",
+        "add_worktree",
+        "remove_worktree",
+        "wait_worktree",
+        "isolate_worktree_database",
+        "share_worktree_database",
         "list_php",
         "list_available_php",
         "install_php",
@@ -149,6 +155,39 @@ fn no_destructive_tools_are_exposed() {
             "{name} must not be exposed"
         );
     }
+}
+
+/// Agents may remove the worktrees they make. Every other tool whose name says
+/// it destroys or stops something is a mistake, unless it reverts reversible
+/// config.
+#[test]
+fn remove_worktree_is_the_only_destructive_exception() {
+    let verbs = [
+        "drop",
+        "uninstall",
+        "unlink",
+        "unpark",
+        "clear",
+        "delete",
+        "stop",
+        "restore",
+        "remove",
+        "reset",
+        "purge",
+    ];
+    let reversible = ["remove_domain", "remove_proxy", "remove_proxy_rule"];
+    let destructive: Vec<String> = tool_names()
+        .into_iter()
+        .filter(|name| verbs.iter().any(|verb| name.starts_with(verb)))
+        .filter(|name| !reversible.contains(&name.as_str()))
+        .collect();
+    assert_eq!(destructive, ["remove_worktree"]);
+
+    let tools = tools_list();
+    let tool = tools.iter().find(|t| t["name"] == "remove_worktree");
+    let hints = &tool.unwrap()["annotations"];
+    assert_eq!(hints["destructiveHint"], json!(true));
+    assert_eq!(hints["idempotentHint"], json!(false));
 }
 
 /// Note `inputSchema` is asserted by its exact camelCase name, per the MCP
@@ -231,6 +270,11 @@ fn required_arguments_are_declared_in_the_schema() {
         ("start_site_processes", vec!["site"]),
         ("restart_site_process", vec!["site", "name"]),
         ("read_logs", vec!["source"]),
+        ("add_worktree", vec!["site"]),
+        ("remove_worktree", vec!["path"]),
+        ("wait_worktree", vec!["path"]),
+        ("isolate_worktree_database", vec!["path"]),
+        ("share_worktree_database", vec!["path"]),
         ("set_mail_enabled", vec!["enabled"]),
         ("get_mail", vec!["id"]),
         ("set_dumps_enabled", vec!["enabled"]),
@@ -309,6 +353,25 @@ fn schema_property_names_match_the_builder() {
         ("get_mail", vec!["id"]),
         ("set_dumps_enabled", vec!["enabled"]),
         ("list_dumps", vec!["since_id"]),
+        ("list_worktrees", vec!["site"]),
+        (
+            "add_worktree",
+            vec![
+                "base",
+                "branch",
+                "build",
+                "db",
+                "git_args",
+                "migrate",
+                "site",
+                "timeout_seconds",
+                "wait",
+            ],
+        ),
+        ("remove_worktree", vec!["drop_database", "force", "path"]),
+        ("wait_worktree", vec!["path", "timeout_seconds"]),
+        ("isolate_worktree_database", vec!["db", "migrate", "path"]),
+        ("share_worktree_database", vec!["path"]),
         (
             "insights_requests",
             vec!["limit", "query", "range", "site", "sort"],
@@ -472,6 +535,11 @@ fn every_tool_builds_a_request() {
             json!({ "site": "app", "request_id": "r", "ts_ms": 1 }),
         ),
         ("job_status", json!({ "job_id": "j1" })),
+        ("add_worktree", json!({ "site": "app", "branch": "a" })),
+        ("remove_worktree", json!({ "path": "/w" })),
+        ("wait_worktree", json!({ "path": "/w" })),
+        ("isolate_worktree_database", json!({ "path": "/w" })),
+        ("share_worktree_database", json!({ "path": "/w" })),
     ]
     .into_iter()
     .collect();
@@ -1085,6 +1153,252 @@ fn snapshot_database_rejects_bad_or_extra_arguments() {
     }
 }
 
+fn added(args: Value) -> WorktreeAddSpec {
+    match built("add_worktree", args) {
+        Request::WorktreeAdd { spec } => *spec,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn add_worktree_maps_to_its_request() {
+    let default = WorktreeAddSpec {
+        site: "app".into(),
+        branch: Some("a".into()),
+        base: None,
+        git_args: Vec::new(),
+        build: WorktreeBuild::Auto,
+        db: None,
+        migrate: true,
+        wait: true,
+        timeout_seconds: 300,
+    };
+    for (args, expected) in [
+        (json!({ "site": "app", "branch": "a" }), default.clone()),
+        (
+            json!({ "site": "app", "branch": "a", "base": "main", "build": "skip",
+                    "db": "clone-main", "migrate": false, "wait": false, "timeout_seconds": 20 }),
+            WorktreeAddSpec {
+                base: Some("main".into()),
+                build: WorktreeBuild::Skip,
+                db: Some(WorktreeDbMode::CloneMain),
+                migrate: false,
+                wait: false,
+                timeout_seconds: 20,
+                ..default.clone()
+            },
+        ),
+        (
+            json!({ "site": "app", "git_args": ["-b", "a", "/w"], "db": "reuse" }),
+            WorktreeAddSpec {
+                branch: None,
+                git_args: vec!["-b".into(), "a".into(), "/w".into()],
+                db: Some(WorktreeDbMode::Reuse),
+                ..default
+            },
+        ),
+    ] {
+        assert_eq!(added(args.clone()), expected, "{args}");
+    }
+}
+
+#[test]
+fn add_worktree_rejects_bad_arguments() {
+    for (args, needle) in [
+        (json!({ "branch": "a" }), "site"),
+        (json!({ "site": "app" }), "branch"),
+        (json!({ "site": "app", "base": "main" }), "branch"),
+        (
+            json!({ "site": "app", "branch": "a", "git_args": ["b"] }),
+            "combined",
+        ),
+        (
+            json!({ "site": "app", "base": "main", "git_args": ["b"] }),
+            "combined",
+        ),
+        (json!({ "site": "app", "branch": "--force" }), "branch"),
+        (
+            json!({ "site": "app", "branch": "a", "base": "-d" }),
+            "base",
+        ),
+        (json!({ "site": "app", "git_args": "b" }), "git_args"),
+        (json!({ "site": "app", "git_args": [1] }), "git_args"),
+        (json!({ "site": "app", "branch": "a", "db": "all" }), "db"),
+        (
+            json!({ "site": "app", "branch": "a", "build": "all" }),
+            "build",
+        ),
+        (
+            json!({ "site": "app", "branch": "a", "timeout_seconds": 0 }),
+            "timeout_seconds",
+        ),
+        (
+            json!({ "site": "app", "branch": "a", "timeout_seconds": 1801 }),
+            "timeout_seconds",
+        ),
+    ] {
+        let message = invalid_params_message("add_worktree", args.clone());
+        assert!(message.contains(needle), "{args}: {message}");
+    }
+}
+
+/// A worker build would start a `manual` process, which the process tools refuse.
+#[test]
+fn add_worktree_cannot_start_a_worker() {
+    for build in ["worker:deploy", "worker:vite"] {
+        let args = json!({ "site": "app", "branch": "a", "build": build });
+        let message = invalid_params_message("add_worktree", args);
+        assert!(message.contains("build"), "{build}: {message}");
+        assert!(message.contains("only the user"), "{build}: {message}");
+    }
+    let built = added(json!({ "site": "app", "branch": "a", "build": "script:build" }));
+    assert_eq!(built.build, WorktreeBuild::Script("build".into()));
+    let schema = tools_list()
+        .into_iter()
+        .find(|tool| tool["name"] == "add_worktree")
+        .unwrap();
+    assert!(!schema.to_string().contains("worker:"));
+}
+
+#[test]
+fn add_worktree_refuses_git_arguments_that_overwrite() {
+    for git_args in [
+        json!(["-B", "main", "/w"]),
+        json!(["-Bmain", "/w"]),
+        json!(["-f", "/w", "main"]),
+        json!(["/w", "main", "--force"]),
+        json!(["-qB", "main", "/w"]),
+        json!(["-qBmain", "/w"]),
+        json!(["-qf", "/w", "main"]),
+        json!(["-fb", "a", "/w"]),
+        json!(["--forc", "/w", "main"]),
+        json!(["--fo", "/w", "main"]),
+        json!(["--f", "/w", "main"]),
+        json!(["--rea", "--", "-f", "/w", "main"]),
+        json!(["-b", "-f", "/w", "victim"]),
+        json!(["-b", "-D", "/w", "victim"]),
+        json!(["-b", "--force", "/w", "victim"]),
+        json!(["-b-D", "/w", "victim"]),
+        json!(["-qb", "-D", "/w", "victim"]),
+        json!(["-qb-M", "/w", "victim"]),
+        json!(["/w/--set-upstream-to=victim"]),
+        json!(["--detach", "/w/-f"]),
+        json!(["-b", "victim", "--", "/w", "-D"]),
+        json!(["-b", "victim", "--", "/w", "-f"]),
+        json!(["-b", "victim", "--end-of-options", "/w", "-D"]),
+        json!(["--", "-f"]),
+    ] {
+        let args = json!({ "site": "app", "git_args": git_args });
+        let message = invalid_params_message("add_worktree", args.clone());
+        assert!(message.contains("only the user"), "{args}: {message}");
+    }
+    for git_args in [
+        json!(["-b", "B-f"]),
+        json!(["-b", "feature"]),
+        json!(["-bfix"]),
+        json!(["--detach", "/w/-f/ok"]),
+        json!(["--detach", "--", "/w/a-f"]),
+        json!(["--", "/w", "main"]),
+        json!(["--end-of-options", "/w", "main"]),
+        json!(["-b", "x", "--", "/w", "-"]),
+    ] {
+        added(json!({ "site": "app", "git_args": git_args }));
+    }
+}
+
+/// An agent must not be able to replace a database that may hold data.
+#[test]
+fn worktree_databases_cannot_be_started_over() {
+    for mode in ["reset", "reseed"] {
+        for (tool, args) in [
+            (
+                "add_worktree",
+                json!({ "site": "app", "branch": "a", "db": mode }),
+            ),
+            (
+                "isolate_worktree_database",
+                json!({ "path": "/w", "db": mode }),
+            ),
+        ] {
+            let message = invalid_params_message(tool, args);
+            assert!(message.contains("only the user"), "{tool}: {message}");
+        }
+    }
+    invalid_params_message(
+        "isolate_worktree_database",
+        json!({ "path": "/w", "db": "share" }),
+    );
+}
+
+#[test]
+fn worktree_tools_map_to_their_requests() {
+    let path = || PathBuf::from("/w");
+    let set_database = |db, migrate| Request::WorktreeSetDatabase {
+        path: path(),
+        db,
+        migrate,
+    };
+    let remove = |force, drop_database| Request::WorktreeRemove {
+        path: path(),
+        force,
+        drop_database,
+    };
+    for (tool, args, expected) in [
+        (
+            "list_worktrees",
+            json!({}),
+            Request::ListWorktrees { site: None },
+        ),
+        (
+            "list_worktrees",
+            json!({ "site": "app" }),
+            Request::ListWorktrees {
+                site: Some("app".into()),
+            },
+        ),
+        (
+            "remove_worktree",
+            json!({ "path": "/w" }),
+            remove(false, false),
+        ),
+        (
+            "remove_worktree",
+            json!({ "path": "/w", "force": true }),
+            remove(true, false),
+        ),
+        (
+            "remove_worktree",
+            json!({ "path": "/w", "drop_database": true }),
+            remove(false, true),
+        ),
+        (
+            "wait_worktree",
+            json!({ "path": "/w", "timeout_seconds": 9 }),
+            Request::WorktreeWait {
+                path: path(),
+                timeout_seconds: 9,
+            },
+        ),
+        (
+            "isolate_worktree_database",
+            json!({ "path": "/w" }),
+            set_database(WorktreeDbMode::Empty, None),
+        ),
+        (
+            "isolate_worktree_database",
+            json!({ "path": "/w", "db": "auto", "migrate": false }),
+            set_database(WorktreeDbMode::Auto, Some(false)),
+        ),
+        (
+            "share_worktree_database",
+            json!({ "path": "/w" }),
+            set_database(WorktreeDbMode::Share, None),
+        ),
+    ] {
+        assert_eq!(built(tool, args.clone()), expected, "{tool} {args}");
+    }
+}
+
 #[test]
 fn read_logs_maps_each_source_to_its_request() {
     assert_eq!(
@@ -1201,6 +1515,8 @@ fn annotations_classify_every_tool() {
         "list_sites",
         "list_parked",
         "list_proxies",
+        "list_worktrees",
+        "wait_worktree",
         "list_php",
         "list_available_php",
         "list_services",
@@ -1223,12 +1539,14 @@ fn annotations_classify_every_tool() {
         "add_domain",
         "add_proxy",
         "add_proxy_rule",
+        "add_worktree",
         "install_php",
         "create_database",
         "start_service",
     ];
     let open_world = [
         "create_site",
+        "add_worktree",
         "list_available_php",
         "install_php",
         "set_xdebug",

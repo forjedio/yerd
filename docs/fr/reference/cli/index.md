@@ -41,6 +41,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | [Règles de routage](./routes) | `route add`, `route remove`, `route list` |
 | [En-têtes de réponse](./headers) | `header set`, `header remove`, `header list` |
 | [Processus](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Worktrees](./worktree) | `worktree add`, `worktree list`, `worktree remove`, `worktree wait`, `worktree setup`, `worktree db isolate`, `worktree db share`, `worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
@@ -74,6 +75,8 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | `2` | Erreur d'utilisation côté client (nom de site incorrect, domaine invalide, version de PHP invalide, réglage PHP inconnu ou invalide). |
 | `69` | Le démon était injoignable (pour les commandes autres que `doctor`). |
 | `74` | Autre échec de transport ou d'E/S. |
+
+`yerd worktree wait` en ajoute trois : `3` quand le dossier n'est pas un worktree géré par Yerd, `4` quand sa configuration a échoué ou n'a pas été lancée, et `5` quand le délai est écoulé ; voir [`worktree wait`](./worktree#wait).
 
 Pour `elevate`/`unelevate`, d'autres codes peuvent apparaître : `77` si la commande n'est pas lancée en root, `69` si les informations du démon ne peuvent pas être récupérées, `74` si les binaires voisins (helper/démon) sont introuvables, et `1` si une étape privilégiée a échoué. `yerd tld` utilise les mêmes codes, plus `2` pour un TLD invalide et `74` quand le résultat du changement doit être vérifié ; voir [Changer de TLD](./elevation#changing-the-tld).
 

@@ -64,6 +64,30 @@ Une fois qu'une session sert les outils, elle arrête de vérifier : désactiver
 l'interrupteur n'interrompt pas le travail en cours et s'applique aux sessions
 démarrées ensuite.
 
+### Outils de worktree {#worktree-tools}
+
+| Outil | Ce qu'il fait |
+| --- | --- |
+| `list_worktrees` | Les worktrees avec leur site, leur adresse, leur branche, leur état et leur base de données, et les bases conservées de ceux qui ont été supprimés. |
+| `add_worktree` | Crée un worktree et le configure. Attend la configuration par défaut, jusqu'à `timeout_seconds` (300 si rien n'est indiqué, 1800 au plus). |
+| `wait_worktree` | Attend une configuration en cours. |
+| `isolate_worktree_database` | Donne à un worktree sa propre base de données, `empty` par défaut. Renvoie un `job_id` à interroger. |
+| `share_worktree_database` | Utilise de nouveau la base de données du site principal. Celle du worktree est conservée. Renvoie un `job_id` à interroger. |
+| `remove_worktree` | Supprime un worktree créé par Yerd. |
+
+Dépasser le délai est un résultat normal, pas une erreur : `provisioned` ou
+`ready` vaut encore false, et l'agent peut appeler `wait_worktree`.
+
+`remove_worktree` est le **seul outil qui supprime des fichiers ou une base de
+données**. Il refuse un worktree que Yerd n'a pas créé, ainsi que des
+modifications non commitées sauf si l'agent passe `force`. Il conserve la
+branche, et conserve la base de données sauf si l'agent passe `drop_database`.
+Un fichier SQLite présent dans le dossier est supprimé avec lui.
+
+Les modes de base de données `reset` et `reseed`, qui remplacent une base
+existante, sont refusés via MCP. Quand une base a été conservée pour la branche,
+l'agent se voit proposer `reuse` ou `share`.
+
 ### Protocole pris en charge {#protocol-support}
 
 | Élément | Valeur |
@@ -81,4 +105,5 @@ retiré de MCP dans `2025-06-18`, et aucun client stdio n'en envoie.
 ## Voir aussi {#see-also}
 
 - [Agents IA](../../guide/ai-agents) : activer le serveur, la liste des outils et le dépannage.
+- [Worktrees](./worktree) : les mêmes actions depuis un terminal.
 - [Contrôle du démon](./daemon) : le démon auquel chaque appel d'outil est transmis.

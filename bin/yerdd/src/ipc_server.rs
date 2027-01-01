@@ -158,6 +158,11 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             crate::db_admin::restore_snapshot(&service, &name, &id, skip_snapshot, state.clone())
                 .await
         }
+        req @ (Request::WorktreeAdd { .. }
+        | Request::WorktreeWait { .. }
+        | Request::WorktreeSetup { .. }
+        | Request::WorktreeSetDatabase { .. }
+        | Request::WorktreeRemove { .. }) => Box::pin(worktree_request(req, state)).await,
         Request::ImportDatabase {
             service,
             name,
@@ -174,6 +179,32 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
     }
 }
 
+/// The worktree requests that start jobs or wait for one.
+async fn worktree_request(req: Request, state: &Arc<DaemonState>) -> Response {
+    match req {
+        Request::WorktreeAdd { spec } => crate::worktree::add(*spec, state).await,
+        Request::WorktreeWait {
+            path,
+            timeout_seconds,
+        } => crate::worktree::wait(&path, timeout_seconds, state).await,
+        Request::WorktreeSetup {
+            path,
+            build,
+            db,
+            migrate,
+        } => crate::worktree::provision::setup(&path, build, db, migrate, state).await,
+        Request::WorktreeSetDatabase { path, db, migrate } => {
+            crate::worktree::provision::set_database(&path, db, migrate, state).await
+        }
+        Request::WorktreeRemove {
+            path,
+            force,
+            drop_database,
+        } => crate::worktree::remove::remove(&path, force, drop_database, state).await,
+        other => dispatch(other, state).await,
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 async fn dispatch(req: Request, state: &DaemonState) -> Response {
     match req {
@@ -186,6 +217,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             // site's marker files on each poll. See `wordpress_detect`.
             let favourites = state.favourite_sites.read().await.clone();
             let added = state.site_added.read().await.clone();
+            let worktrees = state.worktree_sites.read().await.clone();
             let router = state.router.read().await;
             let tld = router.config().tld().to_owned();
             let wordpress_sites = state.wordpress_sites.read().await;
@@ -217,6 +249,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                             &site.document_root().to_string_lossy(),
                         ),
                         lan_port: state.lan_listeners.port_of(name),
+                        worktree: worktrees.get(site.document_root()).cloned(),
                     }
                 })
                 .collect();
@@ -553,6 +586,10 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::db_admin::delete_snapshot(&service, &name, &id, state).await
         }
         Request::SetDbSnapshotKeep { keep } => set_db_snapshot_keep(keep, state).await,
+        Request::ListWorktrees { site } => crate::worktree::list(site.as_deref(), state).await,
+        Request::SetWorktreeLocation { location } => {
+            crate::worktree::set_location(location, state).await
+        }
         Request::ListBuckets => crate::s3_admin::list(state).await,
         Request::CreateBucket { name } => crate::s3_admin::create(&name, state).await,
         Request::DropBucket { name } => crate::s3_admin::drop(&name, state).await,
@@ -3893,14 +3930,13 @@ fn php_error_code(e: &yerd_php::PhpError) -> ErrorCode {
 /// detection scan runs here, before `state.config` is locked, so a slow or
 /// network-mounted project directory can't stall other mutating requests
 /// that share the lock.
-#[allow(clippy::too_many_lines)]
 pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Response {
     let (canonical, link_web_subpath) = match mutation_paths(&req, state) {
         Ok(paths) => paths,
         Err(resp) => return resp,
     };
 
-    let mut cfg_guard = state.config.lock().await;
+    let cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
 
     let live_default = new.php.default;
@@ -3911,28 +3947,48 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
 
     record_link(&mut new, &req, link_web_subpath.as_deref());
 
+    let commit = commit_config(cfg_guard, new, state, |candidate| {
+        site_needing_url_sync(&req, candidate)
+    });
+    if let Err(resp) = Box::pin(commit).await {
+        return resp;
+    }
+
+    tracing::info!(summary = %applied.summary, "applied mutation");
+    Response::Ok
+}
+
+/// Commit `new` in place of the config `cfg_guard` holds: validate it, rebuild
+/// the routing, save, publish, and bring everything that follows the site list
+/// in step. Nothing changes on disk or in memory when this fails.
+///
+/// `url_sync_site` picks, from the new router, the site whose app-side URL has
+/// to be updated. The lock is released before the slow parts run.
+pub(crate) async fn commit_config(
+    mut cfg_guard: tokio::sync::MutexGuard<'_, yerd_config::Config>,
+    mut new: yerd_config::Config,
+    state: &DaemonState,
+    url_sync_site: impl FnOnce(&yerd_core::SiteRouter) -> Option<yerd_core::Site>,
+) -> Result<(), Response> {
     if let Err(e) = new.validate() {
-        return internal(tr!(
+        return Err(internal(tr!(
             state.lang(),
             "daemon-ipc-config-validation-failed",
             error = e.to_string()
-        ));
+        )));
     }
     if let Some(port) = crate::laravel_app::new_lan_port_clash(&cfg_guard, &new) {
-        return Response::Error {
+        return Err(Response::Error {
             code: ErrorCode::PortInUse,
             message: tr!(
                 state.lang(),
                 "daemon-ipc-lan-port-clash",
                 port = port.to_string()
             ),
-        };
+        });
     }
 
-    let (routing, renames) = match rebuild_with_parked_renames(&mut new, state).await {
-        Ok(r) => r,
-        Err(resp) => return resp,
-    };
+    let (routing, renames) = rebuild_with_parked_renames(&mut new, state).await?;
     let (candidate, candidate_wordpress, candidate_laravel, candidate_framework) = routing;
     let pending: std::collections::HashSet<&str> =
         renames.iter().map(|r| r.doc_root.as_str()).collect();
@@ -3948,19 +4004,20 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     );
 
     if let Err(e) = new.save(&state.config_path) {
-        return internal(tr!(
+        return Err(internal(tr!(
             state.lang(),
             "daemon-ipc-config-save-failed",
             error = e.to_string()
-        ));
+        )));
     }
 
     startup::publish_name_mirrors(state, &new).await;
     *cfg_guard = new;
-    let site_after = site_needing_url_sync(&req, &candidate);
+    let site_after = url_sync_site(&candidate);
     *state.app_ports.write().await =
         crate::laravel_app::ports_map(&cfg_guard, &candidate, &candidate_framework);
     *state.router.write().await = candidate;
+    crate::worktree::publish_sites(&cfg_guard, state).await;
     *state.wordpress_sites.write().await = candidate_wordpress;
     *state.laravel_sites.write().await = candidate_laravel;
     *state.framework_sites.write().await = candidate_framework;
@@ -3978,9 +4035,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     }
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
     crate::laravel_app::sync_new_sites(state, &new_app_sites).await;
-
-    tracing::info!(summary = %applied.summary, "applied mutation");
-    Response::Ok
+    Ok(())
 }
 
 /// Refuses route rules on a served Laravel app site, otherwise applies the mutation.

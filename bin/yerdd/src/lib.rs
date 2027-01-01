@@ -19,6 +19,7 @@ pub mod clickhouse_install;
 pub mod codeigniter_url_sync;
 pub mod create_site;
 pub mod db_admin;
+pub mod db_clone;
 mod db_native;
 pub mod detect_cache;
 pub mod download;
@@ -69,6 +70,7 @@ pub mod wordpress_login;
 pub mod wordpress_url_sync;
 pub mod wordpress_users;
 pub mod wordpress_versions;
+pub mod worktree;
 pub mod xdebug;
 
 #[cfg(test)]
@@ -315,6 +317,16 @@ async fn run_until_shutdown(
         tokio::spawn(crate::fs_watch::run(state, rx))
     };
 
+    let worktree_handle = {
+        let state = daemon.state.clone();
+        let mut rx = shutdown_rx.clone();
+        tokio::spawn(async move {
+            if state.network.wait_ready_or_shutdown(&mut rx).await {
+                crate::worktree::watch::run(state, rx).await;
+            }
+        })
+    };
+
     let mail_handle = daemon.mail_listener.map(|listener| {
         let store = daemon.state.mail_store.clone();
         let mut rx = shutdown_rx.clone();
@@ -403,6 +415,7 @@ async fn run_until_shutdown(
     let _ = tokio::time::timeout(Duration::from_secs(5), update_check_handle).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), network_refresher).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), watch_handle).await;
+    let _ = tokio::time::timeout(Duration::from_secs(5), worktree_handle).await;
     join_within(mail_handle, Duration::from_secs(5)).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), site_process_sweeper).await;
     daemon.state.site_processes.shutdown().await;

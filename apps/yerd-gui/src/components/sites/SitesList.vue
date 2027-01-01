@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FolderMinus,
   FolderOpen,
+  GitBranch,
   Lock,
   Pencil,
   Star,
@@ -25,9 +26,11 @@ import {
   frameworkLabel,
   frameworkRecognised,
   isAppSite,
+  isNestedWorktree,
   type SiteSection,
   tildify,
   visibleRows,
+  worktreeStatus,
 } from "@/lib/sites";
 import { useSitesGroupState } from "@/lib/sitesGroupState";
 import { siteHost } from "@/lib/siteUrl";
@@ -44,7 +47,8 @@ import { cn } from "@/lib/utils";
  * see: a site hidden by a filter, a collapsed section or the overflow is ignored.
  * A visible selection that an update pushes behind its section's overflow, such
  * as a star toggle re-sorting it, expands that section so it stays visible.
- * A site another tool has settings for shows a small Import tag.
+ * A site another tool has settings for shows a small Import tag. A git worktree
+ * is indented under its parent and shows its branch and state instead of a path.
  */
 const props = defineProps<{
   sections: SiteSection[];
@@ -145,6 +149,19 @@ function sectionLabel(sec: SiteSection): string {
 function pathLine(site: SiteEntry): string {
   const path = tildify(site.document_root, props.home);
   return frameworkRecognised(site) ? `${path} · ${frameworkLabel(site)}` : path;
+}
+
+function worktreeTone(site: SiteEntry): string {
+  switch (site.worktree && worktreeStatus(site.worktree.state).tone) {
+    case "bad":
+      return "text-destructive";
+    case "warn":
+      return "text-warning";
+    case "busy":
+      return "text-brand";
+    default:
+      return "";
+  }
 }
 
 function aliasLabel(site: SiteEntry): string {
@@ -371,6 +388,7 @@ function groupIndex(name: string): number {
               :class="
                 cn(
                   'flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border pl-1.5 pr-3 transition-colors',
+                  isNestedWorktree(sec, s) && 'pl-7',
                   s.name === selected
                     ? 'border-brand/45 bg-brand/[0.14]'
                     : 'border-transparent hover:bg-accent/60',
@@ -403,7 +421,11 @@ function groupIndex(name: string): number {
                   <span v-if="s.apex_shadowed_by" class="text-warning">
                     {{ $t("sites.list.servedBy", { site: s.apex_shadowed_by }) }} ·
                   </span>
-                  {{ pathLine(s) }}
+                  <span v-if="s.worktree" data-testid="row-worktree" :title="tildify(s.document_root, home)">
+                    <GitBranch class="inline size-3" aria-hidden="true" /> {{ s.worktree.branch }} ·
+                    <span :class="worktreeTone(s)">{{ worktreeStatus(s.worktree.state).label }}</span>
+                  </span>
+                  <template v-else>{{ pathLine(s) }}</template>
                 </p>
               </div>
 <span
@@ -448,7 +470,7 @@ function groupIndex(name: string): number {
               "
               @click="select(s.name)"
             >
-              <div class="flex min-w-0 items-center gap-2.5">
+              <div :class="cn('flex min-w-0 items-center gap-2.5', isNestedWorktree(sec, s) && 'pl-5')">
                 <button
                   type="button"
                   tabindex="-1"
@@ -474,7 +496,12 @@ function groupIndex(name: string): number {
                     <span v-if="s.apex_shadowed_by" class="text-warning">
                       {{ $t("sites.list.servedBy", { site: s.apex_shadowed_by }) }} ·
                     </span>
-                    {{ tildify(s.document_root, home) }}<template v-if="aliasCount(s) > 0"> · {{ aliasLabel(s) }}</template>
+                    <span v-if="s.worktree" data-testid="row-worktree" :title="tildify(s.document_root, home)">
+                      <GitBranch class="inline size-3" aria-hidden="true" /> {{ s.worktree.branch }} ·
+                      <span :class="worktreeTone(s)">{{ worktreeStatus(s.worktree.state).label }}</span>
+                    </span>
+                    <template v-else>{{ tildify(s.document_root, home) }}</template>
+                    <template v-if="aliasCount(s) > 0"> · {{ aliasLabel(s) }}</template>
                   </p>
                 </div>
   <span

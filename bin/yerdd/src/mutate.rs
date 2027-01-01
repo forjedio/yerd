@@ -16,12 +16,16 @@
 //! itself before every lookup - otherwise `yerd use Blog 8.4` would look up
 //! `"Blog"`, miss the stored `"blog"`, and wrongly report "not found".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use yerd_config::{Config, DomainDelta, SiteProcessesConfigEntry};
+use yerd_config::{
+    Config, DomainDelta, SiteOverride, SiteProcessesConfigEntry, WorktreeEntry, WorktreeRequest,
+};
 use yerd_core::laravel_app::AppFramework;
 use yerd_core::site_process::{SiteProcess, SiteProcessDefaultField, SiteProcessSet};
+use yerd_core::worktree::names::{branch_label, linked_site_name, unique_label};
+use yerd_core::worktree::{WorktreeAddition, WorktreeState};
 use yerd_core::{AppChoice, AppKind, Language};
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
@@ -2359,6 +2363,418 @@ pub(crate) fn apply_set_site_lan(
     })
 }
 
+/// A worktree to register with [`apply_register_worktree`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RegisterWorktree<'a> {
+    /// The canonical folder path, the registry key.
+    pub(crate) path: &'a str,
+    /// The canonical path of the main checkout.
+    pub(crate) repo: &'a str,
+    /// The site served from the main checkout.
+    pub(crate) parent: &'a str,
+    /// The checked-out branch, or the folder name when detached.
+    pub(crate) branch: &'a str,
+    /// Whether Yerd ran the `git worktree add`.
+    pub(crate) created: bool,
+    /// Whether the worktree was already there at the repository's first scan,
+    /// so a parked folder is the user's own site.
+    pub(crate) first_scan: bool,
+    /// The state to store.
+    pub(crate) state: WorktreeState,
+    /// The setup still to do.
+    pub(crate) request: &'a WorktreeRequest,
+    /// When a link made for it was added, in seconds since the epoch.
+    pub(crate) now: u64,
+}
+
+/// Registers a worktree: stores its entry and gives the site that serves it
+/// the domain `<label>.<parent>`. `router` is a fresh scan that includes any
+/// parked site for the folder.
+///
+/// A folder no site serves is linked as `<parent>-<label>`. That link, and a
+/// parked site that only just appeared and has no stored settings, get the
+/// domain as their primary one and the parent's PHP, Node, HTTPS and web root.
+/// Any other site is adopted: it gains the domain and nothing else changes.
+/// What was added is recorded, and [`apply_forget_worktree`] undoes only that.
+///
+/// Returns the name of the site that serves the worktree.
+pub(crate) fn apply_register_worktree(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    worktree: &RegisterWorktree<'_>,
+) -> Result<String, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
+    let parent = router
+        .get(worktree.parent)
+        .cloned()
+        .ok_or_else(|| not_found_site(cfg, worktree.parent))?;
+    let own = site_at(cfg, router, worktree.path);
+    let label = free_worktree_label(
+        cfg,
+        router,
+        own.as_ref(),
+        worktree.path,
+        parent.name(),
+        worktree.branch,
+    );
+    let domain = Domain::parse_subpart(&format!("{label}.{}", parent.name())).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-domain",
+            error = e.to_string()
+        ))
+    })?;
+
+    let mut added = BTreeSet::new();
+    let name = match own {
+        None => {
+            let name = linked_site_name(parent.name(), &label);
+            link_worktree(cfg, &name, worktree, &parent, &domain)?;
+            added.extend([
+                WorktreeAddition::Link,
+                WorktreeAddition::Domain,
+                WorktreeAddition::Primary,
+            ]);
+            inherit_node(cfg, worktree, &mut added);
+            name
+        }
+        Some(site) => {
+            let fresh = site.kind() == SiteKind::Parked
+                && !worktree.first_scan
+                && !has_site_settings(cfg, site.name(), worktree.path);
+            let target = match site.kind() {
+                SiteKind::Linked => DomainTarget::Linked(site.name().to_owned()),
+                SiteKind::Parked => DomainTarget::Parked(override_key(&site)),
+            };
+            let delta = delta_mut(cfg, &target);
+            if !delta.added.contains(&domain) {
+                delta.added.push(domain.clone());
+                added.insert(WorktreeAddition::Domain);
+            }
+            if fresh {
+                delta.primary = Some(domain.clone());
+                added.insert(WorktreeAddition::Primary);
+                inherit_overrides(cfg, &site, &parent, &mut added);
+                inherit_node(cfg, worktree, &mut added);
+            }
+            site.name().to_owned()
+        }
+    };
+
+    cfg.worktrees.insert(
+        worktree.path.to_owned(),
+        WorktreeEntry {
+            repo: worktree.repo.to_owned(),
+            branch: worktree.branch.to_owned(),
+            domain,
+            created: worktree.created,
+            added,
+            state: worktree.state,
+            state_before_missing: None,
+            failure: None,
+            database: None,
+            request: worktree.request.clone(),
+        },
+    );
+    Ok(name)
+}
+
+/// The site whose document root is `path`. A linked one comes first, so a
+/// folder that is both linked and parked is adopted where its settings are.
+/// Config is asked before the router, which leaves out a missing worktree.
+pub(crate) fn site_at(cfg: &Config, router: &SiteRouter, path: &str) -> Option<Site> {
+    let at_path = |site: &&Site| site.document_root().to_str() == Some(path);
+    cfg.linked
+        .iter()
+        .find(at_path)
+        .or_else(|| router.iter().find(at_path))
+        .cloned()
+}
+
+/// The label for `branch` whose domain, and link name when a link is needed,
+/// nothing else holds: linked sites, parked sites, proxies and the other
+/// registered worktrees, missing ones included.
+pub(crate) fn free_worktree_label(
+    cfg: &Config,
+    router: &SiteRouter,
+    own: Option<&Site>,
+    path: &str,
+    parent: &str,
+    branch: &str,
+) -> String {
+    let own_name = own.map(Site::name);
+    let domain_taken = |label: &str| {
+        let Ok(domain) = Domain::parse_subpart(&format!("{label}.{parent}")) else {
+            return false;
+        };
+        router
+            .domain_owner(&domain)
+            .is_some_and(|owner| Some(owner) != own_name)
+            || cfg.web_tools.adminer.domain.as_ref() == Some(&domain)
+            || cfg
+                .worktrees
+                .iter()
+                .any(|(key, entry)| key != path && entry.domain == domain)
+    };
+    let name_taken = |label: &str| {
+        let name = linked_site_name(parent, label);
+        cfg.linked.iter().any(|site| site.name() == name)
+            || cfg.proxies.iter().any(|proxy| proxy.name() == name)
+            || router.get(&name).is_some()
+            || router.domain_owner(&Domain::apex(&name)).is_some()
+    };
+    unique_label(&branch_label(branch), |label| {
+        domain_taken(label) || (own.is_none() && name_taken(label))
+    })
+}
+
+fn link_worktree(
+    cfg: &mut Config,
+    name: &str,
+    worktree: &RegisterWorktree<'_>,
+    parent: &Site,
+    domain: &Domain,
+) -> Result<(), MutateError> {
+    let lang = cfg.language.unwrap_or_default();
+    let mut site = Site::linked(name, worktree.path, parent.php()).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-site-name",
+            error = e.to_string()
+        ))
+    })?;
+    site.set_php_pinned(parent.php_pinned());
+    site.set_secure(parent.secure());
+    site.set_web_subpath(parent.web_subpath());
+    cfg.linked.push(site);
+    cfg.domains.linked.insert(
+        name.to_owned(),
+        DomainDelta {
+            added: vec![domain.clone()],
+            suppressed: Vec::new(),
+            primary: Some(domain.clone()),
+        },
+    );
+    cfg.added.linked.insert(name.to_owned(), worktree.now);
+    Ok(())
+}
+
+/// Gives the parked `site` the parent's PHP, HTTPS and web root where they
+/// differ, noting each in `added`.
+fn inherit_overrides(
+    cfg: &mut Config,
+    site: &Site,
+    parent: &Site,
+    added: &mut BTreeSet<WorktreeAddition>,
+) {
+    let mut wanted = SiteOverride::default();
+    if parent.php_pinned() {
+        wanted.php = Some(parent.php());
+        added.insert(WorktreeAddition::Php);
+    }
+    if parent.secure() {
+        wanted.secure = Some(true);
+        added.insert(WorktreeAddition::Secure);
+    }
+    if parent.web_subpath() != site.web_subpath() {
+        if let Some(web_root) = parent
+            .web_subpath()
+            .to_str()
+            .filter(|root| !root.is_empty())
+        {
+            wanted.web_root = Some(web_root.to_owned());
+            added.insert(WorktreeAddition::WebRoot);
+        }
+    }
+    if wanted != SiteOverride::default() {
+        cfg.overrides.insert(override_key(site), wanted);
+    }
+}
+
+fn inherit_node(
+    cfg: &mut Config,
+    worktree: &RegisterWorktree<'_>,
+    added: &mut BTreeSet<WorktreeAddition>,
+) {
+    if cfg.node.sites.contains_key(worktree.path) {
+        return;
+    }
+    if let Some(version) = cfg.node.sites.get(worktree.repo).cloned() {
+        cfg.node.sites.insert(worktree.path.to_owned(), version);
+        added.insert(WorktreeAddition::Node);
+    }
+}
+
+/// Gives the site that serves the registered worktree `path` the process
+/// definitions in `processes`, unless it already has some or was adopted.
+/// Returns whether anything was stored.
+pub(crate) fn apply_worktree_processes(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    path: &str,
+    processes: SiteProcessSet,
+) -> bool {
+    let Some(site) = site_at(cfg, router, path) else {
+        return false;
+    };
+    let Some(entry) = cfg.worktrees.get_mut(path) else {
+        return false;
+    };
+    let map = match site.kind() {
+        SiteKind::Linked => &mut cfg.site_processes.linked,
+        SiteKind::Parked => &mut cfg.site_processes.parked,
+    };
+    let key = match site.kind() {
+        SiteKind::Linked => site.name().to_owned(),
+        SiteKind::Parked => path.to_owned(),
+    };
+    if processes.is_empty()
+        || !entry.added.contains(&WorktreeAddition::Primary)
+        || entry.added.contains(&WorktreeAddition::Processes)
+        || map.get(&key).is_some_and(|existing| !existing.is_empty())
+    {
+        return false;
+    }
+    map.insert(
+        key,
+        SiteProcessesConfigEntry {
+            set: processes,
+            project_trust: None,
+        },
+    );
+    entry.added.insert(WorktreeAddition::Processes);
+    true
+}
+
+/// Removes the worktree at `path` from the registry and undoes what
+/// [`apply_register_worktree`] added to its site, and nothing else. A link Yerd
+/// made goes with all its settings. Returns the entry and the name of the site
+/// that served it, when there is one.
+pub(crate) fn apply_forget_worktree(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    path: &str,
+) -> Option<(WorktreeEntry, Option<String>)> {
+    let entry = cfg.worktrees.remove(path)?;
+    let site = site_at(cfg, router, path);
+    let name = site.as_ref().map(|site| site.name().to_owned());
+    let linked = site.filter(|site| site.kind() == SiteKind::Linked);
+    if let Some(site) = linked
+        .as_ref()
+        .filter(|_| entry.added.contains(&WorktreeAddition::Link))
+    {
+        purge_site_state(cfg, Some(site.name()), path);
+        cfg.linked.retain(|other| other.name() != site.name());
+        return Some((entry, name));
+    }
+
+    let target = match &linked {
+        Some(site) => DomainTarget::Linked(site.name().to_owned()),
+        None => DomainTarget::Parked(path.to_owned()),
+    };
+    let delta = delta_mut(cfg, &target);
+    if entry.added.contains(&WorktreeAddition::Domain) {
+        delta.added.retain(|domain| *domain != entry.domain);
+    }
+    if entry.added.contains(&WorktreeAddition::Primary)
+        && delta.primary.as_ref() == Some(&entry.domain)
+    {
+        delta.primary = None;
+    }
+    prune_delta(cfg, &target);
+    if let Some(stored) = cfg.overrides.get_mut(path) {
+        for addition in &entry.added {
+            match addition {
+                WorktreeAddition::Php => stored.php = None,
+                WorktreeAddition::Secure => stored.secure = None,
+                WorktreeAddition::WebRoot => stored.web_root = None,
+                _ => {}
+            }
+        }
+        if *stored == SiteOverride::default() {
+            cfg.overrides.remove(path);
+        }
+    }
+    if entry.added.contains(&WorktreeAddition::Node) {
+        cfg.node.sites.remove(path);
+    }
+    if entry.added.contains(&WorktreeAddition::Processes) {
+        match &linked {
+            Some(site) => cfg.site_processes.linked.remove(site.name()),
+            None => cfg.site_processes.parked.remove(path),
+        };
+    }
+    Some((entry, name))
+}
+
+/// Clears everything stored for the site `name` served from `doc_root`, so
+/// nothing is inherited by a later site of that name or folder. Parked settings
+/// are keyed by folder, linked ones by name, and some maps use the name for
+/// both. `name` is `None` when no site serves the folder any more. The link
+/// itself is left to the caller.
+pub(crate) fn purge_site_state(cfg: &mut Config, name: Option<&str>, doc_root: &str) {
+    clear_site_settings(cfg, name, doc_root);
+    cfg.parked.claims.remove(doc_root);
+    cfg.added.parked.remove(doc_root);
+    cfg.added.baseline_pending.remove(doc_root);
+    if let Some(name) = name {
+        cfg.added.linked.remove(name);
+    }
+}
+
+/// Whether anything the user can set is stored for the site.
+fn has_site_settings(cfg: &Config, name: &str, doc_root: &str) -> bool {
+    let mut cleared = cfg.clone();
+    clear_site_settings(&mut cleared, Some(name), doc_root);
+    cleared != *cfg
+}
+
+/// The part of [`purge_site_state`] that leaves out what the daemon itself
+/// records for every parked folder.
+fn clear_site_settings(cfg: &mut Config, name: Option<&str>, doc_root: &str) {
+    let tld = cfg.tld.as_str().to_owned();
+    let mut hosts: Vec<String> = cfg
+        .domains
+        .parked
+        .get(doc_root)
+        .into_iter()
+        .chain(name.and_then(|name| cfg.domains.linked.get(name)))
+        .flat_map(|delta| delta.added.iter().map(|domain| domain.to_fqdn(&tld)))
+        .collect();
+    cfg.overrides.remove(doc_root);
+    cfg.node.sites.remove(doc_root);
+    cfg.domains.parked.remove(doc_root);
+    cfg.proxy_rules.parked.remove(doc_root);
+    cfg.route_rules.parked.remove(doc_root);
+    cfg.response_headers.parked.remove(doc_root);
+    cfg.site_processes.parked.remove(doc_root);
+    cfg.laravel_rust.parked.remove(doc_root);
+    cfg.laravel_go.parked.remove(doc_root);
+    cfg.lan_ports.parked.remove(doc_root);
+    if let Some(name) = name {
+        cfg.domains.linked.remove(name);
+        cfg.proxy_rules.linked.remove(name);
+        cfg.route_rules.linked.remove(name);
+        cfg.response_headers.linked.remove(name);
+        cfg.site_processes.linked.remove(name);
+        cfg.laravel_rust.linked.remove(name);
+        cfg.laravel_go.linked.remove(name);
+        cfg.lan_ports.linked.remove(name);
+        cfg.favourites.sites.remove(name);
+        cfg.insights.sites.remove(name);
+        cfg.groups.members.remove(name);
+        cfg.external_apps.site_editors.remove(name);
+        cfg.services
+            .instances
+            .retain(|key, _| crate::services::parse_wire_id(key).1.as_deref() != Some(name));
+        hosts.extend([name.to_owned(), format!("{name}.{tld}")]);
+    }
+    for host in hosts {
+        cfg.tunnel.sites.remove(&host);
+        cfg.tunnel.passwords.remove(&host);
+    }
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -2377,6 +2793,398 @@ mod tests {
 
     fn empty_router() -> SiteRouter {
         SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()))
+    }
+
+    /// The name and folder of each parked site in a worktree test.
+    type Parked<'a> = [(&'a str, &'a str)];
+
+    /// The `shop` site at `/code/shop`, with PHP 8.2 pinned, HTTPS on and the
+    /// web root `public`.
+    fn shop_config() -> Config {
+        let mut cfg = Config::default();
+        let mut shop = Site::linked("shop", "/code/shop", v(8, 2)).unwrap();
+        shop.set_secure(true);
+        shop.set_web_subpath("public");
+        cfg.linked.push(shop);
+        cfg.node.sites.insert("/code/shop".into(), "20".into());
+        cfg
+    }
+
+    fn worktree_router(cfg: &Config, parked: &Parked<'_>) -> SiteRouter {
+        let mut sites = cfg.linked.clone();
+        for (name, path) in parked {
+            let mut site = Site::parked(name, *path, cfg.php.default).unwrap();
+            if let Some(stored) = cfg.overrides.get(*path) {
+                site.set_secure(stored.secure.unwrap_or(false));
+            }
+            sites.push(site);
+        }
+        crate::site_domains::build(cfg, sites, Vec::new())
+    }
+
+    fn worktree_at<'a>(
+        path: &'a str,
+        branch: &'a str,
+        request: &'a WorktreeRequest,
+    ) -> RegisterWorktree<'a> {
+        RegisterWorktree {
+            path,
+            repo: "/code/shop",
+            parent: "shop",
+            branch,
+            created: true,
+            first_scan: false,
+            state: WorktreeState::Pending,
+            request,
+            now: 7,
+        }
+    }
+
+    fn register(
+        cfg: &mut Config,
+        parked: &Parked<'_>,
+        path: &str,
+        branch: &str,
+        first_scan: bool,
+    ) -> String {
+        let router = worktree_router(cfg, parked);
+        let request = WorktreeRequest::default();
+        let worktree = RegisterWorktree {
+            first_scan,
+            ..worktree_at(path, branch, &request)
+        };
+        let name = apply_register_worktree(cfg, &router, &worktree).unwrap();
+        cfg.validate().unwrap();
+        name
+    }
+
+    fn forget(cfg: &mut Config, parked: &Parked<'_>, path: &str) {
+        let router = worktree_router(cfg, parked);
+        assert!(apply_forget_worktree(cfg, &router, path).is_some());
+        cfg.validate().unwrap();
+    }
+
+    fn sub(domain: &str) -> Domain {
+        Domain::parse_subpart(domain).unwrap()
+    }
+
+    fn one_process() -> SiteProcessSet {
+        let process = yerd_core::site_process::SiteProcess::new(
+            "queue",
+            "php artisan queue:work",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::Manual,
+            None,
+            yerd_core::site_process::StopSignal::default(),
+            None,
+        )
+        .unwrap();
+        SiteProcessSet::new(None, None, vec![process]).unwrap()
+    }
+
+    #[test]
+    fn an_unserved_worktree_is_linked_with_the_parents_settings() {
+        let mut cfg = shop_config();
+        let before = cfg.clone();
+        let path = "/code/shop/.worktrees/a";
+        assert_eq!(
+            register(&mut cfg, &[], path, "feature/a", false),
+            "shop-feature-a"
+        );
+
+        let site = cfg.linked.last().unwrap();
+        assert_eq!(site.name(), "shop-feature-a");
+        assert_eq!(site.document_root(), Path::new(path));
+        assert_eq!(site.php(), v(8, 2));
+        assert!(site.php_pinned());
+        assert!(site.secure());
+        assert_eq!(site.web_subpath(), Path::new("public"));
+        assert_eq!(cfg.node.sites.get(path).map(String::as_str), Some("20"));
+        assert_eq!(cfg.added.linked.get("shop-feature-a"), Some(&7));
+        let delta = &cfg.domains.linked["shop-feature-a"];
+        assert_eq!(delta.primary, Some(sub("feature-a.shop")));
+        let entry = &cfg.worktrees[path];
+        assert_eq!(entry.domain, sub("feature-a.shop"));
+        assert_eq!(
+            entry.added,
+            BTreeSet::from([
+                WorktreeAddition::Link,
+                WorktreeAddition::Domain,
+                WorktreeAddition::Primary,
+                WorktreeAddition::Node,
+            ])
+        );
+        let router = worktree_router(&cfg, &[]);
+        assert_eq!(router.primary_fqdn("shop-feature-a"), "feature-a.shop.test");
+
+        forget(&mut cfg, &[], path);
+        assert_eq!(cfg, before);
+    }
+
+    #[test]
+    fn a_new_parked_worktree_keeps_its_name_and_gets_the_parents_settings() {
+        let mut cfg = shop_config();
+        cfg.parked.paths.insert("/code".into());
+        let before = cfg.clone();
+        let parked = [("shop-a", "/code/shop-a")];
+        assert_eq!(
+            register(&mut cfg, &parked, "/code/shop-a", "a", false),
+            "shop-a"
+        );
+
+        assert_eq!(cfg.linked, before.linked);
+        let stored = &cfg.overrides["/code/shop-a"];
+        assert_eq!(stored.php, Some(v(8, 2)));
+        assert_eq!(stored.secure, Some(true));
+        assert_eq!(stored.web_root.as_deref(), Some("public"));
+        assert_eq!(
+            cfg.domains.parked["/code/shop-a"].primary,
+            Some(sub("a.shop"))
+        );
+        assert_eq!(
+            cfg.node.sites.get("/code/shop-a").map(String::as_str),
+            Some("20")
+        );
+
+        forget(&mut cfg, &parked, "/code/shop-a");
+        assert_eq!(cfg, before);
+    }
+
+    #[test]
+    fn a_parked_site_from_the_first_scan_or_with_settings_is_adopted() {
+        let parked = [("shop-a", "/code/shop-a")];
+        for first_scan in [true, false] {
+            let mut cfg = shop_config();
+            if !first_scan {
+                cfg.overrides.insert(
+                    "/code/shop-a".into(),
+                    SiteOverride {
+                        secure: Some(false),
+                        ..SiteOverride::default()
+                    },
+                );
+            }
+            let before = cfg.clone();
+            register(&mut cfg, &parked, "/code/shop-a", "a", first_scan);
+            assert_eq!(cfg.overrides, before.overrides);
+            assert_eq!(cfg.node, before.node);
+            let delta = &cfg.domains.parked["/code/shop-a"];
+            assert_eq!(delta.added, [sub("a.shop")]);
+            assert_eq!(delta.primary, None);
+            assert_eq!(
+                cfg.worktrees["/code/shop-a"].added,
+                BTreeSet::from([WorktreeAddition::Domain])
+            );
+            forget(&mut cfg, &parked, "/code/shop-a");
+            assert_eq!(cfg, before);
+        }
+    }
+
+    #[test]
+    fn what_yerd_records_itself_does_not_make_a_parked_site_the_users() {
+        let mut cfg = shop_config();
+        cfg.added.parked.insert("/code/shop-a".into(), 3);
+        cfg.parked.claims.insert(
+            "/code/shop-a".into(),
+            yerd_config::ParkedClaim {
+                name: "shop-a".into(),
+                url_synced: true,
+            },
+        );
+        let parked = [("shop-a", "/code/shop-a")];
+        register(&mut cfg, &parked, "/code/shop-a", "a", false);
+        assert!(cfg.worktrees["/code/shop-a"]
+            .added
+            .contains(&WorktreeAddition::Primary));
+    }
+
+    #[test]
+    fn an_adopted_site_keeps_its_own_settings_through_register_and_forget() {
+        let mut cfg = shop_config();
+        cfg.linked
+            .push(Site::linked("mine", "/elsewhere/a", v(8, 4)).unwrap());
+        cfg.domains.linked.insert(
+            "mine".into(),
+            DomainDelta {
+                added: vec![sub("own.mine")],
+                suppressed: Vec::new(),
+                primary: Some(sub("own.mine")),
+            },
+        );
+        cfg.site_processes.linked.insert(
+            "mine".into(),
+            SiteProcessesConfigEntry {
+                set: one_process(),
+                project_trust: None,
+            },
+        );
+        let before = cfg.clone();
+        assert_eq!(register(&mut cfg, &[], "/elsewhere/a", "a", false), "mine");
+        let router = worktree_router(&cfg, &[]);
+        assert!(!apply_worktree_processes(
+            &mut cfg,
+            &router,
+            "/elsewhere/a",
+            SiteProcessSet::new(None, None, Vec::new()).unwrap()
+        ));
+        assert_eq!(cfg.linked, before.linked);
+        assert_eq!(cfg.site_processes, before.site_processes);
+        assert_eq!(cfg.node, before.node);
+        assert_eq!(cfg.domains.linked["mine"].primary, Some(sub("own.mine")));
+        assert_eq!(router.resolve("a.shop.test").unwrap().name(), "mine");
+
+        forget(&mut cfg, &[], "/elsewhere/a");
+        assert_eq!(cfg, before);
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_suffix_and_its_owner_keeps_its_settings() {
+        let parked = [("shop-a", "/code/other")];
+        for taken_by in ["linked", "parked", "proxy"] {
+            let mut cfg = shop_config();
+            let mut sites: &Parked<'_> = &[];
+            match taken_by {
+                "linked" => {
+                    cfg.linked
+                        .push(Site::linked("shop-a", "/code/other", v(8, 4)).unwrap());
+                    cfg.favourites.sites.insert("shop-a".into());
+                }
+                "parked" => {
+                    sites = &parked;
+                    cfg.overrides.insert(
+                        "/code/other".into(),
+                        SiteOverride {
+                            php: Some(v(8, 4)),
+                            ..SiteOverride::default()
+                        },
+                    );
+                }
+                _ => cfg.proxies.push(
+                    yerd_core::ProxySite::new(
+                        "shop-a",
+                        yerd_core::UpstreamTarget::from_url_str("http://127.0.0.1:9000").unwrap(),
+                    )
+                    .unwrap(),
+                ),
+            }
+            let before = cfg.clone();
+            let path = "/code/shop/.worktrees/a";
+            assert_eq!(register(&mut cfg, sites, path, "a", false), "shop-a-2");
+            assert_eq!(cfg.worktrees[path].domain, sub("a-2.shop"), "{taken_by}");
+            forget(&mut cfg, sites, path);
+            assert_eq!(cfg, before, "{taken_by}");
+        }
+    }
+
+    #[test]
+    fn a_taken_domain_or_a_missing_worktrees_gets_a_suffix() {
+        let mut cfg = shop_config();
+        cfg.domains.linked.insert(
+            "shop".into(),
+            DomainDelta {
+                added: vec![sub("a.shop")],
+                ..DomainDelta::default()
+            },
+        );
+        register(&mut cfg, &[], "/wt/one", "a", false);
+        assert_eq!(cfg.worktrees["/wt/one"].domain, sub("a-2.shop"));
+        cfg.worktrees.get_mut("/wt/one").unwrap().state = WorktreeState::Missing;
+        let without_link = {
+            let mut served = cfg.clone();
+            served.linked.retain(|site| site.name() == "shop");
+            worktree_router(&served, &[])
+        };
+        let request = WorktreeRequest::default();
+        let second = worktree_at("/wt/two", "a", &request);
+        let name = apply_register_worktree(&mut cfg, &without_link, &second).unwrap();
+        assert_eq!(name, "shop-a-3");
+        assert!(cfg.linked.iter().any(|site| site.name() == "shop-a-2"));
+    }
+
+    #[test]
+    fn worktree_processes_are_stored_once_and_undone() {
+        let mut cfg = shop_config();
+        let before = cfg.clone();
+        register(&mut cfg, &[], "/wt/a", "a", false);
+        let router = worktree_router(&cfg, &[]);
+        assert!(apply_worktree_processes(
+            &mut cfg,
+            &router,
+            "/wt/a",
+            one_process()
+        ));
+        assert!(!apply_worktree_processes(
+            &mut cfg,
+            &router,
+            "/wt/a",
+            one_process()
+        ));
+        assert!(cfg.site_processes.linked.contains_key("shop-a"));
+        forget(&mut cfg, &[], "/wt/a");
+        assert_eq!(cfg, before);
+    }
+
+    #[test]
+    fn purge_clears_every_map_a_site_is_keyed_in() {
+        let mut cfg = shop_config();
+        let keep = cfg.clone();
+        let (name, path) = ("shop-a", "/wt/a");
+        for key in [name, path] {
+            let linked = key == name;
+            macro_rules! fill {
+                ($($section:ident = $value:expr),* $(,)?) => {
+                    $(if linked {
+                        cfg.$section.linked.insert(key.into(), $value);
+                    } else {
+                        cfg.$section.parked.insert(key.into(), $value);
+                    })*
+                };
+            }
+            fill! {
+                domains = DomainDelta {
+                    added: vec![sub(if linked { "x.a" } else { "y.a" })],
+                    ..DomainDelta::default()
+                },
+                proxy_rules = Vec::new(),
+                route_rules = Vec::new(),
+                response_headers = Vec::new(),
+                site_processes = SiteProcessesConfigEntry {
+                    set: one_process(),
+                    project_trust: None,
+                },
+                laravel_rust = 4000,
+                laravel_go = 4001,
+                lan_ports = 4002,
+                added = 1,
+            }
+        }
+        cfg.overrides.insert(path.into(), SiteOverride::default());
+        cfg.node.sites.insert(path.into(), "22".into());
+        cfg.added.baseline_pending.insert(path.into());
+        cfg.parked.claims.insert(
+            path.into(),
+            yerd_config::ParkedClaim {
+                name: name.into(),
+                url_synced: false,
+            },
+        );
+        cfg.favourites.sites.insert(name.into());
+        cfg.insights.sites.insert(name.into());
+        cfg.groups.members.insert(name.into(), "work".into());
+        cfg.external_apps
+            .site_editors
+            .insert(name.into(), AppChoice::System);
+        cfg.services.instances.insert(
+            "reverb:shop-a".into(),
+            yerd_config::ServiceInstance::default(),
+        );
+        for host in [name, "shop-a.test", "x.a.test", "y.a.test"] {
+            cfg.tunnel.sites.insert(host.into(), "t".into());
+            cfg.tunnel.passwords.insert(host.into(), "p".into());
+        }
+        purge_site_state(&mut cfg, Some(name), path);
+        assert_eq!(cfg, keep);
     }
 
     #[test]
