@@ -111,6 +111,9 @@ then check it in the contact sheet.
 
 ### Gotchas
 
+- **App version:** the mock reports the app and daemon as `2.x.x` on purpose, so a
+  release does not need every shot retaken just to change the version label. Keep it
+  that way; do not put a real version in `mock.js`.
 - **Daemon status:** the sidebar's Running state, version and badges come from the
   `status` report in `mock.js`. A missing field there reads as "daemon down". For a
   daemon-down shot use `daemon: "down"`, which keeps the first two status calls

@@ -493,6 +493,36 @@ export const shots: Shot[] = [
     steps: [{ click: '[data-testid="services-list"] [data-key="mongodb"]' }, { wait: 1000 }],
   },
   {
+    id: "services-clickhouse",
+    route: "/services",
+    mock: { gui: true, newEngines: true },
+    steps: [{ click: '[data-testid="services-list"] [data-key="clickhouse"]' }, { wait: 1000 }],
+  },
+  {
+    id: "services-clickhouse-ports",
+    route: "/services",
+    mock: { gui: true, newEngines: true },
+    dsf: 2,
+    crop: "dialog",
+    steps: [
+      { click: '[data-testid="services-list"] [data-key="clickhouse"]' },
+      { wait: 600 },
+      { click: { css: "button", text: "services.inspector.editPort", nth: 0 } },
+      { wait: 800 },
+    ],
+  },
+  {
+    id: "services-elasticsearch",
+    route: "/services",
+    mock: { gui: true, newEngines: true },
+    steps: [
+      { click: '[data-testid="services-list"] [data-key="elasticsearch"]' },
+      { wait: 800 },
+      { scroll: '[data-testid="overrides-card"]', block: "center" },
+      { wait: 500 },
+    ],
+  },
+  {
     id: "services-add",
     route: "/services",
     mock: { gui: true },
@@ -596,6 +626,12 @@ export const shots: Shot[] = [
     route: "/general",
     mock: { gui: true, settings: true },
     steps: [{ scroll: '[aria-label="{t:settings.general.startup.daemonStopOnQuitAria}"]', block: "center" }, { wait: 500 }],
+  },
+  {
+    id: "settings-external-apps",
+    route: "/general",
+    mock: { gui: true, settings: true },
+    steps: [{ scroll: '[data-testid="external-app-terminal"]', block: "center" }, { wait: 500 }],
   },
   {
     id: "settings-tld",
