@@ -610,6 +610,7 @@ fn plain(mut site: Site) -> yerd_ipc::SiteEntry {
         framework: None,
         added_at: None,
         lan_port: None,
+        worktree: None,
     }
 }
 
@@ -672,6 +673,7 @@ fn response_sites_wordpress_byte_shape() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -698,6 +700,7 @@ fn response_sites_customized_domains_byte_shape() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -726,6 +729,7 @@ fn response_sites_wp_auto_login_byte_shape() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -1178,6 +1182,8 @@ fn response_error_each_code_byte_shape() {
         (ErrorCode::ProcessStartFailed, "process_start_failed"),
         (ErrorCode::ProcessRefused, "process_refused"),
         (ErrorCode::TldElevationRequired, "tld_elevation_required"),
+        (ErrorCode::WorktreeDirty, "worktree_dirty"),
+        (ErrorCode::DatabaseKept, "database_kept"),
         (ErrorCode::Internal, "internal"),
     ] {
         let r = Response::Error {
@@ -1662,6 +1668,8 @@ fn error_code_each_variant_byte_shape() {
             ErrorCode::TldElevationRequired,
             r#""tld_elevation_required""#,
         ),
+        (ErrorCode::WorktreeDirty, r#""worktree_dirty""#),
+        (ErrorCode::DatabaseKept, r#""database_kept""#),
         (ErrorCode::Internal, r#""internal""#),
     ];
     for (code, expected) in cases {
@@ -6741,4 +6749,302 @@ fn response_external_apps_byte_shape() {
         },
         r#"{"type":"external_apps","prefs":{"editor":{"kind":"known","id":"phpstorm"},"terminal":{"kind":"system"},"site_editors":{"blog":{"kind":"system"}}}}"#,
     );
+}
+
+fn worktree_database() -> yerd_ipc::WorktreeDatabaseName {
+    yerd_ipc::WorktreeDatabaseName {
+        service: "mysql".into(),
+        name: "shop_feature_a".into(),
+    }
+}
+
+#[test]
+fn site_entry_worktree_byte_shape() {
+    let site = Site::linked("shop-feature-a", "/w/a", PhpVersion::new(8, 3)).unwrap();
+    let mut entry = plain(site);
+    entry.worktree = Some(yerd_ipc::SiteWorktree {
+        parent: Some("shop".into()),
+        branch: "feature/a".into(),
+        state: yerd_ipc::WorktreeState::Ready,
+        created_by_yerd: true,
+        database: Some(worktree_database()),
+    });
+    assert_response_shape(
+        &Response::Sites {
+            sites: vec![entry.clone()],
+        },
+        r#"{"type":"sites","sites":[{"name":"shop-feature-a","document_root":"/w/a","php":"8.3","secure":false,"kind":"linked","uses_front_controller":false,"worktree":{"parent":"shop","branch":"feature/a","state":"ready","created_by_yerd":true,"database":{"service":"mysql","name":"shop_feature_a"}}}]}"#,
+    );
+    entry.worktree = Some(yerd_ipc::SiteWorktree {
+        parent: None,
+        branch: "b".into(),
+        state: yerd_ipc::WorktreeState::NeedsSetup,
+        created_by_yerd: false,
+        database: None,
+    });
+    assert_response_shape(
+        &Response::Sites { sites: vec![entry] },
+        r#"{"type":"sites","sites":[{"name":"shop-feature-a","document_root":"/w/a","php":"8.3","secure":false,"kind":"linked","uses_front_controller":false,"worktree":{"branch":"b","state":"needs_setup","created_by_yerd":false}}]}"#,
+    );
+}
+
+#[test]
+fn request_list_worktrees_byte_shape() {
+    assert_request_shape(
+        &Request::ListWorktrees { site: None },
+        r#"{"type":"list_worktrees"}"#,
+    );
+    assert_request_shape(
+        &Request::ListWorktrees {
+            site: Some("shop".into()),
+        },
+        r#"{"type":"list_worktrees","site":"shop"}"#,
+    );
+}
+
+#[test]
+fn request_worktree_add_byte_shape() {
+    let minimal = yerd_ipc::WorktreeAddSpec {
+        site: "shop".into(),
+        branch: Some("feature/a".into()),
+        base: None,
+        git_args: vec![],
+        build: yerd_ipc::WorktreeBuild::Auto,
+        db: None,
+        migrate: true,
+        wait: true,
+        timeout_seconds: yerd_ipc::DEFAULT_WORKTREE_TIMEOUT_SECONDS,
+    };
+    assert_request_shape(
+        &Request::WorktreeAdd {
+            spec: Box::new(minimal.clone()),
+        },
+        r#"{"type":"worktree_add","spec":{"site":"shop","branch":"feature/a","migrate":true,"wait":true,"timeout_seconds":300}}"#,
+    );
+    let defaulted: Request = serde_json::from_str(
+        r#"{"type":"worktree_add","spec":{"site":"shop","branch":"feature/a"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        defaulted,
+        Request::WorktreeAdd {
+            spec: Box::new(minimal.clone())
+        }
+    );
+    assert_request_shape(
+        &Request::WorktreeAdd {
+            spec: Box::new(yerd_ipc::WorktreeAddSpec {
+                branch: None,
+                base: Some("main".into()),
+                git_args: vec!["-b".into(), "feature/a".into()],
+                build: yerd_ipc::WorktreeBuild::Script("build".into()),
+                db: Some(yerd_ipc::WorktreeDbMode::CloneMain),
+                migrate: false,
+                wait: false,
+                timeout_seconds: 60,
+                ..minimal
+            }),
+        },
+        r#"{"type":"worktree_add","spec":{"site":"shop","base":"main","git_args":["-b","feature/a"],"build":"script:build","db":"clone-main","migrate":false,"wait":false,"timeout_seconds":60}}"#,
+    );
+}
+
+#[test]
+fn request_worktree_wait_byte_shape() {
+    let wait = Request::WorktreeWait {
+        path: "/w/a".into(),
+        timeout_seconds: 300,
+    };
+    assert_request_shape(
+        &wait,
+        r#"{"type":"worktree_wait","path":"/w/a","timeout_seconds":300}"#,
+    );
+    let defaulted: Request =
+        serde_json::from_str(r#"{"type":"worktree_wait","path":"/w/a"}"#).unwrap();
+    assert_eq!(defaulted, wait);
+}
+
+#[test]
+fn request_worktree_setup_byte_shape() {
+    assert_request_shape(
+        &Request::WorktreeSetup {
+            path: "/w/a".into(),
+            build: None,
+            db: None,
+            migrate: None,
+        },
+        r#"{"type":"worktree_setup","path":"/w/a"}"#,
+    );
+    assert_request_shape(
+        &Request::WorktreeSetup {
+            path: "/w/a".into(),
+            build: Some(yerd_ipc::WorktreeBuild::Skip),
+            db: Some(yerd_ipc::WorktreeDbMode::CloneBranch("feature/b".into())),
+            migrate: Some(true),
+        },
+        r#"{"type":"worktree_setup","path":"/w/a","build":"skip","db":"clone-feature/b","migrate":true}"#,
+    );
+}
+
+#[test]
+fn request_worktree_set_database_byte_shape() {
+    assert_request_shape(
+        &Request::WorktreeSetDatabase {
+            path: "/w/a".into(),
+            db: yerd_ipc::WorktreeDbMode::Share,
+            migrate: None,
+        },
+        r#"{"type":"worktree_set_database","path":"/w/a","db":"share"}"#,
+    );
+    assert_request_shape(
+        &Request::WorktreeSetDatabase {
+            path: "/w/a".into(),
+            db: yerd_ipc::WorktreeDbMode::Empty,
+            migrate: Some(false),
+        },
+        r#"{"type":"worktree_set_database","path":"/w/a","db":"empty","migrate":false}"#,
+    );
+}
+
+#[test]
+fn request_worktree_remove_byte_shape() {
+    assert_request_shape(
+        &Request::WorktreeRemove {
+            path: "/w/a".into(),
+            force: false,
+            drop_database: false,
+        },
+        r#"{"type":"worktree_remove","path":"/w/a"}"#,
+    );
+    assert_request_shape(
+        &Request::WorktreeRemove {
+            path: "/w/a".into(),
+            force: true,
+            drop_database: true,
+        },
+        r#"{"type":"worktree_remove","path":"/w/a","force":true,"drop_database":true}"#,
+    );
+}
+
+#[test]
+fn request_set_worktree_location_byte_shape() {
+    assert_request_shape(
+        &Request::SetWorktreeLocation {
+            location: yerd_ipc::WorktreeLocation::Sibling,
+        },
+        r#"{"type":"set_worktree_location","location":"sibling"}"#,
+    );
+}
+
+#[test]
+fn response_worktrees_byte_shape() {
+    assert_response_shape(
+        &Response::Worktrees {
+            worktrees: vec![],
+            kept_databases: vec![],
+            location: yerd_ipc::WorktreeLocation::Inside,
+        },
+        r#"{"type":"worktrees","worktrees":[],"location":"inside"}"#,
+    );
+    let worktree = yerd_ipc::SiteWorktree {
+        parent: Some("shop".into()),
+        branch: "feature/a".into(),
+        state: yerd_ipc::WorktreeState::Failed,
+        created_by_yerd: true,
+        database: Some(worktree_database()),
+    };
+    assert_response_shape(
+        &Response::Worktrees {
+            worktrees: vec![
+                yerd_ipc::WorktreeInfo {
+                    path: "/w/a".into(),
+                    site: Some("shop-feature-a".into()),
+                    domain: "feature-a.shop.test".into(),
+                    worktree: worktree.clone(),
+                    failure: Some("interrupted".into()),
+                },
+                yerd_ipc::WorktreeInfo {
+                    path: "/w/b".into(),
+                    site: None,
+                    domain: "b.shop.test".into(),
+                    worktree: yerd_ipc::SiteWorktree {
+                        parent: None,
+                        branch: "b".into(),
+                        state: yerd_ipc::WorktreeState::Missing,
+                        database: None,
+                        ..worktree
+                    },
+                    failure: None,
+                },
+            ],
+            kept_databases: vec![yerd_ipc::KeptWorktreeDatabase {
+                parent: Some("shop".into()),
+                branch: "feature/c".into(),
+                database: worktree_database(),
+            }],
+            location: yerd_ipc::WorktreeLocation::Sibling,
+        },
+        r#"{"type":"worktrees","worktrees":[{"path":"/w/a","site":"shop-feature-a","domain":"feature-a.shop.test","parent":"shop","branch":"feature/a","state":"failed","created_by_yerd":true,"database":{"service":"mysql","name":"shop_feature_a"},"failure":"interrupted"},{"path":"/w/b","domain":"b.shop.test","branch":"b","state":"missing","created_by_yerd":true}],"kept_databases":[{"parent":"shop","branch":"feature/c","database":{"service":"mysql","name":"shop_feature_a"}}],"location":"sibling"}"#,
+    );
+}
+
+#[test]
+fn response_worktree_provision_byte_shape() {
+    assert_response_shape(
+        &Response::WorktreeProvision {
+            provision: Box::new(yerd_ipc::WorktreeProvision {
+                provisioned: true,
+                ready: true,
+                state: yerd_ipc::WorktreeState::Ready,
+                job_id: None,
+                path: None,
+                output: vec![],
+                note: None,
+            }),
+        },
+        r#"{"type":"worktree_provision","provisioned":true,"ready":true,"state":"ready"}"#,
+    );
+    assert_response_shape(
+        &Response::WorktreeProvision {
+            provision: Box::new(yerd_ipc::WorktreeProvision {
+                provisioned: false,
+                ready: false,
+                state: yerd_ipc::WorktreeState::Pending,
+                job_id: Some("job-1".into()),
+                path: Some("/w/a".into()),
+                output: vec!["composer install".into()],
+                note: Some("still running".into()),
+            }),
+        },
+        r#"{"type":"worktree_provision","provisioned":false,"ready":false,"state":"pending","job_id":"job-1","path":"/w/a","output":["composer install"],"note":"still running"}"#,
+    );
+}
+
+#[test]
+fn response_worktree_removed_byte_shape() {
+    use yerd_ipc::WorktreeDatabaseOutcome as Outcome;
+    let cases = [
+        (
+            Outcome::None,
+            vec![],
+            r#"{"type":"worktree_removed","database":{"outcome":"none"}}"#,
+        ),
+        (
+            Outcome::Kept {
+                database: worktree_database(),
+            },
+            vec!["the drop failed".to_owned()],
+            r#"{"type":"worktree_removed","database":{"outcome":"kept","database":{"service":"mysql","name":"shop_feature_a"}},"warnings":["the drop failed"]}"#,
+        ),
+        (
+            Outcome::Dropped {
+                database: worktree_database(),
+            },
+            vec![],
+            r#"{"type":"worktree_removed","database":{"outcome":"dropped","database":{"service":"mysql","name":"shop_feature_a"}}}"#,
+        ),
+    ];
+    for (database, warnings, expected) in cases {
+        assert_response_shape(&Response::WorktreeRemoved { database, warnings }, expected);
+    }
 }

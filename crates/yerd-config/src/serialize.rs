@@ -46,6 +46,12 @@ struct WireSer<'a> {
     // when unset, so a default file stays byte-identical.
     #[serde(skip_serializing_if = "Option::is_none")]
     db_snapshot_keep: Option<u32>,
+    // v46 scalar and array - must stay in the scalar region above the
+    // sub-tables. Omitted when default, so a default file stays byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    worktree_location: Option<&'static str>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    scanned_repos: &'a BTreeSet<String>,
     ports: PortsSer<'a>,
     php: PhpSectionSer<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,6 +159,84 @@ struct WireSer<'a> {
     // `None` (skipped) when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     external_apps: Option<ExternalAppsSectionSer<'a>>,
+    // v46: optional `[worktrees]` table and `[[worktree_databases]]` array,
+    // emitted last so an existing config's byte shape is untouched.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    worktrees: BTreeMap<&'a str, WorktreeEntrySer<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    worktree_databases: Vec<WorktreeDatabaseSer<'a>>,
+}
+
+#[derive(Serialize)]
+struct WorktreeEntrySer<'a> {
+    repo: &'a str,
+    branch: &'a str,
+    domain: &'a str,
+    created: bool,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    added: &'a BTreeSet<yerd_core::worktree::WorktreeAddition>,
+    state: yerd_core::worktree::WorktreeState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state_before_missing: Option<yerd_core::worktree::WorktreeState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failure: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    db: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    build: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    migrate: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    database_done: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    seed_done: bool,
+}
+
+impl<'a> From<&'a crate::WorktreeEntry> for WorktreeEntrySer<'a> {
+    fn from(e: &'a crate::WorktreeEntry) -> Self {
+        Self {
+            repo: &e.repo,
+            branch: &e.branch,
+            domain: e.domain.as_str(),
+            created: e.created,
+            added: &e.added,
+            state: e.state,
+            state_before_missing: e.state_before_missing,
+            failure: e.failure.as_deref(),
+            service: e.database.as_ref().map(|d| d.service.as_str()),
+            database: e.database.as_ref().map(|d| d.name.as_str()),
+            db: e.request.db.as_ref().map(ToString::to_string),
+            build: e.request.build.as_ref().map(ToString::to_string),
+            migrate: e.request.migrate,
+            database_done: e.request.database_done,
+            seed_done: e.request.seed_done,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct WorktreeDatabaseSer<'a> {
+    service: &'a str,
+    name: &'a str,
+    repo: &'a str,
+    branch: &'a str,
+    complete: bool,
+}
+
+impl<'a> From<&'a crate::WorktreeDatabase> for WorktreeDatabaseSer<'a> {
+    fn from(d: &'a crate::WorktreeDatabase) -> Self {
+        Self {
+            service: &d.database.service,
+            name: &d.database.name,
+            repo: &d.repo,
+            branch: &d.branch,
+            complete: d.complete,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -682,6 +766,10 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
         lan_setup_port: c.lan_setup_port,
         language: c.language,
         db_snapshot_keep: c.db_snapshot_keep,
+        worktree_location: (c.worktree_location
+            != yerd_core::worktree::WorktreeLocation::default())
+        .then(|| c.worktree_location.as_str()),
+        scanned_repos: &c.scanned_repos,
         ports: PortsSer {
             http: &c.ports.http,
             https: &c.ports.https,
@@ -819,6 +907,12 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
             parked: &c.lan_ports.parked,
         }),
         external_apps: external_apps_ser(c),
+        worktrees: c
+            .worktrees
+            .iter()
+            .map(|(path, entry)| (path.as_str(), entry.into()))
+            .collect(),
+        worktree_databases: c.worktree_databases.iter().map(Into::into).collect(),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -1152,8 +1246,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 45\n"),
-            "expected `version = 45` first line; got: {s}"
+            s.starts_with("version = 46\n"),
+            "expected `version = 46` first line; got: {s}"
         );
     }
 

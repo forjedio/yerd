@@ -72,6 +72,7 @@ connected, with its tools available.
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (turn Xdebug on/off for a version, with optional modes and always/trigger start; leave out `enabled` to change only modes or start and keep the current on/off state; at least one of `enabled`, `modes` or `start` is required) |
 | Services | `list_services`, `list_databases`, `create_database`, `snapshot_database` (save a [snapshot](../reference/cli/db#snapshots) into Yerd's own snapshot folder), `start_service`, `restart_service` |
 | Site processes | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Worktrees | `list_worktrees`, `add_worktree`, `wait_worktree`, `isolate_worktree_database`, `share_worktree_database`, `remove_worktree` (see [Git Worktrees](./worktrees)) |
 | Logs | `read_logs` (the tail of a service's log, a site process's log, or a PHP version's [FPM log](../reference/cli/php#fpm-log); up to 500 lines) |
 | Mail | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (turns extension capture on or off globally; per-site recording is enabled in [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
@@ -80,23 +81,35 @@ connected, with its tools available.
 
 ### What agents cannot do
 
-There are **no destructive tools**. An agent can create and configure, but it
-cannot drop a database, uninstall PHP or a service, unlink or unpark a site,
+There is **one destructive tool**, `remove_worktree`, described below. Apart from
+that, an agent can create and configure, but it cannot drop a database, uninstall PHP or a service, unlink or unpark a site,
 clear your captured mail, dumps or Insights data, or share a site publicly
 through a tunnel. It can start and restart services and site processes, but it
 cannot stop them, and it cannot start or restart a site's `manual` processes:
 those run only when you start them.
+
+`remove_worktree` exists so an agent can clean up the checkouts it works in. It
+only removes a [git worktree](./worktrees) that Yerd created, never your main
+checkout or a worktree you made with git. It deletes the worktree's folder,
+including any SQLite database file in it, and keeps the branch. Uncommitted
+changes stop it unless the agent asks to discard them, and the worktree's own
+database is kept unless the agent asks to drop it. An agent can't reset or reseed
+a worktree's existing database. The tool is labelled as changing things, so your
+client can ask you first.
 
 An agent can snapshot a database but not restore, delete or rename a snapshot,
 or back a database up to a path of its choosing. Its snapshots are always
 unnamed, so they count toward the per-database keep-count and the oldest unnamed
 snapshot is pruned once that is reached; your named snapshots are never pruned.
 
-Every tool is labelled with MCP annotations (read-only or not, and whether it
-reaches the internet), so a client can let reads run without asking while still
+Every tool is labelled with MCP annotations (read-only or not, destructive or
+not, and whether it reaches the internet), so a client can let reads run without asking while still
 asking before a change.
 
-**Nothing an agent can do sends your data off the machine.** Proxy upstreams are
+**With one exception, nothing an agent can do sends your data off the machine.**
+The exception is `add_worktree`: it runs the Composer and npm scripts of the
+branch without asking, as [setting up a worktree](./worktrees) always does, and
+a script can contact any server. Proxy upstreams are
 restricted to this machine (`localhost`, `127.0.0.0/8`, `::1`), even though
 `yerd proxy add` itself accepts any host. A proxy rule pointing a `.test` site at
 a remote server would make your browser hand that server the site's cookies and
@@ -109,7 +122,7 @@ human, deliberately.
 
 ## Long-running work
 
-`create_site`, `install_php` and `snapshot_database` take far longer than a single call, so they start
+`create_site`, `install_php`, `snapshot_database` and the two worktree database tools take far longer than a single call, so they start
 a background job and return a `job_id` straight away. The agent then polls
 `job_status` with that id — passing the `next_cursor` from each poll to get only
 new log lines — until `state` reads `succeeded`, `failed`, or `cancelled`. Yerd
@@ -122,6 +135,10 @@ instead of the usual ten seconds. Starting or restarting a service or site
 process also answers in one call and may take up to two and a half minutes,
 since a database's first start can be slow, and Insights reads get thirty
 seconds.
+
+`add_worktree` waits for the setup itself, up to five minutes unless the agent
+asks for another limit. If that isn't enough, the setup goes on and the agent
+calls `wait_worktree`.
 
 Jobs are held in memory. If the daemon restarts mid-job, the id is gone: the
 agent is told as much and asked to verify the outcome directly (with
@@ -144,6 +161,7 @@ app (or run `yerdd`) and retry.
 ## See also
 
 - [`yerd mcp`](../reference/cli/mcp) - the command reference and its stdio contract.
+- [Git Worktrees](./worktrees) - what the worktree tools set up.
 - [Mail Capture](./mail) and [Insights](./laravel-dumps) - the features
   behind the mail and dump tools.
 - [The Daemon](./daemon) - what agents are actually talking to.

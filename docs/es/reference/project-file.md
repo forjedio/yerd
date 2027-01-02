@@ -59,6 +59,7 @@ de la carpeta.
 | `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `clickhouse`, `redis`, `meilisearch` o `elasticsearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se guarda. |
 | `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | `yerd processes settings --idle-timeout <MINUTES>` lo define; `--idle-timeout default` lo quita. |
 | `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se guarda. La exportación conserva los que el archivo ya declara y no añade los propios del sitio. |
+| `[worktrees]` | tabla | Consulta [Worktrees](#worktrees). | No se aplica. Yerd lo lee del checkout principal cuando prepara un worktree de git del proyecto. | No se guarda. |
 
 La última columna indica los comandos (o el mismo cambio en la app de escritorio) que guardan
 la clave en [`.yerd.local.toml`](#local-overrides). Nunca cambian el propio `.yerd.toml`.
@@ -145,6 +146,37 @@ vuelve a preguntar, y cualquier cambio en ellos (un comando, una opción, el ord
 Rechazarlo, o ejecutar `yerd init` sin una terminal, aplica el resto del
 archivo y omite los procesos con una advertencia.
 
+### Worktrees {#worktrees}
+
+`[worktrees]` indica qué recibe un worktree de git nuevo del proyecto además de
+su propio checkout. Yerd lo lee solo del `.yerd.toml` del checkout principal.
+
+```toml
+[worktrees]
+include = ["auth.json", "storage/keys"]
+
+[worktrees.env]
+SESSION_DOMAIN = ".{{domain}}"
+```
+
+| Clave | Tipo | Validación | Significado |
+| --- | --- | --- | --- |
+| `include` | array de strings | Rutas relativas a la raíz del proyecto que no salen de ella, y que no son `.git`, `vendor` ni `node_modules`. | Archivos y carpetas ignorados por git que se copian del checkout principal. |
+| `[worktrees.env]` | tabla, variable = valor | Un nombre de variable válido, y un valor de una sola línea sin más marcadores que los de abajo. | Valores que se escriben en el `.env` del worktree. |
+
+Los valores pueden usar estos marcadores, mostrados para la rama `feature/a` de `shop.test`:
+
+| Marcador | Se convierte en | Ejemplo |
+| --- | --- | --- |
+| <code v-pre>{{domain}}</code> | El dominio del worktree. | `feature-a.shop.test` |
+| <code v-pre>{{scheme}}</code> | `http` o `https`. | `https` |
+| <code v-pre>{{branch}}</code> | La rama tal como aparece en el dominio. | `feature-a` |
+| <code v-pre>{{parent}}</code> | El nombre del sitio principal. | `shop` |
+| <code v-pre>{{site}}</code> | El dominio del worktree con `_` entre sus partes, seguro en un nombre de base de datos. | `feature_a_shop_test` |
+
+Un `.yerd.toml` en un worktree también se aplica allí, salvo `name`, `domains` y
+`processes`, que pertenecen al sitio principal.
+
 ### Extensiones {#extensions}
 
 Los nombres de módulo se comparan sin distinguir mayúsculas, con los espacios como `_` y quitando un
@@ -172,6 +204,8 @@ y `removed.php` a la vez:
 ```toml
 # Yerd local overrides for this machine. Add .yerd.local.toml to .gitignore; do not commit it.
 # These win over .yerd.toml. Reference: https://yerd.app/reference/project-file#local-overrides
+
+db_isolated = true
 
 php = "8.3"
 secure = false
@@ -202,6 +236,7 @@ combinan los dos archivos, partiendo de `.yerd.toml`:
 | `php`, `node`, `idle_timeout` | Se usa el valor local. | Se ignora, así que la aplicación no toca el valor del sitio. |
 | `secure` | Se usa el valor local. | No se puede eliminar. |
 | `domains` | Se añaden a los dominios versionados. | Se omiten. |
+| `db_isolated` | El checkout es un worktree de git con su propia base de datos. Lo escribe Yerd; no lo definas a mano. | No se puede eliminar. |
 | `[headers]` | Se añaden, o sustituyen al encabezado versionado con ese nombre (sin distinguir mayúsculas). | Se omiten. |
 | `[proxy_rules]` | Se añaden, o sustituyen a la regla versionada de ese prefijo. | Se omiten. |
 
@@ -212,7 +247,7 @@ combinan los dos archivos, partiendo de `.yerd.toml`:
   tiene.
 
 Cualquier otra clave es un error que nombra esa clave, tanto en el nivel superior como en
-`[removed]`. Eso incluye `name`, `extensions`, `services` y `processes`, que solo
+`[removed]`. Eso incluye `name`, `extensions`, `services`, `processes` y `worktrees`, que solo
 `.yerd.toml` puede definir. Por tanto, el archivo local no puede añadir ni cambiar un
 [proceso](#processes), y no afecta a la confirmación.
 
@@ -229,7 +264,7 @@ genera el archivo completo de la misma forma:
 - el comentario de cabecera de dos líneas;
 - `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, en
   ese orden;
-- después las tablas `[headers]`, `[proxy_rules]` y `[services]`, y las
+- después las tablas `[headers]`, `[proxy_rules]`, `[services]` y `[worktrees]`, y las
   tablas `[[processes]]` al final, en el orden en que se declararon;
 - los arrays y las claves de tabla ordenados, y las claves y tablas vacías omitidas.
 

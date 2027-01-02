@@ -212,7 +212,15 @@
         "guiAutostart": "无法更改应用的自动启动设置",
         "minimized": "无法更改启动时最小化设置",
         "daemonWithApp": "无法更改随应用启动守护进程的设置",
-        "daemonStopOnQuit": "无法更改退出时停止守护进程的设置"
+        "daemonStopOnQuit": "无法更改退出时停止守护进程的设置",
+        "worktreeLocation": "无法更改工作树位置"
+      },
+      "worktrees": {
+        "group": "Git 工作树",
+        "location": "新工作树的位置",
+        "description": "新工作树的文件夹放在哪里。已有的工作树保持原位。",
+        "inside": "项目内部",
+        "sibling": "项目旁边"
       }
     },
     "externalApps": {
@@ -1595,6 +1603,59 @@
         "doneWarnings": "已从 {tool} 导入，有 {count} 个警告 | 已从 {tool} 导入，有 {count} 个警告",
         "failed": "从 {tool} 导入失败"
       }
+    },
+    "worktree": {
+      "stateReady": "已就绪",
+      "stateNeedsSetup": "需要配置",
+      "stateFailed": "配置失败",
+      "stateMissing": "文件夹缺失",
+      "stateSettingUp": "正在配置",
+      "of": "{site} 的工作树",
+      "ofNone": "所属项目已不再是站点的工作树",
+      "ownDatabase": "独立数据库 {database}",
+      "addItem": "添加工作树…",
+      "setUp": "配置",
+      "removeItem": "移除工作树…",
+      "notCreated": "此工作树不是由 Yerd 创建的，因此 Yerd 不会移除它。请改为在项目中运行 {command}。",
+      "addTitle": "为 {site} 添加工作树",
+      "settingUp": "正在配置 {branch}",
+      "ready": "{branch} 已就绪",
+      "setupFailed": "无法配置 {branch}",
+      "cancelFailed": "无法取消配置",
+      "branch": "分支",
+      "branchHint": "已有的分支会被检出，其他名称则会新建分支。",
+      "base": "基点",
+      "baseHint": "新分支的起点。留空则从项目当前的提交开始。",
+      "database": "数据库",
+      "keptNamed": "数据库 {database} 是此分支先前的工作树保留下来的。请选择是否再次使用它。",
+      "kept": "此分支先前的工作树保留了一个数据库。请选择是否再次使用它。",
+      "dbDefault": "默认（与主站点共享，SQLite 则复制）",
+      "dbShare": "共享主站点的数据库",
+      "dbAuto": "自动，通过比较迁移决定",
+      "dbEmpty": "新的空数据库，并执行迁移",
+      "dbReseed": "新数据库，执行迁移并填充数据",
+      "dbCloneMain": "主站点数据库的副本",
+      "dbCloneBranch": "{branch} 数据库的副本",
+      "dbReuse": "使用保留的数据库",
+      "dbReset": "重置保留的数据库，并删除其中的数据",
+      "build": "构建",
+      "buildAuto": "自动",
+      "buildSkip": "不构建",
+      "buildScript": "运行 {name} 脚本",
+      "buildWorker": "启动 {name} 进程",
+      "add": "添加工作树",
+      "resumeHint": "工作树已保留。对它使用“配置”即可继续。",
+      "doneSummary": "{site} 的分支 {branch}",
+      "removeTitle": "移除 {domain}？",
+      "removeBody": "这会删除工作树文件夹 {path} 并移除其站点。分支 {branch} 会保留。",
+      "removeSqlite": "文件夹中的 SQLite 数据库文件也会一并删除。",
+      "discard": "放弃未提交的更改",
+      "drop": "同时删除数据库 {database}",
+      "dropLabel": "同时删除数据库",
+      "remove": "移除工作树",
+      "removed": "已移除 {domain}",
+      "databaseKept": "数据库 {database} 已保留。",
+      "databaseDropped": "数据库 {database} 已删除。"
     }
   },
   "siteCreate": {
@@ -1811,7 +1872,12 @@
         "installingName": "正在安装 {name}",
         "migrating": "正在迁移",
         "registering": "正在向 Yerd 注册",
-        "readyAt": "已就绪，可访问 {url}"
+        "readyAt": "已就绪，可访问 {url}",
+        "creatingWorktree": "正在创建工作树",
+        "copyingFiles": "正在复制文件",
+        "preparingDatabase": "正在准备数据库",
+        "installingDependencies": "正在安装依赖",
+        "building": "正在构建"
       }
     }
   },

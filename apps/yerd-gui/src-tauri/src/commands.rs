@@ -1866,6 +1866,97 @@ pub async fn job_cancel(job_id: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::JobCancel { job_id }).await?)
 }
 
+// ── git worktrees ──────────────────────────────────────────────────────────
+
+/// The git worktrees of one site, or of every site, with the databases kept
+/// from removed ones and where new worktrees go.
+#[tauri::command]
+pub async fn list_worktrees(site: Option<String>) -> Result<Response, GuiError> {
+    finish(exchange(&Request::ListWorktrees { site }).await?)
+}
+
+/// Create a worktree of a Laravel site. With `wait: false` in the spec the
+/// reply comes at once, with the setup job to poll via [`job_status`].
+#[tauri::command]
+pub async fn worktree_add(spec: yerd_ipc::WorktreeAddSpec) -> Result<Response, GuiError> {
+    let spec = Box::new(spec);
+    finish(exchange(&Request::WorktreeAdd { spec }).await?)
+}
+
+/// Hold the reply until a worktree's setup ends or the time is up.
+#[tauri::command]
+pub async fn worktree_wait(path: String, timeout_seconds: u32) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::WorktreeWait {
+            path: PathBuf::from(path),
+            timeout_seconds,
+        })
+        .await?,
+    )
+}
+
+/// Set up a worktree, or carry on with a setup that failed, as a job. An
+/// option left out keeps what the unfinished setup was asked for.
+#[tauri::command]
+pub async fn worktree_setup(
+    path: String,
+    build: Option<yerd_ipc::WorktreeBuild>,
+    db: Option<yerd_ipc::WorktreeDbMode>,
+    migrate: Option<bool>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::WorktreeSetup {
+            path: PathBuf::from(path),
+            build,
+            db,
+            migrate,
+        })
+        .await?,
+    )
+}
+
+/// Switch a worktree's database as a job.
+#[tauri::command]
+pub async fn worktree_set_database(
+    path: String,
+    db: yerd_ipc::WorktreeDbMode,
+    migrate: Option<bool>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::WorktreeSetDatabase {
+            path: PathBuf::from(path),
+            db,
+            migrate,
+        })
+        .await?,
+    )
+}
+
+/// Remove a worktree Yerd created, with its site.
+#[tauri::command]
+pub async fn worktree_remove(
+    path: String,
+    force: bool,
+    drop_database: bool,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::WorktreeRemove {
+            path: PathBuf::from(path),
+            force,
+            drop_database,
+        })
+        .await?,
+    )
+}
+
+/// Choose where new worktrees go.
+#[tauri::command]
+pub async fn set_worktree_location(
+    location: yerd_ipc::WorktreeLocation,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetWorktreeLocation { location }).await?)
+}
+
 /// Start a Tinker run of `code` in `site`'s application context; replies with
 /// the job to poll via [`job_status`].
 #[tauri::command]

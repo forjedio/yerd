@@ -94,6 +94,13 @@ import type {
   UpdateStatusResponse,
   WordPressAdminUser,
   WordPressVersionInfo,
+  WorktreeAddSpec,
+  WorktreeBuild,
+  WorktreeDbMode,
+  WorktreeLocation,
+  WorktreeProvision,
+  WorktreeRemoved,
+  WorktreesReply,
   XdebugMode,
   XdebugStart,
 } from "./types";
@@ -1227,6 +1234,73 @@ export async function jobStatus(jobId: string, cursor: number): Promise<JobProgr
 /** Request cancellation of a running job. */
 export async function jobCancel(jobId: string): Promise<void> {
   ensureOk(await call<Response>("job_cancel", { jobId }));
+}
+
+// ── git worktrees ────────────────────────────────────────────────────────────
+
+/** The worktrees of `site`, or of every site, with the databases kept from
+ *  removed ones and where new worktrees go. */
+export async function listWorktrees(site?: string): Promise<WorktreesReply> {
+  const r = ensureOk(await call<Response>("list_worktrees", { site: site ?? null }));
+  if (r.type !== "worktrees") throw new IpcError("unexpected response to list_worktrees");
+  return r;
+}
+
+/** Create a worktree of a Laravel site. With `wait: false` it returns at once,
+ *  with the setup job to poll with {@link jobStatus}. */
+export async function worktreeAdd(spec: WorktreeAddSpec): Promise<WorktreeProvision> {
+  const r = ensureOk(await call<Response>("worktree_add", { spec }));
+  if (r.type !== "worktree_provision") throw new IpcError("unexpected response to worktree_add");
+  return r;
+}
+
+/** Wait for a worktree's setup, at most `timeoutSeconds` (1-1800). */
+export async function worktreeWait(path: string, timeoutSeconds: number): Promise<WorktreeProvision> {
+  const r = ensureOk(await call<Response>("worktree_wait", { path, timeoutSeconds }));
+  if (r.type !== "worktree_provision") throw new IpcError("unexpected response to worktree_wait");
+  return r;
+}
+
+/** Set up a worktree, or carry on with a setup that failed; returns the job id.
+ *  An option left out keeps what the unfinished setup was asked for. */
+export async function worktreeSetup(
+  path: string,
+  options: { build?: WorktreeBuild; db?: WorktreeDbMode; migrate?: boolean } = {},
+): Promise<string> {
+  const r = await call<Response>("worktree_setup", {
+    path,
+    build: options.build ?? null,
+    db: options.db ?? null,
+    migrate: options.migrate ?? null,
+  });
+  return jobId(ensureOk(r), "worktree_setup");
+}
+
+/** Switch a worktree's database; returns the job id. */
+export async function worktreeSetDatabase(
+  path: string,
+  db: WorktreeDbMode,
+  migrate?: boolean,
+): Promise<string> {
+  const r = await call<Response>("worktree_set_database", { path, db, migrate: migrate ?? null });
+  return jobId(ensureOk(r), "worktree_set_database");
+}
+
+/** Remove a worktree Yerd created, with its site. Uncommitted changes reject
+ *  with the code `worktree_dirty` unless `force` is set. */
+export async function worktreeRemove(
+  path: string,
+  force: boolean,
+  dropDatabase: boolean,
+): Promise<WorktreeRemoved> {
+  const r = ensureOk(await call<Response>("worktree_remove", { path, force, dropDatabase }));
+  if (r.type !== "worktree_removed") throw new IpcError("unexpected response to worktree_remove");
+  return r;
+}
+
+/** Choose where new worktrees go. */
+export async function setWorktreeLocation(location: WorktreeLocation): Promise<void> {
+  ensureOk(await call<Response>("set_worktree_location", { location }));
 }
 
 /**

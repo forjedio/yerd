@@ -1144,6 +1144,21 @@ mod tests {
         (state, root)
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn resolve_site_shares_a_worktree_under_its_own_domain() {
+        let world = crate::worktree::fakes::World::new().await;
+        world.add("feature/a", None).await;
+        let expected = (
+            "shop-feature-a".to_owned(),
+            "feature-a.shop.test".to_owned(),
+        );
+        for key in ["shop-feature-a", "feature-a.shop.test"] {
+            let resolved = resolve_site(&world.state, key).await;
+            assert_eq!(resolved.as_ref(), Some(&expected), "{key}");
+        }
+    }
+
     #[tokio::test]
     async fn compute_share_warnings_reads_the_hot_file_and_env() {
         let tmp = tempfile::tempdir().unwrap();

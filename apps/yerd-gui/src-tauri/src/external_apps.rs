@@ -780,6 +780,7 @@ mod tests {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }
     }
 

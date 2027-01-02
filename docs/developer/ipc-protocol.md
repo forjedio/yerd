@@ -257,6 +257,13 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `SetSiteFavourite { site, favourite }` | `{"type":"set_site_favourite","site":"blog","favourite":true}` (stars or unstars a site in the GUI; idempotent, not validated against live sites; replies `Ok`) |
 | `GetExternalApps` | `{"type":"get_external_apps"}` (replies `ExternalApps` with the stored editor and terminal preferences) |
 | `SetExternalApp { kind, site: Option, choice: Option }` | `{"type":"set_external_app","kind":"editor","site":"blog","choice":{"kind":"custom","target":"/Applications/Nova.app","name":"Nova"}}` (`kind` is `editor` or `terminal`; `site` sets a per-site editor override and is refused for `terminal`; `choice` is an `AppChoice` tagged on `"kind"`: `{"kind":"system"}`, `{"kind":"known","id":"zed"}` or `{"kind":"custom","target","name"}`, validated by the daemon; `site` and `choice` are skipped when `None`, and a missing `choice` clears the slot; site keys are lowercased and not checked against live sites; replies `ExternalApps` with the new state) |
+| `ListWorktrees { site: Option }` | `{"type":"list_worktrees","site":"shop"}` (`site` skipped when `None`; replies `Worktrees`) |
+| `WorktreeAdd { spec }` | `{"type":"worktree_add","spec":{"site":"shop","branch":"feature/a","migrate":true,"wait":true,"timeout_seconds":300}}` (`spec` also takes `base`, `git_args`, `build` and `db`, each skipped when unset; `branch` and `git_args` can't be combined; replies `WorktreeProvision`) |
+| `WorktreeWait { path, timeout_seconds }` | `{"type":"worktree_wait","path":"/w/a","timeout_seconds":300}` (`timeout_seconds` defaults to 300; replies `WorktreeProvision`) |
+| `WorktreeSetup { path, build: Option, db: Option, migrate: Option }` | `{"type":"worktree_setup","path":"/w/a","build":"skip","db":"clone-main","migrate":true}` (an option left out keeps what the unfinished setup was asked for; replies `JobStarted`) |
+| `WorktreeSetDatabase { path, db, migrate: Option }` | `{"type":"worktree_set_database","path":"/w/a","db":"share"}` (replies `JobStarted`) |
+| `WorktreeRemove { path, force, drop_database }` | `{"type":"worktree_remove","path":"/w/a","force":true,"drop_database":true}` (both flags default `false` and are skipped; replies `WorktreeRemoved`) |
+| `SetWorktreeLocation { location }` | `{"type":"set_worktree_location","location":"sibling"}` (`inside` or `sibling`; replies `Ok`) |
 | `CreateSite { spec }` | `{"type":"create_site","spec":{"name":"blog","parent_dir":"/srv","php":"8.3","secure":false,"framework":{"framework":"wordpress",…}}}` (replies `JobStarted`; poll `JobStatus`) |
 | `AvailableWordpressVersions` | `{"type":"available_wordpress_versions"}` |
 | `MintWordpressLoginToken { site }` | `{"type":"mint_wordpress_login_token","site":"blog"}` |
@@ -379,6 +386,9 @@ pub enum Response {
     JobProgress { state: JobState, /* phase label, … */ },  // streamed updates
     AdminerUrl { url: String },                   // OpenAdminer: single-use login URL
     ExternalApps { prefs: Box<ExternalAppPrefs> }, // GetExternalApps / SetExternalApp
+    Worktrees { worktrees: Vec<WorktreeInfo>, kept_databases: Vec<KeptWorktreeDatabase>, location: WorktreeLocation },
+    WorktreeProvision { provision: Box<WorktreeProvision> }, // flattened: its fields sit beside "type"
+    WorktreeRemoved { database: WorktreeDatabaseOutcome, warnings: Vec<String> },
 }
 ```
 
@@ -394,6 +404,16 @@ pub enum Response {
 
 ::: info Domain fields on `SiteEntry`, and `StatusReport.shadows`
 The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpress`: `primary_domain: Option<String>` (the canonical FQDN, populated only when it differs from the default `{name}.{tld}` apex), `domains: Vec<String>` (the full routable set, populated only for a customized site), and `apex_shadowed_by: Option<String>` (the other site claiming this apex, if any). All three are skipped when default/empty, so a default site's `Response::Sites` bytes are byte-identical to before - same additive, no-bump pattern as `web_subpath`. Separately, `StatusReport` gained `shadows: Vec<DomainShadow>` (skipped when empty): one `DomainShadow { site, shadowed_by }` per site that lost a domain to another when the router was built, which `yerd doctor` surfaces as a `DomainShadowed` warning. The four domain mutators (`AddDomain` / `RemoveDomain` / `SetPrimaryDomain` / `ResetDomains`) reply with the generic `Ok`.
+:::
+
+::: info Git worktrees
+`SiteEntry` gained `worktree: Option<SiteWorktree>` (last field, skipped when `None`, so an ordinary site's bytes are unchanged): `{ parent: Option, branch, state, created_by_yerd, database: Option }`. `parent` is skipped once the main site is gone, `state` is `adding`, `pending`, `provisioned`, `ready`, `failed`, `needs_setup` or `missing`, and `database` (`{ service, name }`) is the worktree's own database on one of Yerd's services.
+
+`WorktreeInfo` in `Worktrees` carries the same fields flattened between `path`, `site` (skipped while the folder is missing), `domain` and `failure` (why the last setup failed). `kept_databases` (skipped when empty) lists databases left behind by removed worktrees, as `{ parent: Option, branch, database }`.
+
+`db` is one of `share`, `auto`, `empty`, `clone-main`, `clone-<branch>`, `reuse`, `reset` and `reseed`; `build` is `auto`, `skip`, `script:<name>` or `worker:<name>`. `WorktreeProvision` is `{ provisioned, ready, state, job_id: Option, path: Option, output, note: Option }`, where `path` is the worktree's folder; running out of time is this reply with `ready: false`, not an error. `WorktreeRemoved.database` is tagged on `"outcome"`: `{"outcome":"none"}`, or `kept` or `dropped` with the `database`.
+
+Two error codes are returned only for these requests: `worktree_dirty` (removal without `force` of a worktree with uncommitted changes) and `database_kept` (the chosen mode would replace an existing isolated database). All of it is additive, with no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info Sites open on the LAN

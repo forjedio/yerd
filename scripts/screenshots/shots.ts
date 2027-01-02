@@ -168,6 +168,20 @@ function openProviders(provider: string): Step[] {
   ];
 }
 
+const WORKTREES: MockOptions = { gui: true, worktrees: true };
+const WORKTREE_READY = "acme-shop-feature-checkout";
+
+/** The Add worktree dialog of acme-shop with `branch` typed. */
+function openAddWorktree(branch: string): Step[] {
+  return [
+    ...selectSite("acme-shop"),
+    ...siteMenu("acme-shop"),
+    ...menuItem("sites.worktree.addItem"),
+    { fill: "#worktree-branch", value: branch },
+    { wait: 400 },
+  ];
+}
+
 function finding(doctor: Ftl, code: string, severity: string, id: string, params: Params = {}, remedy: string | null = null) {
   return { code, severity, title: doctor(`doctor-${id}-title`), detail: doctor(`doctor-${id}-detail`, params), remedy };
 }
@@ -466,6 +480,70 @@ export const shots: Shot[] = [
     steps: [...selectSite("docs"), ...siteMenu("docs"), ...menuItem("sites.actions.webRoot")],
   },
   { id: "site-wordpress", route: "/sites", mock: { gui: true }, steps: selectSite("blog") },
+
+  { id: "worktrees-sites", route: "/sites", mock: WORKTREES, steps: selectSite("acme-shop") },
+  { id: "worktrees-inspector", route: "/sites", mock: WORKTREES, steps: selectSite(WORKTREE_READY) },
+  { id: "worktrees-needs-setup", route: "/sites", mock: WORKTREES, steps: selectSite("acme-shop-agent-search") },
+  {
+    id: "worktrees-add",
+    route: "/sites",
+    mock: WORKTREES,
+    dsf: 2,
+    crop: "dialog",
+    steps: [
+      ...openAddWorktree("feature/reports"),
+      { fill: "#worktree-base", value: "develop" },
+      { select: '[data-testid="worktree-db"]', value: "clone-main" },
+      { wait: 300 },
+    ],
+  },
+  {
+    id: "worktrees-add-kept",
+    route: "/sites",
+    mock: WORKTREES,
+    dsf: 2,
+    crop: "dialog",
+    steps: [
+      ...openAddWorktree("feature/search"),
+      { waitFor: '[data-testid="worktree-kept"]' },
+      { select: '[data-testid="worktree-db"]', value: "reuse" },
+      { wait: 300 },
+    ],
+  },
+  {
+    id: "worktrees-add-progress",
+    route: "/sites",
+    mock: WORKTREES,
+    dsf: 2,
+    crop: "dialog",
+    steps: [
+      ...openAddWorktree("feature/reports"),
+      { fill: "#worktree-base", value: "develop" },
+      { select: '[data-testid="worktree-db"]', value: "clone-main" },
+      { click: '[data-testid="worktree-add"]' },
+      { waitFor: '[data-phase="Installing dependencies"] p.font-mono' },
+      { wait: 400 },
+    ],
+  },
+  {
+    id: "worktrees-remove",
+    route: "/sites",
+    mock: WORKTREES,
+    dsf: 2,
+    crop: "dialog",
+    steps: [
+      ...selectSite(WORKTREE_READY),
+      { click: '[data-testid="inspector-remove-worktree"]' },
+      { waitFor: '[data-testid="worktree-drop"]' },
+      { wait: 400 },
+    ],
+  },
+  {
+    id: "worktrees-location",
+    route: "/general",
+    mock: { ...WORKTREES, settings: true },
+    steps: [{ scroll: '[aria-label="{t:settings.general.worktrees.location}"]', block: "center" }, { wait: 500 }],
+  },
 
   { id: "services", route: "/services", mock: { gui: true } },
   { id: "services-compact", route: "/services", mock: { gui: true }, viewport: COMPACT_TALL, dsf: COMPACT_DSF },

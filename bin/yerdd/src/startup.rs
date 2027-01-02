@@ -298,6 +298,7 @@ pub async fn bring_up_with_import_fs(
         &router,
         &framework_sites,
     )));
+    let worktree_sites = RwLock::new(crate::worktree::describe_all(&config, &router));
     let router = Arc::new(RwLock::new(router));
     let wordpress_sites = Arc::new(RwLock::new(wordpress_sites));
     let laravel_sites = Arc::new(RwLock::new(laravel_sites));
@@ -500,6 +501,7 @@ pub async fn bring_up_with_import_fs(
         php_mutate: tokio::sync::Mutex::new(()),
         php_settings_mutate: tokio::sync::Mutex::new(()),
         jobs: crate::jobs::JobRegistry::default(),
+        worktrees: Arc::new(crate::worktree::WorktreeManager::production()),
         db_ops: crate::db_admin::DbOpLocks::default(),
         reserved_names: tokio::sync::Mutex::new(std::collections::HashSet::new()),
         project_file_mutate: Mutex::new(()),
@@ -513,6 +515,7 @@ pub async fn bring_up_with_import_fs(
         app_ports,
         favourite_sites,
         site_added,
+        worktree_sites,
         lan_ip,
         lan_mode,
         lan_setup_bound: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -967,6 +970,7 @@ pub(crate) fn scan_sites(
     let mut parked: Vec<Site> = Vec::new();
     let mut watch_roots: Vec<PathBuf> = Vec::new();
 
+    let unserved = unserved_worktree_links(cfg);
     let mut found_roots: Vec<(String, PathBuf)> = Vec::new();
     for parked_root in &cfg.parked.paths {
         let entries = match std::fs::read_dir(parked_root) {
@@ -985,6 +989,7 @@ pub(crate) fn scan_sites(
         let mut found: Vec<(String, PathBuf)> = entries
             .flatten()
             .filter_map(|entry| parked_candidate(&entry).map(|folder| (folder, entry.path())))
+            .filter(|(_, path)| !unserved.contains(path.as_path()))
             .collect();
         found.sort();
         found_roots.extend(found);
@@ -1021,7 +1026,11 @@ pub(crate) fn scan_sites(
         }
     }
 
-    parked.extend(cfg.linked.iter().map(|site| {
+    let linked = cfg
+        .linked
+        .iter()
+        .filter(|site| !unserved.contains(site.document_root()));
+    parked.extend(linked.map(|site| {
         let mut site = site.clone();
         if !site.php_pinned() {
             site.set_php(default_php);
@@ -1029,6 +1038,21 @@ pub(crate) fn scan_sites(
         site
     }));
     Ok((parked, watch_roots))
+}
+
+/// The folders of the links Yerd made for worktrees that are `missing` or
+/// still `adding`. The links stay in config with their settings but are not
+/// served, and neither is a parked site for the same folder.
+fn unserved_worktree_links(cfg: &yerd_config::Config) -> HashSet<&std::path::Path> {
+    use yerd_core::worktree::{WorktreeAddition, WorktreeState};
+    cfg.worktrees
+        .iter()
+        .filter(|(_, entry)| {
+            entry.added.contains(&WorktreeAddition::Link)
+                && matches!(entry.state, WorktreeState::Missing | WorktreeState::Adding)
+        })
+        .map(|(path, _)| std::path::Path::new(path))
+        .collect()
 }
 
 /// The folder name of one parked-directory entry, or `None` to skip it
@@ -1981,6 +2005,53 @@ mod tests {
         let mut names: Vec<&str> = sites.iter().map(yerd_core::Site::name).collect();
         names.sort_unstable();
         assert_eq!(names, vec!["app1", "app2"]);
+    }
+
+    #[test]
+    fn a_link_for_a_missing_worktree_is_kept_but_not_served() {
+        use yerd_core::worktree::{WorktreeAddition, WorktreeState};
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let php = PhpVersion::new(8, 3);
+        let root = tmp.path().join("code").to_string_lossy().into_owned();
+        let path = format!("{root}/a");
+        std::fs::create_dir_all(&path).unwrap();
+        let served = |state, added: &[WorktreeAddition], parked: bool| {
+            let mut cfg = yerd_config::Config::default();
+            cfg.linked.push(Site::linked("shop-a", &path, php).unwrap());
+            if parked {
+                cfg.parked.paths.insert(root.clone());
+            }
+            cfg.worktrees.insert(
+                path.clone(),
+                yerd_config::WorktreeEntry {
+                    repo: "/code/shop".to_owned(),
+                    branch: "a".to_owned(),
+                    domain: yerd_core::Domain::parse_subpart("a.shop").unwrap(),
+                    created: true,
+                    added: added.iter().copied().collect(),
+                    state,
+                    state_before_missing: None,
+                    failure: None,
+                    database: None,
+                    request: yerd_config::WorktreeRequest::default(),
+                },
+            );
+            let (sites, _) = scan_sites(&cfg, php, &dirs, &DetectCache::new()).unwrap();
+            assert_eq!(cfg.linked.len(), 1);
+            !sites.is_empty()
+        };
+        for (state, added, expected) in [
+            (WorktreeState::Missing, &[WorktreeAddition::Link][..], false),
+            (WorktreeState::Adding, &[WorktreeAddition::Link], false),
+            (WorktreeState::Ready, &[WorktreeAddition::Link], true),
+            (WorktreeState::Missing, &[WorktreeAddition::Domain], true),
+        ] {
+            for parked in [false, true] {
+                let got = served(state, added, parked);
+                assert_eq!(got, expected, "{state:?} {added:?} {parked}");
+            }
+        }
     }
 
     #[test]

@@ -53,6 +53,7 @@ use crate::pure::{
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
+use crate::tree_copy::TreeCopyCommand;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
 use crate::{
     BindPairErrorReason, OpenErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
@@ -1111,6 +1112,18 @@ impl LocaleSource for MacosLocaleSource {
                 parse_apple_languages(&output)
             })
     }
+}
+
+/// Copies a tree with `clonefile`, falling back to `copyfile`.
+/// The `Result` is for the platforms that have no such command.
+#[allow(clippy::unnecessary_wraps)]
+pub fn tree_copy_command(source: &Path, target: &Path) -> Result<TreeCopyCommand, PlatformError> {
+    Ok(TreeCopyCommand::new(
+        PathBuf::from("/bin/cp"),
+        &["-c", "-R", "-p"],
+        source,
+        target,
+    ))
 }
 
 #[cfg(test)]

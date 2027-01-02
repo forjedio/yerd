@@ -17,10 +17,13 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::path::Component;
 use std::str::FromStr;
 
 use serde::Deserialize;
+use yerd_core::dotenv::is_valid_env_key;
 use yerd_core::site_process::{ProcessKind, ProcessMode, Readiness, SiteProcess, StopSignal};
+use yerd_core::worktree::plan::validate_env_override;
 use yerd_core::{
     normalize_site_name, Domain, PhpVersion, ProxyRule, ResponseHeader, UpstreamTarget,
 };
@@ -76,6 +79,115 @@ pub struct ProjectFile {
     /// Site process definitions (`[[processes]]`), in declaration order. They
     /// are imported only after the user confirms the exact commands.
     pub processes: Vec<SiteProcess>,
+    /// What a new git worktree of the project gets (`[worktrees]`). Read only
+    /// from the main checkout's file.
+    pub worktrees: WorktreeSettings,
+}
+
+/// The `[worktrees]` table of a [`ProjectFile`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorktreeSettings {
+    /// Extra files and folders to copy from the main checkout, relative to the
+    /// project root.
+    pub include: Vec<String>,
+    /// `.env` values to write in a worktree (`[worktrees.env]`), which may use
+    /// the `{{domain}}`, `{{scheme}}`, `{{branch}}`, `{{parent}}` and
+    /// `{{site}}` placeholders.
+    pub env: BTreeMap<String, String>,
+}
+
+/// Folders a worktree always gets its own copy of, so they can't be included.
+const NEVER_INCLUDED: [&str; 3] = [".git", "vendor", "node_modules"];
+
+impl WorktreeSettings {
+    fn canonicalise(&mut self) {
+        for path in &mut self.include {
+            if let Some(clean) = clean_include(path) {
+                *path = clean;
+            }
+        }
+        self.include.sort();
+        self.include.dedup();
+    }
+
+    fn validate(&self) -> Result<(), ProjectError> {
+        for path in &self.include {
+            if clean_include(path).as_deref() != Some(path) {
+                return Err(invalid(
+                    "worktrees",
+                    format!(
+                        "include path {path:?} must be a relative path inside the project, and not .git, vendor or node_modules"
+                    ),
+                ));
+            }
+        }
+        for (key, value) in &self.env {
+            if !is_valid_env_key(key) {
+                return Err(invalid(
+                    "worktrees",
+                    format!("{key:?} is not an environment variable name"),
+                ));
+            }
+            if value.contains(['\n', '\r', '\0']) {
+                return Err(invalid(
+                    "worktrees",
+                    format!("the value of {key} must be a single line"),
+                ));
+            }
+            validate_env_override(value)
+                .map_err(|e| invalid("worktrees", format!("the value of {key}: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn render(&self) -> String {
+        let mut out = String::new();
+        if !self.include.is_empty() {
+            let _ = write!(
+                out,
+                "\n[worktrees]\ninclude = {}\n",
+                array(self.include.iter().map(String::as_str))
+            );
+        }
+        render_table(
+            &mut out,
+            "worktrees.env",
+            self.env.iter().map(|(k, v)| (k.clone(), v.clone())),
+        );
+        out
+    }
+}
+
+/// `path` without `.` parts or a trailing `/`. `None` when it is empty, could
+/// leave the project, or starts in one of [`NEVER_INCLUDED`] (ignoring case,
+/// since macOS volumes do).
+fn clean_include(path: &str) -> Option<String> {
+    if path.chars().any(char::is_control) {
+        return None;
+    }
+    let parts = std::path::Path::new(path)
+        .components()
+        .filter(|part| !matches!(part, Component::CurDir))
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let first = parts.first()?;
+    if NEVER_INCLUDED
+        .iter()
+        .any(|name| first.eq_ignore_ascii_case(name))
+    {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct WorktreeSettingsWire {
+    include: Vec<String>,
+    env: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +210,8 @@ struct Wire {
     idle_timeout: Option<u32>,
     #[serde(default)]
     processes: Vec<SiteProcessWire>,
+    #[serde(default)]
+    worktrees: WorktreeSettingsWire,
 }
 
 fn invalid(field: &'static str, reason: impl ToString) -> ProjectError {
@@ -174,6 +288,10 @@ impl ProjectFile {
             services: wire.services,
             idle_timeout: wire.idle_timeout,
             processes,
+            worktrees: WorktreeSettings {
+                include: wire.worktrees.include,
+                env: wire.worktrees.env,
+            },
         })
     }
 
@@ -181,7 +299,8 @@ impl ProjectFile {
     /// back: a valid site name and Node selector, no duplicate domain, header
     /// name (ignoring case), rule prefix, extension or process name, extension
     /// names in `[a-z0-9_]+`, services that are known engines with a `"*"` or
-    /// dotted version prefix, and a non-zero idle timeout.
+    /// dotted version prefix, a non-zero idle timeout, and `[worktrees]` include
+    /// paths and env values that are safe to apply.
     ///
     /// # Errors
     /// [`ProjectError::Invalid`] naming the first offending field.
@@ -216,6 +335,7 @@ impl ProjectFile {
         if has_duplicate(self.processes.iter().map(SiteProcess::name)) {
             return Err(invalid("processes", "two processes share a name"));
         }
+        self.worktrees.validate()?;
         validate_services(&self.services)
     }
 
@@ -239,6 +359,7 @@ impl ProjectFile {
         self.extensions.dedup();
         self.headers.sort_by(compare_headers);
         self.proxy_rules.sort_by(|a, b| a.prefix().cmp(b.prefix()));
+        self.worktrees.canonicalise();
     }
 
     /// Renders the file: a two-line header comment, then scalars, arrays and
@@ -311,6 +432,7 @@ impl ProjectFile {
             "services",
             self.services.iter().map(|(k, v)| (k.clone(), v.clone())),
         );
+        out.push_str(&self.worktrees.render());
         if let Some(processes) = self.processes_toml() {
             out.push('\n');
             out.push_str(&processes);
@@ -334,8 +456,8 @@ impl ProjectFile {
 
     /// Builds the file for a site's current state, for export and the wizard
     /// draft. PHP, HTTPS, domains, headers, rules and the idle timeout come from
-    /// `snapshot`; `name`, `services`, `extensions` and `processes` are kept from
-    /// `existing`, and `name` is filled from the snapshot only when absent. A
+    /// `snapshot`; `name`, `services`, `extensions`, `processes` and `worktrees`
+    /// are kept from `existing`, and `name` is filled from the snapshot only when absent. A
     /// site without an idle timeout override leaves the key out. The existing
     /// `node` selector is kept when `node_matches` (the caller checked the
     /// stored preference is an installed release the selector matches);
@@ -368,6 +490,22 @@ impl ProjectFile {
         };
         file.canonicalise();
         file
+    }
+
+    /// The file as it applies to a git worktree: without `name`, `domains` and
+    /// `processes`, which belong to the main checkout's site. Also returns the
+    /// keys that were set and dropped, so the caller can report them.
+    #[must_use]
+    pub fn for_worktree(mut self) -> (Self, Vec<&'static str>) {
+        let dropped = [
+            ("name", self.name.take().is_some()),
+            ("domains", !std::mem::take(&mut self.domains).is_empty()),
+            ("processes", !std::mem::take(&mut self.processes).is_empty()),
+        ]
+        .into_iter()
+        .filter_map(|(key, was_set)| was_set.then_some(key))
+        .collect();
+        (self, dropped)
     }
 
     /// Reads and parses the project file at `path`. Returns `Ok(None)` when
@@ -922,6 +1060,96 @@ pub fn extension_satisfied(
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worktrees_table_parses_and_renders() {
+        let file = ProjectFile::from_toml(
+            "[worktrees]\ninclude = [\"storage/keys/\", \"./auth.json\", \"auth.json\"]\n\
+             [worktrees.env]\nSESSION_DOMAIN = \".{{domain}}\"\nCACHE_STORE = \"redis\"\n",
+        )
+        .unwrap();
+        assert_eq!(file.worktrees.include, ["auth.json", "storage/keys"]);
+        assert_eq!(
+            file.worktrees.env.get("SESSION_DOMAIN").map(String::as_str),
+            Some(".{{domain}}")
+        );
+        assert_eq!(
+            file.to_toml(),
+            format!(
+                "{HEADER_COMMENT}\n[worktrees]\ninclude = [\"auth.json\", \"storage/keys\"]\n\n\
+                 [worktrees.env]\nCACHE_STORE = \"redis\"\nSESSION_DOMAIN = \".{{{{domain}}}}\"\n"
+            )
+        );
+    }
+
+    #[test]
+    fn worktrees_include_validation_table() {
+        let cases = [
+            ("auth.json", true),
+            ("storage/vendor", true),
+            (".env.testing", true),
+            ("/etc/passwd", false),
+            ("../secrets", false),
+            ("storage/../../secrets", false),
+            (".git", false),
+            (".git/config", false),
+            (".GIT/config", false),
+            ("./vendor", false),
+            ("node_modules/x", false),
+            (".", false),
+            ("", false),
+        ];
+        for (path, ok) in cases {
+            let got = ProjectFile::from_toml(&format!("[worktrees]\ninclude = [\"{path}\"]"));
+            match got {
+                Ok(_) => assert!(ok, "{path:?} was accepted"),
+                Err(ProjectError::Invalid { field, reason }) => {
+                    assert!(!ok, "{path:?}: {reason}");
+                    assert_eq!(field, "worktrees");
+                }
+                Err(other) => panic!("{path:?} gave {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn worktrees_env_validation_table() {
+        let cases = [
+            ("A = \"{{scheme}}://{{domain}}\"", true),
+            ("A = \"\"", true),
+            ("A = \"{{port}}\"", false),
+            ("A = \"x\\ny\"", false),
+            ("A = \"x\\ry\"", false),
+            ("\"A B\" = \"x\"", false),
+            ("1A = \"x\"", false),
+        ];
+        for (entry, ok) in cases {
+            let got = ProjectFile::from_toml(&format!("[worktrees.env]\n{entry}"));
+            assert_eq!(got.is_ok(), ok, "{entry}: {got:?}");
+        }
+        assert!(matches!(
+            ProjectFile::from_toml("[worktrees]\nlocation = \"inside\""),
+            Err(ProjectError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn for_worktree_drops_and_reports_parent_keys() {
+        let full = "name = \"acme\"\nphp = \"8.4\"\ndomains = [\"admin.acme\"]\n\
+                    [proxy_rules]\n\"/app\" = \"http://127.0.0.1:8080\"\n\
+                    [[processes]]\nname = \"vite\"\ncommand = \"npm run dev\"\n";
+        let kept = "php = \"8.4\"\n[proxy_rules]\n\"/app\" = \"http://127.0.0.1:8080\"\n";
+        let cases: [(&str, &str, &[&str]); 3] = [
+            (full, kept, &["name", "domains", "processes"]),
+            (kept, kept, &[]),
+            ("domains = [\"x.acme\"]", "", &["domains"]),
+        ];
+        for (input, want, dropped) in cases {
+            let (file, got) = ProjectFile::from_toml(input).unwrap().for_worktree();
+            assert_eq!(file, ProjectFile::from_toml(want).unwrap(), "{input}");
+            assert_eq!(got, dropped, "{input}");
+        }
+    }
 
     fn php(s: &str) -> PhpVersion {
         s.parse().unwrap()
@@ -1842,6 +2070,10 @@ mod tests {
             domains: vec![dom("old.acme")],
             extensions: vec!["redis".to_owned()],
             services: BTreeMap::from([("mysql".to_owned(), "8.4".to_owned())]),
+            worktrees: WorktreeSettings {
+                include: vec!["auth.json".to_owned()],
+                ..WorktreeSettings::default()
+            },
             ..ProjectFile::default()
         };
         let mut snap = snapshot();
@@ -1856,6 +2088,7 @@ mod tests {
         assert_eq!(file.proxy_rules, snap.proxy_rules);
         assert_eq!(file.extensions, existing.extensions);
         assert_eq!(file.services, existing.services);
+        assert_eq!(file.worktrees, existing.worktrees);
         assert_eq!(file.node, None);
 
         let fresh = ProjectFile::from_snapshot(&snap, None, false);

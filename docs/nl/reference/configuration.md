@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `45`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `46`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -43,6 +43,8 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `lan_setup_port` | integer (u16)   | Poort voor het bootstrap-endpoint van externe apparaten op het LAN. | `7073`         |
 | `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` of `"zh"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale (`"en"` bij een upgrade) |
 | `db_snapshot_keep` | integer (u32) | Hoeveel naamloze databasesnapshots per database bewaard blijven ([`yerd db snapshot keep`](cli/db)). Moet 1 of hoger zijn. | `10` |
+| `worktree_location` | string       | Waar Yerd git-worktrees aanmaakt: `"inside"` in het project of als `"sibling"` ernaast. | `"inside"` |
+| `scanned_repos` | array of strings | Hoofdcheckouts waarvan Yerd de worktrees al heeft gescand. Beheerd door de daemon. | leeg |
 | `ports`     | table                | HTTP-/HTTPS-luisterpoorten.                                       | `80` / `443`   |
 | `php`       | table                | PHP-standaarden, globale ini-instellingen, overrides per versie en poolinstellingen. | zie hieronder |
 | `parked`    | table                | Paden van geparkeerde mappen.                                     | leeg           |
@@ -76,7 +78,7 @@ De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[se
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `45`, en Yerd schrijft altijd `version = 45`. Oudere bestanden met `version = 1` tot en met `version = 44` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `46`, en Yerd schrijft altijd `version = 46`. Oudere bestanden met `version = 1` tot en met `version = 45` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -127,6 +129,14 @@ Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
 Hoeveel naamloze [databasesnapshots](cli/db) per database bewaard blijven. Na elke geslaagde `yerd db snapshot create` worden de oudste naamloze snapshots van die database boven dit aantal verwijderd; snapshots met een naam worden nooit opgeruimd. Eén waarde geldt voor elke database. Je stelt hem in met `yerd db snapshot keep <count>` of in de desktop-app op de kaart **Databases**. De sleutel ontbreekt tot hij is gezet, wat `10` betekent; `0` wordt geweigerd.
+
+### `worktree_location` {#worktree-location}
+
+Waar Yerd een git-worktree aanmaakt als er geen pad is opgegeven. `"inside"` zet hem in de projectmap, op `<project>/<project>-<branch>`; `"sibling"` zet hem naast het project, op `<project>-<branch>`. Bestaande worktrees blijven waar ze zijn. De sleutel ontbreekt zolang hij de standaard heeft, `"inside"`.
+
+### `scanned_repos` {#scanned-repos}
+
+De hoofdcheckouts waarvan Yerd de worktrees minstens één keer met succes heeft gelezen. Worktrees die al bestaan bij de eerste scan van een repository, worden geserveerd maar niet ingericht; worktrees die later verschijnen, worden volledig ingericht. Beheerd door de daemon; je hoeft hem normaal niet te bewerken.
 
 ### `[ports]` {#ports}
 
@@ -868,16 +878,47 @@ kind = "system"
 
 Net als bij `[favourites]` worden sitesleutels niet gecontroleerd tegen bestaande sites; als je een geparkeerde site hernoemt, verhuist de editor mee. Een app die niet op deze machine geïnstalleerd is, is geen fout: Yerd toont hem als niet geïnstalleerd en valt terug op de volgende keuze. Een ongeldige `target` (een relatief pad, of een naam die geen `.app`-pad en geen `.desktop`-id is) faalt bij de validatie.
 
+### `[worktrees]` {#worktrees}
+
+De git-worktrees die Yerd serveert (schema v46), één tabel per worktree met het absolute pad van de map als sleutel. **Beheerd door de daemon**, en weggelaten zolang er geen zijn.
+
+| Sleutel | Betekenis |
+| --- | --- |
+| `repo` | Het absolute pad van de hoofdcheckout. |
+| `branch` | De branch die bij de laatste scan was uitgecheckt. |
+| `domain` | Het domein van de worktree zonder de TLD, zoals `feature-a.shop`. |
+| `created` | Of Yerd de worktree heeft aangemaakt. Yerd verwijdert alleen een worktree die het zelf heeft aangemaakt. |
+| `added` | Wat Yerd heeft toegevoegd aan de site die hem serveert: `link`, `domain`, `primary`, `php`, `node`, `secure`, `web_root`, `processes`. Alleen deze worden ongedaan gemaakt als de worktree verdwijnt. |
+| `state` | `adding`, `pending`, `provisioned`, `ready`, `failed`, `needs_setup` of `missing`. |
+| `state_before_missing` | De status waarnaar wordt teruggekeerd als een `missing` map terug is. |
+| `failure` | Waarom het laatste inrichten is mislukt. |
+| `service`, `database` | De eigen database die hij gebruikt, samen ingesteld. Ontbreken als hij de database van zijn hoofdsite deelt of SQLite gebruikt. |
+| `db`, `build`, `migrate`, `database_done`, `seed_done` | Wat er bij een onafgemaakte inrichting was gevraagd en hoe ver die is gekomen. |
+
+```toml
+[worktrees."/Users/you/code/shop/shop-feature-a"]
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+domain = "feature-a.shop"
+created = true
+added = ["link", "domain", "primary"]
+state = "ready"
+```
+
+### `[[worktree_databases]]` {#worktree-databases}
+
+De databases die Yerd voor worktrees heeft aangemaakt (schema v46): `service`, `name`, `repo`, `branch` en `complete`. Een item overleeft zijn worktree, zodat een bewaarde database opnieuw kan worden aangeboden als de branch terugkomt. Yerd dropt nooit een worktree-database die hier niet staat of niet `complete` is. **Beheerd door de daemon**, en weggelaten zolang er geen zijn.
+
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `45`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `46`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (45)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (45)   →  parse directly
-found  < CURRENT (45)   →  walk forward migration steps, then parse
+found  > CURRENT (46)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (46)   →  parse directly
+found  < CURRENT (46)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
@@ -926,6 +967,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v42 → v43`** is een kale versieverhoging: v43 heeft `php` in een `[[linked]]`-item **optioneel** gemaakt, zodat een site zonder die sleutel `[php] default` volgt. Bestaande items houden hun `php` en blijven vastgezet.
 - **`v43 → v44`** is een kale versieverhoging: v44 heeft de optionele sleutel `secondary_port` in een `[services.<id>]`-item **toegevoegd** (de native poort van ClickHouse), die de standaard van het type betekent als hij ontbreekt.
 - **`v44 → v45`** is een kale versieverhoging: v45 heeft de optionele tabel `[external_apps]` **toegevoegd** (de voorkeurseditor en -terminal, en editors per site), die leeg is als hij ontbreekt.
+- **`v45 → v46`** is een kale versieverhoging: v46 heeft git-worktrees **toegevoegd**: de optionele sleutels `worktree_location` en `scanned_repos` op het hoogste niveau, de tabel `[worktrees]` en de array `[[worktree_databases]]`, die allemaal een standaard krijgen als ze ontbreken.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

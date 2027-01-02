@@ -340,7 +340,9 @@ pub async fn draft(path: &Path, state: &DaemonState) -> Response {
 /// local file refuses the export. If deleting it fails, `.yerd.toml` is already
 /// written and exporting again is safe. A parked twin that shares its folder
 /// with a linked site is refused: the file belongs to the linked one. So is a
-/// site that does not serve `dir`, when the caller names one.
+/// site that does not serve `dir`, when the caller names one. Exporting from a
+/// git worktree leaves the committed name and domains alone, and a local file
+/// that says its database is isolated keeps saying so.
 pub async fn export(site: &str, dir: Option<&Path>, state: &DaemonState) -> Response {
     let root = match crate::ipc_server::site_project_root(state, site).await {
         Ok(root) => root,
@@ -398,20 +400,25 @@ pub async fn export(site: &str, dir: Option<&Path>, state: &DaemonState) -> Resp
         Ok(local) => local,
         Err(e) => return project_error(&e),
     };
-    let existing = match load(&file_path).await {
-        Ok(existing) => existing.unwrap_or_default().with_local(&local),
+    let committed = match load(&file_path).await {
+        Ok(committed) => committed.unwrap_or_default(),
         Err(e) => return project_error(&e),
     };
+    let existing = committed.clone().with_local(&local);
     let matches = node_matches(
         &installed,
         existing.node.as_deref(),
         snap.node_pref.as_deref(),
     );
-    let file = ProjectFile::from_snapshot(&snap, Some(&existing), matches);
+    let mut file = ProjectFile::from_snapshot(&snap, Some(&existing), matches);
+    if is_worktree(state, &root).await {
+        file.name = committed.name;
+        file.domains = committed.domains;
+    }
     if let Err(e) = save(&file_path, file.clone()).await {
         return project_error(&e);
     }
-    if let Err(e) = remove_local(&local_path).await {
+    if let Err(e) = clear_local(&local_path, local.db_isolated).await {
         return project_error(&e);
     }
     let trust = SiteTrust::of(state, Some(&found)).await;
@@ -464,6 +471,8 @@ pub(crate) struct Prepared {
     name: String,
     owner: Option<String>,
     trust: ProcessTrust,
+    /// What the user should know about a file applied to a git worktree.
+    notes: Vec<String>,
 }
 
 /// Whether an apply may import the file's `[[processes]]`, decided once in
@@ -526,6 +535,11 @@ pub(crate) async fn prepare_named(
         .map_err(|e: ProjectError| project_error(&e))?;
     let file = merged_file(&dir, requested, &tld, state).await?;
     file.validate_for_tld(&tld).map_err(|e| project_error(&e))?;
+    let (file, notes) = if is_worktree(state, &dir).await {
+        worktree_file(state.lang(), file)
+    } else {
+        (file, Vec::new())
+    };
     let owner_site = find_site_for_dir(state, &dir).await;
     let stored = match &owner_site {
         Some(site) => stored_trust(state, site).await,
@@ -560,7 +574,34 @@ pub(crate) async fn prepare_named(
         name,
         owner,
         trust,
+        notes,
     })
+}
+
+/// Whether the canonical folder `dir` is a registered git worktree.
+async fn is_worktree(state: &DaemonState, dir: &Path) -> bool {
+    let cfg = state.config.lock().await;
+    cfg.worktrees.contains_key(&*dir.to_string_lossy())
+}
+
+/// The file as it applies to a worktree, and the warnings about it: the keys
+/// left out because they belong to the main checkout's site, and path rules
+/// that reach the same target as the main site's.
+fn worktree_file(lang: Language, file: ProjectFile) -> (ProjectFile, Vec<String>) {
+    let (file, dropped) = file.for_worktree();
+    let mut notes: Vec<String> = dropped
+        .into_iter()
+        .map(|key| tr!(lang, "daemon-worktree-project-key-ignored", key = key))
+        .collect();
+    notes.extend(file.proxy_rules.iter().map(|rule| {
+        tr!(
+            lang,
+            "daemon-worktree-rule-shared",
+            prefix = rule.prefix(),
+            url = rule.target().to_string()
+        )
+    }));
+    (file, notes)
 }
 
 /// The file an apply of `dir` uses: the committed `.yerd.toml`, or `requested`
@@ -701,7 +742,12 @@ pub(crate) async fn apply_in_job(
         name,
         owner,
         trust,
+        notes,
     } = prepared;
+    for note in notes {
+        let line = labelled(site_label, WARNING_PREFIX, &note);
+        state.jobs.push_log(id, line).await;
+    }
     let reserved: Vec<String> = std::iter::once(name.clone())
         .chain(owner.filter(|o| *o != name))
         .collect();
@@ -1859,9 +1905,21 @@ async fn load_local(path: &Path) -> Result<LocalFile, ProjectError> {
         .map(Option::unwrap_or_default)
 }
 
-async fn remove_local(path: &Path) -> Result<(), ProjectError> {
+/// Empties the local file, which means deleting it unless it has to keep the
+/// note that the worktree's database is its own.
+async fn clear_local(path: &Path, db_isolated: bool) -> Result<(), ProjectError> {
     let path = path.to_path_buf();
-    file_task(move || LocalFile::remove(&path)).await
+    file_task(move || {
+        if !db_isolated {
+            return LocalFile::remove(&path);
+        }
+        let flag_only = LocalFile {
+            db_isolated,
+            ..LocalFile::default()
+        };
+        flag_only.save(&path)
+    })
+    .await
 }
 
 async fn save(path: &Path, file: ProjectFile) -> Result<(), ProjectError> {

@@ -19,7 +19,7 @@ mod laravel;
 mod laravel_go;
 mod laravel_rust;
 mod registration;
-mod wordpress;
+pub(crate) mod wordpress;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -39,7 +39,7 @@ use crate::tools::{self, Tool};
 /// Hard cap on a single scaffolding/WP-CLI step (Composer + optional `npm
 /// install && build`, or one `wp core …` invocation). Hitting it kills the
 /// process group and fails the job.
-const STEP_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+pub(crate) const STEP_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 
 /// Validate the request synchronously, then spawn the background job.
 pub async fn start(spec: CreateSiteSpec, state: Arc<DaemonState>) -> Response {
@@ -562,7 +562,7 @@ fn kill_group(pgid: Option<u32>, signal: nix::sys::signal::Signal) {
 
 /// The Composer a job runs: Yerd's managed phar, or one from the user's PATH.
 #[derive(Debug, PartialEq, Eq)]
-enum Composer {
+pub(crate) enum Composer {
     Managed(PathBuf),
     /// A `composer` from the user's PATH. Executed directly rather than as a
     /// PHP script, because it may be a shell shim (mise, asdf, Nix); its own
@@ -571,7 +571,7 @@ enum Composer {
 }
 
 impl Composer {
-    fn managed_phar(&self) -> Option<&Path> {
+    pub(crate) fn managed_phar(&self) -> Option<&Path> {
         match self {
             Self::Managed(phar) => Some(phar.as_path()),
             Self::External(_) => None,
@@ -579,7 +579,7 @@ impl Composer {
     }
 }
 
-fn resolve_composer(
+pub(crate) fn resolve_composer(
     managed_phar: &Path,
     user_dirs: &[PathBuf],
     data_bin: &Path,
@@ -598,7 +598,7 @@ fn resolve_composer(
 /// per-job bin (managed `php`), a chosen Node release's `bin`, and Yerd shims
 /// keep precedence. `cargo_bin` makes cargo findable even when neither the
 /// login PATH nor the daemon's own PATH lists it.
-fn composed_path(
+pub(crate) fn composed_path(
     job_bin: &Path,
     node_bin: Option<&Path>,
     data_bin: &Path,
@@ -636,7 +636,7 @@ fn sh_quote(p: &Path) -> String {
 /// When `None` (external Composer), no wrapper is written - Composer is found on
 /// the composed PATH and runs under the managed `php` via its shebang. Unix-only.
 #[cfg(unix)]
-fn build_job_bin(
+pub(crate) fn build_job_bin(
     lang: Language,
     job_dir: &Path,
     php_cli: &Path,
@@ -682,7 +682,7 @@ fn build_job_bin(
 }
 
 #[cfg(not(unix))]
-fn build_job_bin(
+pub(crate) fn build_job_bin(
     lang: Language,
     _job_dir: &Path,
     _php_cli: &Path,

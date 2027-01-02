@@ -72,6 +72,7 @@ connecté, avec ses outils disponibles.
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (active ou désactive Xdebug pour une version, avec des modes et un démarrage always/trigger facultatifs ; omettez `enabled` pour ne changer que les modes ou le démarrage et conserver l'état actuel ; au moins l'un de `enabled`, `modes` ou `start` est requis) |
 | Services | `list_services`, `list_databases`, `create_database`, `snapshot_database` (enregistre un [instantané](../reference/cli/db#snapshots) dans le dossier d'instantanés propre à Yerd), `start_service`, `restart_service` |
 | Processus de site | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Worktrees | `list_worktrees`, `add_worktree`, `wait_worktree`, `isolate_worktree_database`, `share_worktree_database`, `remove_worktree` (voir [Worktrees Git](./worktrees)) |
 | Journaux | `read_logs` (la fin du journal d'un service, d'un processus de site ou du [journal FPM](../reference/cli/php#fpm-log) d'une version de PHP ; jusqu'à 500 lignes) |
 | E-mails | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (active ou désactive globalement la capture par l'extension ; l'enregistrement par site s'active dans [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
@@ -80,12 +81,23 @@ connecté, avec ses outils disponibles.
 
 ### Ce que les agents ne peuvent pas faire {#what-agents-cannot-do}
 
-Il n'y a **aucun outil destructeur**. Un agent peut créer et configurer, mais il
-ne peut pas supprimer une base de données, désinstaller PHP ou un service, délier ou déparquer un site,
+Il y a **un seul outil destructeur**, `remove_worktree`, décrit ci-dessous. En
+dehors de cela, un agent peut créer et configurer, mais il ne peut pas supprimer une base de données, désinstaller PHP ou un service, délier ou déparquer un site,
 effacer vos e-mails, dumps ou données Insights capturés, ni partager publiquement un site via un tunnel.
 Il peut démarrer et redémarrer les services et les processus de site, mais pas
 les arrêter, ni démarrer ou redémarrer les processus `manual` d'un site : ceux-ci
 ne s'exécutent que lorsque vous les lancez.
+
+`remove_worktree` existe pour qu'un agent puisse nettoyer les checkouts dans
+lesquels il travaille. Il ne supprime qu'un [worktree git](./worktrees) créé par
+Yerd, jamais votre checkout principal ni un worktree que vous avez créé avec
+git. Il supprime le dossier du worktree, y compris tout fichier de base de
+données SQLite qui s'y trouve, et conserve la branche. Des modifications non
+commitées l'arrêtent, sauf si l'agent demande à les abandonner, et la base
+propre au worktree est conservée, sauf si l'agent demande à la supprimer. Un
+agent ne peut ni réinitialiser ni remplir de nouveau la base de données
+existante d'un worktree. L'outil est signalé comme effectuant des modifications,
+votre client peut donc vous demander d'abord.
 
 Un agent peut prendre un instantané d'une base de données, mais pas le
 restaurer, le supprimer ni le nommer, ni sauvegarder une base vers un chemin de
@@ -94,11 +106,14 @@ nombre à conserver par base, et une fois ce nombre atteint, l'instantané sans
 nom le plus ancien est supprimé ; vos instantanés nommés ne sont jamais
 supprimés.
 
-Chaque outil porte des annotations MCP (lecture seule ou non, accès à Internet
-ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en
+Chaque outil porte des annotations MCP (lecture seule ou non, destructeur ou non,
+accès à Internet ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en
 demandant avant une modification.
 
-**Rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.** Les cibles de proxy sont
+**À une exception près, rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.**
+L'exception est `add_worktree` : il exécute sans demander les scripts Composer et
+npm de la branche, comme le fait toujours la [configuration d'un worktree](./worktrees),
+et un script peut contacter n'importe quel serveur. Les cibles de proxy sont
 limitées à cette machine (`localhost`, `127.0.0.0/8`, `::1`), même si
 `yerd proxy add` accepte lui-même n'importe quel hôte. Une règle de proxy faisant pointer un site `.test` vers
 un serveur distant amènerait votre navigateur à remettre à ce serveur les cookies et les
@@ -111,7 +126,7 @@ qu'humain, de façon délibérée.
 
 ## Travaux de longue durée {#long-running-work}
 
-`create_site`, `install_php` et `snapshot_database` prennent bien plus de temps qu'un seul appel ; ils lancent donc
+`create_site`, `install_php`, `snapshot_database` et les deux outils de base de données des worktrees prennent bien plus de temps qu'un seul appel ; ils lancent donc
 une tâche en arrière-plan et renvoient immédiatement un `job_id`. L'agent interroge ensuite
 `job_status` avec cet identifiant (en passant le `next_cursor` de chaque interrogation pour n'obtenir que
 les nouvelles lignes de journal) jusqu'à ce que `state` indique `succeeded`, `failed` ou `cancelled`. Yerd
@@ -124,6 +139,10 @@ au lieu des dix secondes habituelles. Démarrer ou redémarrer un service ou un
 processus de site répond aussi en un seul appel et peut prendre jusqu'à deux
 minutes et demie, car le premier démarrage d'une base de données peut être lent ;
 les lectures Insights disposent de trente secondes.
+
+`add_worktree` attend la configuration elle-même, jusqu'à cinq minutes sauf si
+l'agent demande une autre limite. Si cela ne suffit pas, la configuration se
+poursuit et l'agent appelle `wait_worktree`.
 
 Les tâches sont gardées en mémoire. Si le démon redémarre en cours de tâche, l'identifiant disparaît :
 l'agent en est informé et invité à vérifier le résultat directement (avec
@@ -146,6 +165,7 @@ l'application Yerd (ou lancez `yerdd`) et réessayez.
 ## Voir aussi {#see-also}
 
 - [`yerd mcp`](../reference/cli/mcp) : la référence de la commande et son contrat stdio.
+- [Worktrees Git](./worktrees) : ce que les outils de worktree mettent en place.
 - [Capture des e-mails](./mail) et [Insights](./laravel-dumps) : les fonctionnalités
   derrière les outils mail et dumps.
 - [Le démon](./daemon) : ce à quoi les agents parlent réellement.

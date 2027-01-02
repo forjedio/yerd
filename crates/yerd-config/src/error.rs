@@ -337,6 +337,18 @@ pub enum ValidateErrorReason {
     LaravelGoDuplicatePort,
     /// `db_snapshot_keep` is `0`, which would prune every unnamed snapshot.
     DbSnapshotKeepZero,
+    /// A `[worktrees]` key, its `repo`, a `scanned_repos` entry or the `repo` of
+    /// a `[[worktree_databases]]` entry is not an absolute path.
+    WorktreePathNotAbsolute,
+    /// A `[worktrees.*] domain` is a wildcard; a worktree answers one host.
+    WorktreeWildcardDomain,
+    /// A `[worktrees.*]` entry has only one of `service` and `database`, or one
+    /// of them is empty.
+    WorktreeDatabaseIncomplete,
+    /// A `[[worktree_databases]]` entry has an empty `service` or `name`.
+    WorktreeDatabaseUnnamed,
+    /// Two `[[worktree_databases]]` entries record the same database.
+    WorktreeDatabaseDuplicate,
     /// A `[web_tools.*] domain` is a wildcard; a web tool answers one host.
     WebToolWildcardDomain,
     /// A `[lan_ports.linked.<name>]` key names a linked site that does not
@@ -439,17 +451,18 @@ impl fmt::Display for ValidateErrorReason {
             Self::InsightsThresholdInvalid => {
                 "insights thresholds must be at least 1, and duplicate_min at least 2"
             }
-            Self::SiteProcessUnknownSite => {
-                "a site process references a linked site that does not exist"
-            }
-            Self::LaravelRustUnknownSite => {
-                "a laravel_rust port references a linked site that does not exist"
-            }
             Self::LaravelRustPortZero => "a laravel_rust port must be non-zero",
             Self::LaravelRustDuplicatePort => "two laravel_rust sites share a port",
             Self::LaravelGoPortZero => "a laravel_go port must be non-zero",
             Self::DbSnapshotKeepZero => "db_snapshot_keep must be 1 or higher",
             reason @ (Self::LaravelGoUnknownSite
+            | Self::LaravelRustUnknownSite
+            | Self::SiteProcessUnknownSite
+            | Self::WorktreePathNotAbsolute
+            | Self::WorktreeWildcardDomain
+            | Self::WorktreeDatabaseIncomplete
+            | Self::WorktreeDatabaseUnnamed
+            | Self::WorktreeDatabaseDuplicate
             | Self::LaravelGoDuplicatePort
             | Self::WebToolWildcardDomain
             | Self::LanPortUnknownSite
@@ -466,12 +479,29 @@ impl fmt::Display for ValidateErrorReason {
 /// Messages for the newer reasons, kept out of `fmt` so it stays readable.
 fn later_reason_message(reason: ValidateErrorReason) -> &'static str {
     match reason {
+        ValidateErrorReason::SiteProcessUnknownSite => {
+            "a site process references a linked site that does not exist"
+        }
+        ValidateErrorReason::LaravelRustUnknownSite => {
+            "a laravel_rust port references a linked site that does not exist"
+        }
         ValidateErrorReason::LaravelGoUnknownSite => {
             "a laravel_go port references a linked site that does not exist"
         }
         ValidateErrorReason::LaravelGoDuplicatePort => {
             "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
         }
+        ValidateErrorReason::WorktreePathNotAbsolute => {
+            "a worktree or repository path must be absolute"
+        }
+        ValidateErrorReason::WorktreeWildcardDomain => "a worktree domain cannot be a wildcard",
+        ValidateErrorReason::WorktreeDatabaseIncomplete => {
+            "a worktree's service and database must be set together"
+        }
+        ValidateErrorReason::WorktreeDatabaseUnnamed => {
+            "a worktree database needs a service and a name"
+        }
+        ValidateErrorReason::WorktreeDatabaseDuplicate => "a worktree database is recorded twice",
         ValidateErrorReason::WebToolWildcardDomain => "a web tool domain cannot be a wildcard",
         ValidateErrorReason::LanPortUnknownSite => {
             "a lan_ports port references a linked site that does not exist"
@@ -530,6 +560,22 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn unknown_site_reasons_name_their_section() {
+        for (reason, section) in [
+            (ValidateErrorReason::SiteProcessUnknownSite, "site process"),
+            (ValidateErrorReason::LaravelRustUnknownSite, "laravel_rust"),
+            (ValidateErrorReason::LaravelGoUnknownSite, "laravel_go"),
+            (ValidateErrorReason::LanPortUnknownSite, "lan_ports"),
+        ] {
+            let message = reason.to_string();
+            assert!(
+                message.contains(section) && message.contains("does not exist"),
+                "{reason:?}: {message}"
+            );
+        }
+    }
 
     #[test]
     fn display_validate_each_variant_non_empty() {

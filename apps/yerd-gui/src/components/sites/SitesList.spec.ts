@@ -82,6 +82,27 @@ function mountList(layout: "list" | "table") {
 }
 
 describe("SitesList", () => {
+  it.each(["list", "table"] as const)("shows a worktree's branch and state under its parent (%s)", (layout) => {
+    const sections = buildSections({
+      sites: [
+        site("shop"),
+        site("shop-x", {
+          worktree: { parent: "shop", branch: "feature/x", state: "failed", created_by_yerd: true },
+        }),
+      ],
+      groups: { order: [], members: {} },
+      parked: [],
+      filtering: false,
+    });
+    const w = mount(SitesList, { props: { ...mountList(layout).props(), sections } });
+    expect(w.findAll("[data-site]").map((r) => r.attributes("data-site"))).toEqual(["shop", "shop-x"]);
+    const line = w.get('[data-site="shop-x"] [data-testid="row-worktree"]');
+    expect(line.text()).toContain("feature/x");
+    expect(line.text()).toContain("Setup failed");
+    expect(w.get('[data-site="shop-x"]').html()).toMatch(layout === "list" ? /pl-7/ : /pl-5/);
+    expect(w.find('[data-site="shop"] [data-testid="row-worktree"]').exists()).toBe(false);
+  });
+
   it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Rust site (%s)", (layout) => {
     const w = mountList(layout);
     expect(w.get('[data-site="shop"]').find('[data-testid="row-php"]').text()).toBe("8.4");

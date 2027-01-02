@@ -28,7 +28,38 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v45 (current)
+### v46 (current)
+
+**Added:** git worktrees. The optional top-level `worktree_location` (`"sibling"`; omitted for the default, `"inside"`) and `scanned_repos` (the main checkouts Yerd has already scanned), the `[worktrees."<path>"]` tables (one per worktree Yerd serves) and the `[[worktree_databases]]` array (the databases Yerd created for worktrees). All are omitted while unset.
+
+```toml
+version = 46
+worktree_location = "sibling"
+scanned_repos = ["/Users/you/code/shop"]
+
+[worktrees."/Users/you/code/shop-feature-a"]
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+domain = "feature-a.shop"
+created = true
+added = ["link", "domain", "primary"]
+state = "ready"
+service = "mysql"
+database = "shop_feature_a"
+
+[[worktree_databases]]
+service = "mysql"
+name = "shop_feature_a"
+repo = "/Users/you/code/shop"
+branch = "feature/a"
+complete = true
+```
+
+**Migration from v45:** bare version bump - everything reads as empty or default when absent.
+
+**To downgrade to v45:** stop the daemon, delete `worktree_location`, `scanned_repos`, every `[worktrees.*]` table and every `[[worktree_databases]]` entry, and change `version = 46` to `version = 45` (a v45 daemon rejects the unknown keys under `deny_unknown_fields`). The older version rejects unknown keys in project files too, so also delete `[worktrees]` and `[worktrees.env]` from each project's `.yerd.toml`, and `db_isolated` from any `.yerd.local.toml`. Sites that Yerd linked for worktrees keep working as ordinary linked sites. Worktree folders, their `.env` files and their databases are not touched.
+
+### v45
 
 **Added:** the optional `[external_apps]` table: the preferred editor and terminal, plus per-site editor overrides keyed by lowercased site name. Each choice is a nested table with a `kind` of `system`, `known` (with an `id`) or `custom` (with a `target`, an absolute `.app` path or a `.desktop` id, and a `name`). The table is omitted while every slot is unset.
 

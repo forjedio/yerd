@@ -15,11 +15,13 @@
 //! session is single-flight - while a daemon exchange is in progress the loop
 //! cannot answer a `ping` - which is why every exchange is timeout-bounded and
 //! why tools avoid long-running daemon operations (`create_site`, `install_php`
-//! and `snapshot_database` return a job id immediately and are polled). The one exception
+//! and `snapshot_database` return a job id immediately and are polled). One exception
 //! is `set_xdebug`: switching Xdebug on may download and load-probe a single
 //! `xdebug.so` of a few MB before restarting one pool. That work is bounded, so
 //! it runs synchronously under its own longer [`XDEBUG_EXCHANGE_TIMEOUT`]
-//! rather than through a job.
+//! rather than through a job. The others are `add_worktree` and
+//! `wait_worktree`, which the daemon answers when setup ends or the time the
+//! agent asked for is up, so an agent can wait in one call.
 //!
 //! For the same reason the exchanger is `.await`ed, never `block_on`'d: a nested
 //! `block_on` inside the runtime that is already driving this task panics.
@@ -60,6 +62,18 @@ const START_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(150);
 /// daemon being stuck.
 const INSIGHTS_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Ceiling for removing a worktree: its setup job is cancelled and its processes
+/// stopped first, then git deletes a folder with every dependency in it.
+const REMOVE_WORKTREE_TIMEOUT: Duration = Duration::from_secs(150);
+
+/// Added to the time an agent asked a worktree tool to wait, so the daemon's
+/// "still going" reply arrives before this side gives up.
+const WORKTREE_WAIT_MARGIN: Duration = Duration::from_secs(15);
+
+fn worktree_wait_timeout(seconds: u32) -> Duration {
+    Duration::from_secs(seconds.into()) + WORKTREE_WAIT_MARGIN
+}
+
 /// The exchange ceiling for a tool's daemon request.
 fn tool_timeout(request: &Request) -> Duration {
     match request {
@@ -71,6 +85,11 @@ fn tool_timeout(request: &Request) -> Duration {
         Request::ListInsightsRequests { .. } | Request::GetInsightsRequest { .. } => {
             INSIGHTS_EXCHANGE_TIMEOUT
         }
+        Request::WorktreeAdd { spec } => worktree_wait_timeout(spec.timeout_seconds),
+        Request::WorktreeWait {
+            timeout_seconds, ..
+        } => worktree_wait_timeout(*timeout_seconds),
+        Request::WorktreeRemove { .. } => REMOVE_WORKTREE_TIMEOUT,
         _ => TOOL_EXCHANGE_TIMEOUT,
     }
 }
@@ -810,6 +829,40 @@ mod tests {
             })
         ));
         assert!(XDEBUG_EXCHANGE_TIMEOUT > TOOL_EXCHANGE_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn worktree_tools_outlast_the_wait_they_were_asked_for() {
+        let fake = FakeDaemon::default();
+        let tool = |id: u64, name: &str, arguments: Value| {
+            json!({
+                "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": { "name": name, "arguments": arguments },
+            })
+            .to_string()
+        };
+        let _ = session(
+            Availability::Enabled,
+            &[
+                initialize(),
+                tool(2, "add_worktree", json!({ "site": "app", "branch": "a" })),
+                tool(
+                    3,
+                    "wait_worktree",
+                    json!({ "path": "/w", "timeout_seconds": 20 }),
+                ),
+                tool(4, "remove_worktree", json!({ "path": "/w" })),
+                call(5, "list_worktrees"),
+            ],
+            &fake,
+        )
+        .await;
+        let deadlines: Vec<u64> = fake
+            .deadlines()
+            .into_iter()
+            .map(|(_, d)| d.as_secs())
+            .collect();
+        assert_eq!(deadlines, [315, 35, 150, 10]);
     }
 
     #[tokio::test]

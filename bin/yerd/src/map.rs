@@ -234,6 +234,11 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 "migrate is handled locally, not over IPC".to_owned(),
             ));
         }
+        Command::Worktree { .. } => {
+            return Err(ClientError::Usage(
+                "worktree finds its folder and site locally".to_owned(),
+            ));
+        }
         Command::Link { .. } => {
             return Err(ClientError::Usage(
                 "link is handled locally, not over IPC".to_owned(),
@@ -2211,6 +2216,20 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         Response::LaravelRustStatus { status } => Rendered::ok(format_laravel_rust_status(status)),
         Response::LaravelGoStatus { status } => Rendered::ok(format_laravel_go_status(status)),
         Response::AdminerUrl { url } => Rendered::ok(url.clone()),
+        Response::Worktrees {
+            worktrees,
+            kept_databases,
+            ..
+        } => Rendered::ok(crate::worktree_cmd::format_worktrees(
+            worktrees,
+            kept_databases,
+        )),
+        Response::WorktreeProvision { provision } => {
+            crate::worktree_cmd::format_provision(provision)
+        }
+        Response::WorktreeRemoved { database, warnings } => {
+            crate::worktree_cmd::format_removed(database, warnings)
+        }
         _ => Rendered::err(crate::t!("cli-map-unexpected-response")),
     }
 }
@@ -2530,6 +2549,9 @@ pub fn doctor_exit_code(resp: &Response) -> u8 {
             u8::from(report.manual.iter().any(|d| d.severity == Severity::Fail))
         }
         Response::NetworkTest { result } => u8::from(!result.ok),
+        Response::WorktreeProvision { provision } => {
+            crate::worktree_cmd::provision_exit_code(provision)
+        }
         _ => 0,
     }
 }
@@ -5511,6 +5533,7 @@ mod tests {
                     framework: None,
                     added_at: None,
                     lan_port: None,
+                    worktree: None,
                 }],
             },
             false,
@@ -5548,6 +5571,7 @@ mod tests {
                     framework: None,
                     added_at: None,
                     lan_port: None,
+                    worktree: None,
                 }],
             },
             false,
@@ -5933,6 +5957,7 @@ mod tests {
                         framework: None,
                         added_at: None,
                         lan_port: None,
+                        worktree: None,
                     }],
                 },
                 false,
@@ -6240,6 +6265,7 @@ mod tests {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         };
         let r = render_domains(&[e], "test", None, false);
         assert!(r.stdout.contains("corp.test (primary)"));
@@ -6262,6 +6288,7 @@ mod tests {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         };
         let r = render_domains(&[e], "test", None, false);
         assert!(r.stdout.contains("foo.test (primary)"));
@@ -6712,6 +6739,7 @@ mod tests {
                     framework: Some(yerd_core::SiteFramework::LaravelRust),
                     added_at: None,
                     lan_port: None,
+                    worktree: None,
                 }],
             },
             false,
@@ -6840,6 +6868,7 @@ mod tests {
                     framework: Some(yerd_core::SiteFramework::LaravelGo),
                     added_at: None,
                     lan_port: None,
+                    worktree: None,
                 }],
             },
             false,

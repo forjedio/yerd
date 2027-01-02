@@ -1571,6 +1571,73 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<yerd_core::AppChoice>,
     },
+    /// List the git worktrees Yerd serves, of every site or one. Replies
+    /// [`crate::Response::Worktrees`].
+    ListWorktrees {
+        /// Only this site's worktrees.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        site: Option<String>,
+    },
+    /// Create a git worktree of a Laravel site and set it up as its own site.
+    /// Replies [`crate::Response::WorktreeProvision`], once setup ends or the
+    /// timeout passes when `wait` is set.
+    WorktreeAdd {
+        /// What to create.
+        spec: Box<crate::WorktreeAddSpec>,
+    },
+    /// Wait for a worktree's setup. Replies
+    /// [`crate::Response::WorktreeProvision`].
+    WorktreeWait {
+        /// The worktree's folder.
+        path: PathBuf,
+        /// The longest to hold the reply, in seconds.
+        #[serde(default = "crate::worktree::default_timeout_seconds")]
+        timeout_seconds: u32,
+    },
+    /// Set up a worktree, or resume a setup that failed. An option left out
+    /// keeps what the unfinished setup was asked for. Replies
+    /// [`crate::Response::JobStarted`].
+    WorktreeSetup {
+        /// The worktree's folder.
+        path: PathBuf,
+        /// What to build.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        build: Option<crate::WorktreeBuild>,
+        /// The database mode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        db: Option<crate::WorktreeDbMode>,
+        /// Whether to run migrations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        migrate: Option<bool>,
+    },
+    /// Switch a worktree's database. Replies [`crate::Response::JobStarted`].
+    WorktreeSetDatabase {
+        /// The worktree's folder.
+        path: PathBuf,
+        /// The database mode to switch to.
+        db: crate::WorktreeDbMode,
+        /// Whether to run migrations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        migrate: Option<bool>,
+    },
+    /// Remove a worktree Yerd created, with its site. Its branch is kept.
+    /// Replies [`crate::Response::WorktreeRemoved`].
+    WorktreeRemove {
+        /// The worktree's folder.
+        path: PathBuf,
+        /// Discard uncommitted changes, which are otherwise refused with
+        /// [`crate::ErrorCode::WorktreeDirty`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        force: bool,
+        /// Also drop the isolated database, if Yerd created it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        drop_database: bool,
+    },
+    /// Choose where new worktrees go. Replies [`crate::Response::Ok`].
+    SetWorktreeLocation {
+        /// Inside the project, or beside it.
+        location: crate::WorktreeLocation,
+    },
 }
 
 /// The stages of a [`Request::SetTld`] change.
@@ -1813,6 +1880,13 @@ mod variant_name_pinning {
             Request::ApplyMigration { .. } => {}
             Request::GetExternalApps => {}
             Request::SetExternalApp { .. } => {}
+            Request::ListWorktrees { .. } => {}
+            Request::WorktreeAdd { .. } => {}
+            Request::WorktreeWait { .. } => {}
+            Request::WorktreeSetup { .. } => {}
+            Request::WorktreeSetDatabase { .. } => {}
+            Request::WorktreeRemove { .. } => {}
+            Request::SetWorktreeLocation { .. } => {}
         }
     }
 
@@ -1820,6 +1894,30 @@ mod variant_name_pinning {
     #[allow(clippy::too_many_lines)]
     fn touch_every_variant() {
         pin(Request::Ping);
+        pin(Request::ListWorktrees { site: None });
+        pin(Request::WorktreeWait {
+            path: PathBuf::from("/x"),
+            timeout_seconds: 300,
+        });
+        pin(Request::WorktreeSetup {
+            path: PathBuf::from("/x"),
+            build: None,
+            db: None,
+            migrate: None,
+        });
+        pin(Request::WorktreeSetDatabase {
+            path: PathBuf::from("/x"),
+            db: crate::WorktreeDbMode::Share,
+            migrate: None,
+        });
+        pin(Request::WorktreeRemove {
+            path: PathBuf::from("/x"),
+            force: false,
+            drop_database: false,
+        });
+        pin(Request::SetWorktreeLocation {
+            location: crate::WorktreeLocation::Inside,
+        });
         pin(Request::ListSites);
         pin(Request::Park {
             path: PathBuf::from("/x"),

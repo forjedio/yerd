@@ -1246,6 +1246,175 @@ mod tests {
         drop(keep_alive);
     }
 
+    /// Git by absolute path, without the machine's own settings or a
+    /// repository the environment names.
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let mut command = std::process::Command::new("/usr/bin/git");
+        for name in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_NAMESPACE",
+        ] {
+            command.env_remove(name);
+        }
+        let status = command
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    async fn worktree(
+        sock: &std::path::Path,
+        action: &yerd::cli::WorktreeAction,
+        path: &std::path::Path,
+    ) -> Response {
+        let req = yerd::worktree_cmd::request(action, path.to_path_buf()).unwrap();
+        transport::exchange_at(sock, &req).await.expect("exchange")
+    }
+
+    /// A Laravel repository, and a PHP and Composer that do nothing.
+    fn worktree_fixture(
+        tmp: &std::path::Path,
+        dirs: &yerd_platform::PlatformDirs,
+    ) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
+        let php = dirs.data.join("php/php-8.3");
+        for (file, contents) in [
+            (php.join("bin/php"), "#!/bin/sh\nexit 0\n"),
+            (php.join("sbin/php-fpm"), "#!/bin/sh\nexit 0\n"),
+            (dirs.data.join("tools/composer/composer.phar"), ""),
+        ] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, contents).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let shop = tmp.join("code/shop");
+        std::fs::create_dir_all(shop.join("public")).unwrap();
+        let shop = std::fs::canonicalize(shop).unwrap();
+        for (file, contents) in [
+            ("artisan", ""),
+            ("public/index.php", ""),
+            ("composer.json", "{}"),
+            (".gitignore", ".env\n"),
+        ] {
+            std::fs::write(shop.join(file), contents).unwrap();
+        }
+        git(&shop, &["init", "-q", "-b", "main"]);
+        git(&shop, &["add", "-A"]);
+        git(&shop, &["commit", "-q", "-m", "first"]);
+        std::fs::write(shop.join(".env"), "APP_URL=http://shop.test\n").unwrap();
+        shop
+    }
+
+    /// `yerd worktree add`, `wait` and `remove` over the socket, with a script
+    /// that does nothing in place of PHP and so of Composer.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn worktree_add_wait_and_remove_against_daemon() {
+        use yerd::cli::WorktreeAction;
+        use yerd::worktree_cmd::{add_spec, render_wait, site_around, split_add};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let shop = worktree_fixture(tmp.path(), &dirs);
+
+        let mut cfg = valid_config();
+        cfg.php.default = yerd_core::PhpVersion::new(8, 3);
+        let cfg_path = dirs.config.join("yerd.toml");
+        let mut daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path, None)
+            .await
+            .expect("bring_up_with_dirs");
+        let user_path = yerdd::worktree::UserPath::Fixed(Vec::new());
+        std::sync::Arc::get_mut(&mut daemon.state)
+            .unwrap()
+            .worktrees = std::sync::Arc::new(yerdd::worktree::WorktreeManager::new(
+            std::sync::Arc::new(yerdd::worktree::git::RealGit::new(user_path.clone())),
+            std::sync::Arc::new(yerdd::worktree::ports::ProcessSteps),
+            std::sync::Arc::new(yerdd::db_clone::EngineDatabases),
+            user_path,
+        ));
+        let sock = dirs.runtime.join("yerd.sock");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let ipc_task = tokio::spawn(yerdd::ipc_server::run(
+            daemon.ipc_listener,
+            daemon.state.clone(),
+            shutdown_rx,
+        ));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(link(&sock, "shop", &shop).await, Response::Ok);
+
+        let Response::Sites { sites } = send(&sock, &Command::Sites).await else {
+            panic!("no site list");
+        };
+        let site = site_around(&sites, &shop.join("public")).unwrap();
+        assert_eq!(site, "shop");
+        let args = ["-b", "feature/a", "../shop-a", "--build", "skip"].map(str::to_owned);
+        let spec = Box::new(add_spec(split_add(&args).unwrap(), site, &shop));
+        let added = transport::exchange_at(&sock, &yerd_ipc::Request::WorktreeAdd { spec }).await;
+        let Response::WorktreeProvision { provision } = added.unwrap() else {
+            panic!("not added");
+        };
+        let folder = provision.path.unwrap();
+        assert_eq!(folder, shop.with_file_name("shop-a"));
+        let (state, log) = poll_job(&sock, &provision.job_id.unwrap()).await;
+        assert_eq!(state, yerd_ipc::JobState::Succeeded, "{log:?}");
+
+        let wait = WorktreeAction::Wait {
+            path: None,
+            timeout: 30,
+        };
+        let ready = worktree(&sock, &wait, &folder).await;
+        assert_eq!(render_wait(&ready, false).code, 0, "{ready:?}");
+        let listed = map::render(
+            &worktree(&sock, &WorktreeAction::List, &folder).await,
+            false,
+        );
+        assert!(listed
+            .stdout
+            .contains("feature-a.shop.test\tshop\tfeature/a\tready"));
+        let stranger = worktree(&sock, &wait, &shop).await;
+        assert_eq!(render_wait(&stranger, false).code, 3, "{stranger:?}");
+
+        let remove = WorktreeAction::Remove {
+            path: None,
+            force: false,
+            drop_database: false,
+        };
+        std::fs::write(folder.join("notes.txt"), "mine").unwrap();
+        let dirty = worktree(&sock, &remove, &folder).await;
+        assert!(
+            matches!(
+                dirty,
+                Response::Error {
+                    code: ErrorCode::WorktreeDirty,
+                    ..
+                }
+            ),
+            "{dirty:?}"
+        );
+        std::fs::remove_file(folder.join("notes.txt")).unwrap();
+        let removed = worktree(&sock, &remove, &folder).await;
+        assert_eq!(map::render(&removed, false).code, 0, "{removed:?}");
+        assert!(!folder.exists());
+        assert_eq!(
+            site_names(&send(&sock, &Command::Sites).await),
+            ["shop".to_owned()]
+        );
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(5), ipc_task).await;
+    }
+
     fn run_yerd(home: &std::path::Path, args: &[&str]) -> std::process::Output {
         std::process::Command::new(env!("CARGO_BIN_EXE_yerd"))
             .args(args)

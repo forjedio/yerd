@@ -166,6 +166,57 @@ pub enum CoreError {
         /// Why it failed.
         reason: AppChoiceErrorReason,
     },
+
+    /// A worktree option, `git worktree list` output or an env override failed
+    /// validation (see [`crate::worktree`]).
+    #[error("invalid worktree value {input:?}: {reason}")]
+    InvalidWorktree {
+        /// The raw value that failed validation.
+        input: String,
+        /// Why it failed.
+        reason: WorktreeErrorReason,
+    },
+}
+
+/// Specific failure modes for [`crate::worktree`] parsing and rendering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WorktreeErrorReason {
+    /// The location was not `inside` or `sibling`.
+    UnknownLocation,
+    /// The database mode was not recognised.
+    UnknownDatabaseMode,
+    /// The build choice was not recognised.
+    UnknownBuild,
+    /// A `script:` build named a script Yerd does not run.
+    ScriptNotAllowed,
+    /// A `worker:` build named an invalid process name.
+    InvalidWorkerName,
+    /// The output of `git worktree list --porcelain -z` could not be read.
+    UnreadableList,
+    /// An env override used a `{{placeholder}}` Yerd does not know.
+    UnknownPlaceholder,
+}
+
+impl fmt::Display for WorktreeErrorReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let msg = match self {
+            Self::UnknownLocation => "location must be inside or sibling",
+            Self::UnknownDatabaseMode => {
+                "database must be share, auto, empty, clone-main, clone-<branch>, reuse, reset or reseed"
+            }
+            Self::UnknownBuild => "build must be auto, skip, script:<name> or worker:<name>",
+            Self::ScriptNotAllowed => {
+                "build script must be build, prod, build:prod, build-prod or production"
+            }
+            Self::InvalidWorkerName => "worker must be a valid process name",
+            Self::UnreadableList => "git's worktree list could not be read",
+            Self::UnknownPlaceholder => {
+                "placeholders are {{domain}}, {{scheme}}, {{branch}}, {{parent}} and {{site}}"
+            }
+        };
+        f.write_str(msg)
+    }
 }
 
 /// Specific failure modes for an [`AppChoice`](crate::AppChoice).

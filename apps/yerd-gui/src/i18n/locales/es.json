@@ -212,7 +212,15 @@
         "guiAutostart": "No se pudo cambiar el inicio automático de la app",
         "minimized": "No se pudo cambiar la opción de inicio minimizado",
         "daemonWithApp": "No se pudo cambiar el inicio del demonio con la app",
-        "daemonStopOnQuit": "No se pudo cambiar la detención del demonio al salir"
+        "daemonStopOnQuit": "No se pudo cambiar la detención del demonio al salir",
+        "worktreeLocation": "No se pudo cambiar la ubicación de los worktrees"
+      },
+      "worktrees": {
+        "group": "Worktrees de Git",
+        "location": "Ubicación de los nuevos worktrees",
+        "description": "Dónde se crea la carpeta de un nuevo worktree. Los worktrees que ya tienes se quedan donde están.",
+        "inside": "Dentro del proyecto",
+        "sibling": "Junto al proyecto"
       }
     },
     "externalApps": {
@@ -1595,6 +1603,59 @@
         "doneWarnings": "Importación desde {tool} completada con {count} aviso | Importación desde {tool} completada con {count} avisos",
         "failed": "Falló la importación desde {tool}"
       }
+    },
+    "worktree": {
+      "stateReady": "Listo",
+      "stateNeedsSetup": "Falta configurar",
+      "stateFailed": "Falló la configuración",
+      "stateMissing": "Falta la carpeta",
+      "stateSettingUp": "Configurando",
+      "of": "Worktree de {site}",
+      "ofNone": "Worktree de un proyecto que ya no es un sitio",
+      "ownDatabase": "base de datos propia {database}",
+      "addItem": "Añadir worktree…",
+      "setUp": "Configurar",
+      "removeItem": "Eliminar worktree…",
+      "notCreated": "Yerd no creó este worktree, así que no lo eliminará. Ejecuta {command} en el proyecto.",
+      "addTitle": "Añadir un worktree a {site}",
+      "settingUp": "Configurando {branch}",
+      "ready": "{branch} está listo",
+      "setupFailed": "No se pudo configurar {branch}",
+      "cancelFailed": "No se pudo cancelar la configuración",
+      "branch": "Rama",
+      "branchHint": "Si la rama ya existe, se hace checkout de ella. Cualquier otro nombre crea una nueva.",
+      "base": "Base",
+      "baseHint": "Desde dónde parte una rama nueva. Si se deja vacío, parte del commit actual del proyecto.",
+      "database": "Base de datos",
+      "keptNamed": "La base de datos {database} se conservó de un worktree anterior de esta rama. Elige si quieres volver a usarla.",
+      "kept": "Se conservó una base de datos de un worktree anterior de esta rama. Elige si quieres volver a usarla.",
+      "dbDefault": "Predeterminado (compartida con el sitio principal; SQLite se copia)",
+      "dbShare": "Compartir la base de datos del sitio principal",
+      "dbAuto": "Automático, comparando las migraciones",
+      "dbEmpty": "Base de datos nueva y vacía, migrada",
+      "dbReseed": "Base de datos nueva, migrada y con seeders",
+      "dbCloneMain": "Copia de la base de datos del sitio principal",
+      "dbCloneBranch": "Copia de la base de datos de {branch}",
+      "dbReuse": "Usar la base de datos conservada",
+      "dbReset": "Empezar de cero con la base de datos conservada, borrando sus datos",
+      "build": "Compilación",
+      "buildAuto": "Automático",
+      "buildSkip": "No compilar",
+      "buildScript": "Ejecutar el script {name}",
+      "buildWorker": "Iniciar el proceso {name}",
+      "add": "Añadir worktree",
+      "resumeHint": "El worktree se conservó. Usa Configurar en él para continuar.",
+      "doneSummary": "Rama {branch} de {site}",
+      "removeTitle": "¿Eliminar {domain}?",
+      "removeBody": "Esto borra la carpeta del worktree {path} y elimina su sitio. La rama {branch} se conserva.",
+      "removeSqlite": "Cualquier archivo de base de datos SQLite que haya en la carpeta también se borra.",
+      "discard": "Descartar los cambios sin confirmar",
+      "drop": "Eliminar también la base de datos {database}",
+      "dropLabel": "Eliminar también la base de datos",
+      "remove": "Eliminar worktree",
+      "removed": "{domain} eliminado",
+      "databaseKept": "La base de datos {database} se conservó.",
+      "databaseDropped": "La base de datos {database} se eliminó."
     }
   },
   "siteCreate": {
@@ -1811,7 +1872,12 @@
         "installingName": "Instalando {name}",
         "migrating": "Migrando",
         "registering": "Registrando en Yerd",
-        "readyAt": "Listo en {url}"
+        "readyAt": "Listo en {url}",
+        "creatingWorktree": "Creando el worktree",
+        "copyingFiles": "Copiando archivos",
+        "preparingDatabase": "Preparando la base de datos",
+        "installingDependencies": "Instalando dependencias",
+        "building": "Compilando"
       }
     }
   },

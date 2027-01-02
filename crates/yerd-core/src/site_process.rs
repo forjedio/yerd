@@ -1037,7 +1037,7 @@ fn secs(value: u32) -> Duration {
     Duration::from_secs(u64::from(value))
 }
 
-fn validate_name(name: &str) -> Result<(), CoreError> {
+pub(crate) fn validate_name(name: &str) -> Result<(), CoreError> {
     let mut chars = name.chars();
     let first_ok = chars
         .next()

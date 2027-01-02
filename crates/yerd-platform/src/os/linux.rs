@@ -22,9 +22,9 @@ use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, detached, executable_in_directories, file_names_in, group_exists,
-    lookup_host, process_exists, read_optional, signal_process_group, spawn_and_check,
-    DEFAULT_STARTUP_WINDOW,
+    capture_stdout_with_timeout, cp_path, detached, executable_in_directories, file_names_in,
+    group_exists, lookup_host, process_exists, read_optional, signal_process_group,
+    spawn_and_check, DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -46,6 +46,7 @@ use crate::pure::{
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
+use crate::tree_copy::TreeCopyCommand;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
 use crate::{
     BindPairErrorReason, PlatformError, ResolverErrorReason, TerminalErrorReason,
@@ -1284,6 +1285,19 @@ impl LocaleSource for LinuxLocaleSource {
     fn preferred_locale(&self) -> Option<String> {
         env_locale()
     }
+}
+
+/// Copies a tree with reflinks, falling back to a plain copy. Runs the `cp` on
+/// this process's own `PATH`, since `NixOS` has none in `/bin`.
+/// The `Result` is for the platforms that have no such command.
+#[allow(clippy::unnecessary_wraps)]
+pub fn tree_copy_command(source: &Path, target: &Path) -> Result<TreeCopyCommand, PlatformError> {
+    Ok(TreeCopyCommand::new(
+        cp_path(std::env::var_os("PATH").as_deref()),
+        &["-a", "--reflink=auto"],
+        source,
+        target,
+    ))
 }
 
 #[cfg(test)]

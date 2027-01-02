@@ -42,6 +42,11 @@ const PHASE_KEYS: Record<string, string> = {
   Installing: "siteCreate.progress.phases.installing",
   Migrating: "siteCreate.progress.phases.migrating",
   Registering: "siteCreate.progress.phases.registering",
+  "Creating worktree": "siteCreate.progress.phases.creatingWorktree",
+  "Copying files": "siteCreate.progress.phases.copyingFiles",
+  "Preparing database": "siteCreate.progress.phases.preparingDatabase",
+  "Installing dependencies": "siteCreate.progress.phases.installingDependencies",
+  Building: "siteCreate.progress.phases.building",
 };
 
 const INSTALLING_PREFIX = "Installing ";

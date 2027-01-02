@@ -288,6 +288,8 @@ pub struct DaemonState {
     /// Background-job registry. Long-running operations (site creation) run as
     /// jobs whose streamed progress the client polls via `JobStatus`.
     pub jobs: crate::jobs::JobRegistry,
+    /// Git worktrees of Laravel sites: who is working on which, and how.
+    pub worktrees: Arc<crate::worktree::WorktreeManager>,
     /// The databases with a restore, import or snapshot create in flight, so two
     /// such operations never run against one database at once.
     pub db_ops: crate::db_admin::DbOpLocks,
@@ -346,6 +348,10 @@ pub struct DaemonState {
     /// after every config commit that can change it (a mutation or a
     /// filesystem-watcher rescan), so `ListSites` never takes the config mutex.
     pub site_added: RwLock<yerd_config::AddedSection>,
+    /// What `ListSites` says about each registered worktree, by its folder:
+    /// built from the config's `[worktrees]` and the router after every save
+    /// that can change either, so `ListSites` never takes the config mutex.
+    pub worktree_sites: RwLock<std::collections::BTreeMap<PathBuf, yerd_ipc::SiteWorktree>>,
     /// The host's LAN IPv4 discovered **once at startup** when LAN mode is on
     /// (the same value baked into the bootstrap TLS cert's iPAddress SAN). All
     /// runtime consumers (`DaemonInfo`, status, `remote-setup` URL) read this

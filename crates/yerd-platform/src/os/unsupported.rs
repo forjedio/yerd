@@ -22,6 +22,7 @@ use crate::pure::locale::locale_from_env;
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
+use crate::tree_copy::TreeCopyCommand;
 use crate::trust_store::{CaFingerprint, NssOutcome, TrustStore};
 use crate::PlatformError;
 use yerd_core::network::{ProxySource, SystemProxy};
@@ -379,4 +380,11 @@ impl LocaleSource for UnsupportedLocaleSource {
     fn preferred_locale(&self) -> Option<String> {
         env_locale()
     }
+}
+
+/// Always refuses: there is no tree copy for this OS yet.
+pub fn tree_copy_command(_: &Path, _: &Path) -> Result<TreeCopyCommand, PlatformError> {
+    Err(PlatformError::Unsupported {
+        operation: ops::COPY_TREE,
+    })
 }

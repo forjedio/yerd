@@ -26,6 +26,7 @@ fn linked_site() -> SiteEntry {
         framework: None,
         added_at: None,
         lan_port: None,
+        worktree: None,
     }
 }
 

@@ -58,6 +58,30 @@ de schakelaar aanzetten bereikt een draaiende agent direct. Zodra een sessie
 tools aanbiedt, stopt ze met controleren: de schakelaar uitzetten onderbreekt geen lopend
 werk, en geldt voor sessies die daarna starten.
 
+### Worktree-tools {#worktree-tools}
+
+| Tool | Wat hij doet |
+| --- | --- |
+| `list_worktrees` | Worktrees met hun site, adres, branch, status en database, en de databases die van verwijderde worktrees zijn bewaard. |
+| `add_worktree` | Een worktree aanmaken en opzetten. Wacht standaard op het opzetten, hoogstens `timeout_seconds` (300 tenzij opgegeven, maximaal 1800). |
+| `wait_worktree` | Wachten op opzetten dat loopt. |
+| `isolate_worktree_database` | Een worktree een eigen database geven, standaard `empty`. Geeft een `job_id` terug om op te vragen. |
+| `share_worktree_database` | De database van de hoofdsite weer gebruiken. De eigen database van de worktree blijft bewaard. Geeft een `job_id` terug om op te vragen. |
+| `remove_worktree` | Een worktree verwijderen die Yerd heeft aangemaakt. |
+
+Dat de tijd om is, is een normaal resultaat en geen fout: `provisioned` of
+`ready` is dan nog false, en de agent kan `wait_worktree` aanroepen.
+
+`remove_worktree` is de **enige destructieve tool**: hij verwijdert de map van de
+worktree. Hij weigert een worktree die Yerd niet heeft aangemaakt, en niet-gecommitte
+wijzigingen tenzij de agent `force` meegeeft. Hij bewaart de branch, en bewaart
+de database tenzij de agent `drop_database` meegeeft. Een SQLite-bestand in de
+map wordt mee verwijderd.
+
+De databasemodi `reset` en `reseed`, die een bestaande database vervangen,
+worden via MCP geweigerd. Is er voor de branch een database bewaard, dan krijgt
+de agent `reuse` of `share` aangeboden.
+
 ### Protocolondersteuning {#protocol-support}
 
 | Onderdeel | Waarde |
@@ -75,4 +99,5 @@ verwijderd, en geen enkele stdio-client stuurt ze.
 ## Zie ook {#see-also}
 
 - [AI-agents](../../guide/ai-agents) - de server inschakelen, de lijst met tools en problemen oplossen.
+- [Worktrees](./worktree) - dezelfde acties vanuit een terminal.
 - [Daemonbeheer](./daemon) - de daemon waarnaar elke toolaanroep wordt doorgestuurd.

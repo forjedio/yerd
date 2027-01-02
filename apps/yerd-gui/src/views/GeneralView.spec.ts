@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   setStopDaemonOnQuit: vi.fn(),
   setSymlinkProtection: vi.fn(),
   setTrayIconVariant: vi.fn(),
+  listWorktrees: vi.fn(),
+  setWorktreeLocation: vi.fn(),
   hostPlatform: vi.fn(),
 }));
 
@@ -81,6 +83,8 @@ vi.mock("@/ipc/client", () => ({
   setStopDaemonOnQuit: mocks.setStopDaemonOnQuit,
   setSymlinkProtection: mocks.setSymlinkProtection,
   setTrayIconVariant: mocks.setTrayIconVariant,
+  listWorktrees: mocks.listWorktrees,
+  setWorktreeLocation: mocks.setWorktreeLocation,
   hostPlatform: mocks.hostPlatform,
 }));
 
@@ -221,6 +225,7 @@ beforeEach(() => {
   mocks.getTrayIconVariant.mockResolvedValue("auto");
   mocks.getExternalApps.mockResolvedValue({ editors: [], terminals: [] });
   mocks.hostPlatform.mockResolvedValue("macos");
+  mocks.listWorktrees.mockResolvedValue({ worktrees: [], location: "inside" });
   for (const fn of [
     mocks.installCliToPath,
     mocks.removeCliFromPath,
@@ -454,5 +459,36 @@ describe("GeneralView integrations and security", () => {
     await switchFor(w, "Symlink protection").trigger("click");
     await flushPromises();
     expect(mocks.setSymlinkProtection).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("GeneralView worktree location", () => {
+  const LABEL = 'select[aria-label="Location of new worktrees"]';
+
+  it("shows the daemon's location and saves a change", async () => {
+    mocks.listWorktrees.mockResolvedValue({ worktrees: [], location: "sibling" });
+    mocks.setWorktreeLocation.mockResolvedValue(undefined);
+    const w = await mountView();
+    const select = w.get<HTMLSelectElement>(LABEL);
+    expect(select.element.value).toBe("sibling");
+    await select.setValue("inside");
+    await flushPromises();
+    expect(mocks.setWorktreeLocation).toHaveBeenCalledWith("inside");
+    expect(w.get<HTMLSelectElement>(LABEL).element.value).toBe("inside");
+  });
+
+  it("goes back to the stored location when saving fails", async () => {
+    mocks.setWorktreeLocation.mockRejectedValue(new Error("disk full"));
+    const w = await mountView();
+    await w.get(LABEL).setValue("sibling");
+    await flushPromises();
+    expect(w.get<HTMLSelectElement>(LABEL).element.value).toBe("inside");
+    expect(useToast().toasts.value.some((toast) => toast.detail === "disk full")).toBe(true);
+  });
+
+  it("is hidden with a daemon that has no worktrees", async () => {
+    mocks.listWorktrees.mockRejectedValue(new Error("unknown request"));
+    const w = await mountView();
+    expect(w.find(LABEL).exists()).toBe(false);
   });
 });

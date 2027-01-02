@@ -31,6 +31,13 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
   That exclusion is the feature's safety story, and `tests/tools.rs` pins it.
   Start and restart of services and site processes are allowed: they only run
   what Yerd would run on its own, and a restart is recoverable.
+  The sole exception is `remove_worktree`, pinned by
+  `remove_worktree_is_the_only_destructive_exception`: agents need to clean up
+  the worktrees they make. The daemon limits it to worktrees Yerd created,
+  refuses uncommitted changes without `force`, and keeps the branch and the
+  database unless `drop_database` is given. Don't add a second exception, and
+  don't offer the worktree database modes `reset` and `reseed`, which replace
+  a database that may hold data.
 - Let an agent choose where or under what name a database is written.
   `snapshot_database` maps to `CreateDbSnapshot` with no `snapshot_name`, so
   it writes into Yerd's snapshot folder and rotates under the keep-count;
@@ -93,6 +100,6 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
       closures — use a generic future bound).
 - [ ] New/changed tool: catalog pin, schema, builder arm, and render path all
       updated together; description reads as one sentence.
-- [ ] Nothing destructive added.
+- [ ] Nothing destructive added beyond `remove_worktree`.
 - [ ] Notifications still unanswered; policy still not reported as `-32xxx`.
 - [ ] Typed (`thiserror`) errors; no `unwrap`/`expect`/panic/indexing.

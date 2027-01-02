@@ -46,6 +46,7 @@ pub mod resolver;
 pub mod system_proxy;
 pub mod terminal;
 pub mod tool_root;
+pub mod tree_copy;
 pub mod trust_store;
 
 mod os;
@@ -74,6 +75,7 @@ pub use resolver::{FakeResolverInstaller, InstalledResolver, ResolverInstaller};
 pub use system_proxy::{FakeSystemProxySource, SystemProxySource};
 pub use terminal::{FakeTerminalLauncher, TerminalLauncher};
 pub use tool_root::{single_top_level_dir, RootDirError};
+pub use tree_copy::{tree_copy_command, TreeCopyCommand};
 pub use trust_store::{
     BrowserCaTrust, CaFingerprint, FingerprintParseError, NssFailure, NssOutcome, TrustStore,
 };

@@ -440,6 +440,24 @@ mod tests {
         }
     }
 
+    /// Allocates without the real free-port probe. That probe briefly binds the
+    /// first LAN port, which a parallel test that expects the port to be closed
+    /// would see as open.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_worktree_site_opens_on_its_own_port() {
+        let world = crate::worktree::fakes::World::new().await;
+        world.add("a", None).await;
+        let mut cfg = world.state.config.lock().await.clone();
+        let router = world.state.router.read().await;
+        for site in ["shop", "a.shop.test"] {
+            crate::mutate::apply_set_site_lan(&mut cfg, &router, site, true, |_| true).unwrap();
+        }
+        let ports = desired_ports(&cfg, &router);
+        assert_eq!(ports.keys().collect::<Vec<_>>(), ["shop", "shop-a"]);
+        assert_ne!(ports["shop"], ports["shop-a"]);
+    }
+
     #[tokio::test]
     async fn open_list_and_close_round_trip_while_lan_mode_is_off() {
         let (_tmp, state) = linked_state(None).await;
@@ -526,10 +544,31 @@ mod tests {
             .is_ok()
     }
 
+    /// Waits for `port` to stop accepting. A child process forked by a parallel
+    /// test can hold a copy of the closed listener for a moment.
+    async fn closes(port: u16) -> bool {
+        for _ in 0..100 {
+            if !reachable(port).await {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    /// Gives `shop` a LAN port no other test touches. Parallel tests probe the
+    /// first port of the range by binding it, and a child process they spawn
+    /// can keep a copy of that probe socket, so the first port may look busy.
+    async fn pin_port(state: &Arc<DaemonState>, port: u16) {
+        let mut cfg = state.config.lock().await;
+        cfg.lan_ports.linked.insert("shop".to_owned(), port);
+    }
+
     #[tokio::test]
     async fn listener_follows_open_and_close_while_lan_mode_is_up() {
         let (_tmp, state) = linked_state(Some(Ipv4Addr::LOCALHOST)).await;
         install(&state, client_tls(), None, state.shutdown_tx.subscribe()).await;
+        pin_port(&state, *yerd_core::lan::PORT_RANGE.end()).await;
 
         let site = open(&state).await;
         assert!(site.listening);
@@ -548,7 +587,7 @@ mod tests {
             crate::ipc_server::respond(close, &state).await,
             Response::Ok
         );
-        assert!(!reachable(site.port).await);
+        assert!(closes(site.port).await);
         let _ = state.shutdown_tx.send_replace(true);
     }
 }

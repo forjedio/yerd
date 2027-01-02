@@ -32,8 +32,8 @@ pub use error::{ConfigError, MigrationErrorReason, ProjectError, ValidateErrorRe
 pub use project::{
     ends_with_tld, extension_satisfied, newest_matching, normalise_module, plan, service_action,
     service_prefix_matches, LocalFile, PlannedAction, PlannedStep, ProjectFile, Removed,
-    ServiceAction, SiteSnapshot, SyncDelta, ANY_SERVICE_VERSION, LOCAL_PROJECT_FILE_NAME,
-    PROJECT_FILE_MAX_BYTES, PROJECT_FILE_NAME,
+    ServiceAction, SiteSnapshot, SyncDelta, WorktreeSettings, ANY_SERVICE_VERSION,
+    LOCAL_PROJECT_FILE_NAME, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_NAME,
 };
 pub use schema::{
     AddedSection, Config, DomainDelta, DomainsSection, DumpsSection, ExtEntry, FavouritesSection,
@@ -41,8 +41,9 @@ pub use schema::{
     MailSection, NetworkSection, NgrokSettings, NodeSection, ParkedClaim, ParkedSection,
     PhpSection, Ports, ResponseHeadersSection, ServiceInstance, ServicesSection, SiteOverride,
     SiteProcessesConfigEntry, SiteProcessesSection, TunnelSection, WebToolSettings,
-    WebToolsSection, DEFAULT_DB_SNAPSHOT_KEEP, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT,
-    DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
+    WebToolsSection, WorktreeDatabase, WorktreeDatabaseRef, WorktreeEntry, WorktreeRequest,
+    DEFAULT_DB_SNAPSHOT_KEEP, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT,
+    RESERVED_GROUP_NAME,
 };
 
 /// The on-disk schema version this crate writes. Bumped together with a new
@@ -197,6 +198,11 @@ pub use schema::{
 /// the preferred editor and terminal plus per-site editor overrides. It
 /// defaults to empty when absent, so v44→v45 is a bare bump.
 ///
+/// v46 added git worktrees: the optional top-level `worktree_location` and
+/// `scanned_repos` keys, the `[worktrees]` table ([`Config::worktrees`]) and the
+/// `[[worktree_databases]]` array ([`Config::worktree_databases`]). All default
+/// when absent, so v45→v46 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 45;
+pub const CURRENT_VERSION: u32 = 46;

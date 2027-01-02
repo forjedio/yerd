@@ -90,6 +90,119 @@ export interface SiteEntry extends Site {
   added_at?: number;
   /** The site's own LAN port when it is open on the LAN. Omitted otherwise. */
   lan_port?: number;
+  /** The git worktree this site serves. Omitted for an ordinary site. */
+  worktree?: SiteWorktree;
+}
+
+/** crates/yerd-core/src/worktree - WorktreeState. */
+export type WorktreeState =
+  | "adding"
+  | "pending"
+  | "provisioned"
+  | "ready"
+  | "failed"
+  | "needs_setup"
+  | "missing";
+
+/** Where new worktrees go: inside the project folder or beside it. */
+export type WorktreeLocation = "inside" | "sibling";
+
+/** A worktree's database mode (`WorktreeDbMode`). */
+export type WorktreeDbMode =
+  | "share"
+  | "auto"
+  | "empty"
+  | "reuse"
+  | "reset"
+  | "reseed"
+  | `clone-${string}`;
+
+/** What to build once a worktree's dependencies are installed (`WorktreeBuild`). */
+export type WorktreeBuild = "auto" | "skip" | `script:${string}` | `worker:${string}`;
+
+/** A worktree's database on one of Yerd's services. */
+export interface WorktreeDatabaseName {
+  /** The service instance id (`mysql`). */
+  service: string;
+  name: string;
+}
+
+/** crates/yerd-ipc/src/worktree.rs - SiteWorktree. */
+export interface SiteWorktree {
+  /** The main checkout's site. Omitted when that site is gone. */
+  parent?: string;
+  /** The checked-out branch, or the folder name when detached. */
+  branch: string;
+  state: WorktreeState;
+  /** Whether Yerd created it. Only such a worktree can be removed by Yerd. */
+  created_by_yerd: boolean;
+  /** Its own database, which Yerd created. Omitted when it shares the
+   *  parent's or uses SQLite. */
+  database?: WorktreeDatabaseName;
+}
+
+/** crates/yerd-ipc/src/worktree.rs - WorktreeInfo. */
+export interface WorktreeInfo extends SiteWorktree {
+  /** The worktree's folder, which the other worktree requests take. */
+  path: string;
+  /** The site that serves it. Omitted while its folder is missing. */
+  site?: string;
+  /** The worktree's own domain, with the TLD. */
+  domain: string;
+  /** Why the last setup failed: the failing step, or `interrupted`. */
+  failure?: string;
+}
+
+/** A database kept from a removed worktree, which a new worktree of the same
+ *  branch can reuse. */
+export interface KeptWorktreeDatabase {
+  parent?: string;
+  branch: string;
+  database: WorktreeDatabaseName;
+}
+
+/** crates/yerd-ipc/src/worktree.rs - WorktreeAddSpec. An absent `db` shares the
+ *  parent's database. */
+export interface WorktreeAddSpec {
+  site: string;
+  branch?: string;
+  base?: string;
+  git_args?: string[];
+  build?: WorktreeBuild;
+  db?: WorktreeDbMode;
+  migrate?: boolean;
+  wait?: boolean;
+  timeout_seconds?: number;
+}
+
+/** crates/yerd-ipc/src/worktree.rs - WorktreeProvision. */
+export interface WorktreeProvision {
+  provisioned: boolean;
+  ready: boolean;
+  state: WorktreeState;
+  job_id?: string;
+  path?: string;
+  output?: string[];
+  note?: string;
+}
+
+/** What removing a worktree did with its database. */
+export type WorktreeDatabaseOutcome =
+  | { outcome: "none" }
+  | { outcome: "kept"; database: WorktreeDatabaseName }
+  | { outcome: "dropped"; database: WorktreeDatabaseName };
+
+/** `Response::Worktrees`. */
+export interface WorktreesReply {
+  worktrees: WorktreeInfo[];
+  kept_databases?: KeptWorktreeDatabase[];
+  location: WorktreeLocation;
+}
+
+/** `Response::WorktreeRemoved`. */
+export interface WorktreeRemoved {
+  database: WorktreeDatabaseOutcome;
+  warnings?: string[];
 }
 
 /** crates/yerd-ipc/src/lan.rs - why a site may not work fully on another
@@ -843,6 +956,8 @@ export type ErrorCode =
   | "process_start_failed"
   | "process_refused"
   | "tld_elevation_required"
+  | "worktree_dirty"
+  | "database_kept"
   | "internal";
 
 /** One whole-host reverse proxy (`{name}.{tld}` → `target`). Reply element of a
@@ -1165,6 +1280,9 @@ export type Response =
   | { type: "laravel_rust_status"; status: LaravelRustStatus }
   | { type: "laravel_go_status"; status: LaravelGoStatus }
   | { type: "adminer_url"; url: string }
+  | ({ type: "worktrees" } & WorktreesReply)
+  | ({ type: "worktree_provision" } & WorktreeProvision)
+  | ({ type: "worktree_removed" } & WorktreeRemoved)
   | {
       type: "info";
       dns_addr: string;

@@ -259,6 +259,13 @@ pub enum Command {
         #[command(subcommand)]
         action: HeaderAction,
     },
+    /// Work on several branches of a Laravel site at once: each git worktree is
+    /// served as its own site at `<branch>.<site>.test`.
+    Worktree {
+        /// What to do.
+        #[command(subcommand)]
+        action: WorktreeAction,
+    },
     /// Manage a site's on-demand processes: commands such as `npm run dev` or
     /// `php artisan horizon` that Yerd starts when the site is first
     /// requested, holds the request until they are ready, and stops after the
@@ -876,6 +883,141 @@ pub enum RouteAction {
         /// Site name; omit to list every site's rules.
         site: Option<String>,
     },
+}
+
+/// Action of `yerd worktree`.
+#[derive(clap::Subcommand, Debug, Clone)]
+pub enum WorktreeAction {
+    /// Create a worktree and set it up: its `.env`, database, dependencies and
+    /// build. `add <branch> [base]` creates the branch when it does not exist;
+    /// any other arguments go to `git worktree add`, and the path may be left
+    /// out. Ctrl-C cancels the setup.
+    Add {
+        /// A branch and optional base, or arguments for `git worktree add`.
+        /// Yerd's own options may come anywhere before `--`: `--site <name>`
+        /// (default: the site around the current directory), `--build
+        /// auto|skip|script:<name>|worker:<name>`, `--db
+        /// share|auto|empty|clone-main|clone-<branch>|reseed|reuse|reset`,
+        /// `--no-migrate` and `--json`.
+        #[arg(
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            required = true,
+            num_args = 1..,
+            value_name = "ARGS"
+        )]
+        args: Vec<String>,
+    },
+    /// List the worktrees Yerd serves, and the databases kept from removed ones.
+    List,
+    /// Remove a worktree Yerd created, with its site. Its branch is kept, and
+    /// so is its database unless you choose to drop it. On a terminal, asks
+    /// first. Without one, uncommitted changes are refused unless `--force` is
+    /// given, and the database is dropped only with `--drop-database`.
+    Remove {
+        /// The worktree's folder. Defaults to the one around the current
+        /// directory.
+        path: Option<PathBuf>,
+        /// Discard uncommitted changes.
+        #[arg(long)]
+        force: bool,
+        /// Also drop the worktree's own database, if Yerd created it.
+        #[arg(long)]
+        drop_database: bool,
+    },
+    /// Wait until a worktree is set up. Exits 0 when it is ready, 3 when it is
+    /// not a worktree Yerd manages, 4 when setup failed or has not been run,
+    /// and 5 when the time is up.
+    Wait {
+        /// The worktree's folder. Defaults to the one around the current
+        /// directory.
+        path: Option<PathBuf>,
+        /// The longest to wait, in seconds.
+        #[arg(
+            long,
+            value_name = "SECONDS",
+            default_value_t = yerd_ipc::DEFAULT_WORKTREE_TIMEOUT_SECONDS,
+            value_parser = clap::value_parser!(u32).range(1..=1800)
+        )]
+        timeout: u32,
+    },
+    /// Set up a worktree, or carry on with a setup that failed or was
+    /// cancelled. An option left out keeps what was asked for before.
+    Setup {
+        /// The worktree's folder. Defaults to the one around the current
+        /// directory.
+        path: Option<PathBuf>,
+        /// What to build: `auto`, `skip`, `script:<name>` or `worker:<name>`.
+        #[arg(long)]
+        build: Option<yerd_ipc::WorktreeBuild>,
+        /// The database: `share`, `auto`, `empty`, `clone-main`,
+        /// `clone-<branch>`, `reseed`, `reuse` or `reset`.
+        #[arg(long, value_name = "MODE")]
+        db: Option<yerd_ipc::WorktreeDbMode>,
+        /// Run migrations, also when they were turned off before.
+        #[arg(long, conflicts_with = "no_migrate")]
+        migrate: bool,
+        /// Do not run migrations.
+        #[arg(long)]
+        no_migrate: bool,
+    },
+    /// Switch a worktree between its own database and the main site's.
+    Db {
+        /// What to do.
+        #[command(subcommand)]
+        action: WorktreeDbAction,
+    },
+    /// Show or set where new worktrees go when no path is given. Without an
+    /// argument, prints the current one.
+    Location {
+        /// Where new worktrees go.
+        #[arg(value_enum)]
+        location: Option<WorktreeLocationArg>,
+    },
+}
+
+/// Action of `yerd worktree db`.
+#[derive(clap::Subcommand, Debug, Clone)]
+pub enum WorktreeDbAction {
+    /// Give a worktree its own database.
+    Isolate {
+        /// The worktree's folder. Defaults to the one around the current
+        /// directory.
+        path: Option<PathBuf>,
+        /// What the database starts with: `empty`, `clone-main`,
+        /// `clone-<branch>`, `auto`, `reseed`, `reuse` or `reset`.
+        #[arg(long, value_name = "MODE", default_value = "empty")]
+        db: yerd_ipc::WorktreeDbMode,
+        /// Do not run migrations.
+        #[arg(long)]
+        no_migrate: bool,
+    },
+    /// Use the main site's database again. The worktree's own is kept.
+    Share {
+        /// The worktree's folder. Defaults to the one around the current
+        /// directory.
+        path: Option<PathBuf>,
+    },
+}
+
+/// Where `yerd worktree add` puts a worktree when no path is given.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreeLocationArg {
+    /// Inside the project, at `<project>/<project>-<branch>`.
+    Inside,
+    /// Beside the project, at `<project>-<branch>`.
+    Sibling,
+}
+
+impl WorktreeLocationArg {
+    /// The domain location this argument names.
+    #[must_use]
+    pub fn location(self) -> yerd_ipc::WorktreeLocation {
+        match self {
+            Self::Inside => yerd_ipc::WorktreeLocation::Inside,
+            Self::Sibling => yerd_ipc::WorktreeLocation::Sibling,
+        }
+    }
 }
 
 /// Action of `yerd processes`.

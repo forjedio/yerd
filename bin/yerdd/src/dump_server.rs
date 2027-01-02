@@ -1135,13 +1135,26 @@ mod tests {
         assert_eq!(reloaded.dumps.port, free);
     }
 
+    /// A port nothing listens on, checked by binding it twice. A child process
+    /// spawned by a parallel test can inherit the first probe socket and keep
+    /// the port busy for a while, so a port that fails the second bind is
+    /// skipped.
+    fn unused_port() -> u16 {
+        loop {
+            let probe = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = probe.local_addr().unwrap().port();
+            drop(probe);
+            if std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return port;
+            }
+        }
+    }
+
     #[tokio::test]
     async fn set_port_refuses_a_lan_site_port() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        let probe = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let lan_port = probe.local_addr().unwrap().port();
-        drop(probe);
+        let lan_port = unused_port();
         let original = {
             let mut cfg = state.config.lock().await;
             cfg.lan_ports

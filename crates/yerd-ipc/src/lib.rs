@@ -36,6 +36,7 @@ mod response;
 mod site_process;
 mod status;
 mod update;
+mod worktree;
 
 #[cfg(feature = "transport")]
 mod transport;
@@ -86,6 +87,10 @@ pub use status::{
     TunnelRunState, UnboundWeb, WebToolStatus, WordPressVersionInfo,
 };
 pub use update::{Channel, StagedArtifact, UpdateSource};
+pub use worktree::{
+    KeptWorktreeDatabase, SiteWorktree, WorktreeAddSpec, WorktreeDatabaseName,
+    WorktreeDatabaseOutcome, WorktreeInfo, WorktreeProvision, DEFAULT_WORKTREE_TIMEOUT_SECONDS,
+};
 
 /// Re-exports of the shared types that travel on the wire. Consumers
 /// that need only the IPC surface should `use yerd_ipc::types::*;`
@@ -96,6 +101,9 @@ pub mod types {
     pub use yerd_core::{PhpVersion, Site, SiteFramework, SiteKind};
 }
 
+pub use yerd_core::worktree::deps::WorktreeBuild;
+pub use yerd_core::worktree::plan::WorktreeDbMode;
+pub use yerd_core::worktree::{WorktreeLocation, WorktreeState};
 pub use yerd_core::{AppChoice, AppKind, ExternalAppPrefs};
 
 #[cfg(feature = "transport")]

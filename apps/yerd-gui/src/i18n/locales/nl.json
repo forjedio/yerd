@@ -212,7 +212,15 @@
         "guiAutostart": "Kan de autostart van de app niet wijzigen",
         "minimized": "Kan de optie geminimaliseerd starten niet wijzigen",
         "daemonWithApp": "Kan het starten van de daemon met de app niet wijzigen",
-        "daemonStopOnQuit": "Kan het stoppen van de daemon bij afsluiten niet wijzigen"
+        "daemonStopOnQuit": "Kan het stoppen van de daemon bij afsluiten niet wijzigen",
+        "worktreeLocation": "Kan de locatie van worktrees niet wijzigen"
+      },
+      "worktrees": {
+        "group": "Git-worktrees",
+        "location": "Locatie van nieuwe worktrees",
+        "description": "Waar de map van een nieuwe worktree komt. Worktrees die je al hebt, blijven waar ze zijn.",
+        "inside": "In het project",
+        "sibling": "Naast het project"
       }
     },
     "externalApps": {
@@ -1595,6 +1603,59 @@
         "doneWarnings": "Geïmporteerd uit {tool} met {count} waarschuwing | Geïmporteerd uit {tool} met {count} waarschuwingen",
         "failed": "Importeren uit {tool} mislukt"
       }
+    },
+    "worktree": {
+      "stateReady": "Klaar",
+      "stateNeedsSetup": "Opzetten nodig",
+      "stateFailed": "Opzetten mislukt",
+      "stateMissing": "Map ontbreekt",
+      "stateSettingUp": "Wordt opgezet",
+      "of": "Worktree van {site}",
+      "ofNone": "Worktree van een project dat geen site meer is",
+      "ownDatabase": "eigen database {database}",
+      "addItem": "Worktree toevoegen…",
+      "setUp": "Opzetten",
+      "removeItem": "Worktree verwijderen…",
+      "notCreated": "Yerd heeft deze worktree niet gemaakt en verwijdert hem dus niet. Voer in plaats daarvan {command} uit in het project.",
+      "addTitle": "Worktree toevoegen aan {site}",
+      "settingUp": "{branch} opzetten",
+      "ready": "{branch} is klaar",
+      "setupFailed": "Kan {branch} niet opzetten",
+      "cancelFailed": "Kon het opzetten niet annuleren",
+      "branch": "Branch",
+      "branchHint": "Een bestaande branch wordt uitgecheckt. Elke andere naam maakt een nieuwe aan.",
+      "base": "Basis",
+      "baseHint": "Waar een nieuwe branch van vertrekt. Laat je dit leeg, dan vertrekt hij van de huidige commit van het project.",
+      "database": "Database",
+      "keptNamed": "De database {database} is bewaard van een eerdere worktree van deze branch. Kies of je hem opnieuw wilt gebruiken.",
+      "kept": "Er is een database bewaard van een eerdere worktree van deze branch. Kies of je hem opnieuw wilt gebruiken.",
+      "dbDefault": "Standaard (gedeeld met de hoofdsite, SQLite wordt gekopieerd)",
+      "dbShare": "De database van de hoofdsite delen",
+      "dbAuto": "Automatisch, door migraties te vergelijken",
+      "dbEmpty": "Nieuwe lege database, gemigreerd",
+      "dbReseed": "Nieuwe database, gemigreerd en geseed",
+      "dbCloneMain": "Kopie van de database van de hoofdsite",
+      "dbCloneBranch": "Kopie van de database van {branch}",
+      "dbReuse": "De bewaarde database gebruiken",
+      "dbReset": "De bewaarde database opnieuw beginnen, waarbij de gegevens worden verwijderd",
+      "build": "Build",
+      "buildAuto": "Automatisch",
+      "buildSkip": "Niet builden",
+      "buildScript": "Het script {name} uitvoeren",
+      "buildWorker": "Het proces {name} starten",
+      "add": "Worktree toevoegen",
+      "resumeHint": "De worktree is bewaard. Gebruik daar Opzetten om verder te gaan.",
+      "doneSummary": "Branch {branch} van {site}",
+      "removeTitle": "{domain} verwijderen?",
+      "removeBody": "Dit verwijdert de worktree-map {path} en haalt de bijbehorende site weg. De branch {branch} blijft bestaan.",
+      "removeSqlite": "Een SQLite-databasebestand in de map wordt ook verwijderd.",
+      "discard": "Niet-gecommitte wijzigingen verwerpen",
+      "drop": "Ook de database {database} verwijderen",
+      "dropLabel": "Ook de database verwijderen",
+      "remove": "Worktree verwijderen",
+      "removed": "{domain} verwijderd",
+      "databaseKept": "De database {database} is bewaard.",
+      "databaseDropped": "De database {database} is verwijderd."
     }
   },
   "siteCreate": {
@@ -1811,7 +1872,12 @@
         "installingName": "{name} installeren",
         "migrating": "Migreren",
         "registering": "Registreren bij Yerd",
-        "readyAt": "Klaar op {url}"
+        "readyAt": "Klaar op {url}",
+        "creatingWorktree": "Worktree aanmaken",
+        "copyingFiles": "Bestanden kopiëren",
+        "preparingDatabase": "Database voorbereiden",
+        "installingDependencies": "Afhankelijkheden installeren",
+        "building": "Builden"
       }
     }
   },

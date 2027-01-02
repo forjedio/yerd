@@ -313,6 +313,8 @@ pub mod ops {
     pub const OPEN_IDE: &str = "open-ide";
     /// Open a path with the host desktop's default application.
     pub const OPEN_DEFAULT: &str = "open-default";
+    /// Copy a directory tree.
+    pub const COPY_TREE: &str = "copy-tree";
 }
 
 #[cfg(test)]

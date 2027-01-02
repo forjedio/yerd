@@ -10,6 +10,7 @@ import {
   FolderMinus,
   FolderTree,
   Gauge,
+  GitBranch,
   Layers,
   Plus,
   Route,
@@ -19,6 +20,7 @@ import {
   Trash2,
   UserRound,
   Wifi,
+  Wrench,
 } from "lucide-vue-next";
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from "reka-ui";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -52,7 +54,13 @@ import type { GroupsState, LanSite, MigrationTool, SiteEntry, StatusReport } fro
 import { toolsLabel } from "@/lib/migration";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
-import { groupNameAvailable, isAppSite, tildify } from "@/lib/sites";
+import {
+  canAddWorktree,
+  canSetUp,
+  groupNameAvailable,
+  isAppSite,
+  tildify,
+} from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
 import { openWpAdmin } from "@/lib/wpAdmin";
@@ -63,7 +71,9 @@ import { openWpAdmin } from "@/lib/wpAdmin";
  * Routing rules, Unpark or Remove) plus those the old details sidebar had and
  * the draft does not (the Editor override, WP Admin or Insights), and Open on
  * LAN, whose dialog shows the site's LAN URL and QR code. Import settings
- * shows only when another tool has settings for the site.
+ * shows only when another tool has settings for the site. A Laravel site offers
+ * Add worktree; a worktree offers Set up while it needs it, and Remove worktree,
+ * which is disabled for one Yerd did not create (the inspector says why).
  * Dialogs opened from here open on the next tick so the menu's focus restore
  * doesn't fight them.
  *
@@ -103,6 +113,9 @@ const emit = defineEmits<{
   applyProjectFile: [site: SiteEntry];
   exportProjectFile: [site: SiteEntry];
   importSettings: [site: SiteEntry];
+  addWorktree: [site: SiteEntry];
+  setUpWorktree: [site: SiteEntry];
+  removeWorktree: [site: SiteEntry];
   changeIde: [value: string];
   chooseIde: [];
 }>();
@@ -285,6 +298,20 @@ async function closeLan(name: string): Promise<void> {
           >
             <SquareTerminal class="size-4" /> {{ $t("sites.actions.tinker") }}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="canAddWorktree(site)"
+            data-testid="add-worktree-item"
+            @select="later(() => emit('addWorktree', site))"
+          >
+            <GitBranch class="size-4" /> {{ $t("sites.worktree.addItem") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="canSetUp(site)"
+            data-testid="setup-worktree-item"
+            @select="later(() => emit('setUpWorktree', site))"
+          >
+            <Wrench class="size-4" /> {{ $t("sites.worktree.setUp") }}
+          </DropdownMenuItem>
           <DropdownMenuItem @select="emit('applyProjectFile', site)">
             <FileCog class="size-4" /> {{ $t("sites.actions.applyProject") }}
           </DropdownMenuItem>
@@ -326,7 +353,23 @@ async function closeLan(name: string): Promise<void> {
           <DropdownMenuItem v-else @select="openInsights">
             <Gauge class="size-4" /> Insights
           </DropdownMenuItem>
-          <template v-if="(site.kind === 'parked' && parentDir) || site.kind === 'linked'">
+          <template v-if="site.worktree">
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              class="text-destructive focus:text-destructive"
+              :disabled="!site.worktree.created_by_yerd"
+              data-testid="remove-worktree-item"
+              @select="later(() => emit('removeWorktree', site))"
+            >
+              <Trash2 class="size-4" /> {{ $t("sites.worktree.removeItem") }}
+            </DropdownMenuItem>
+          </template>
+          <template
+            v-if="
+              !site.worktree?.created_by_yerd &&
+              ((site.kind === 'parked' && parentDir) || site.kind === 'linked')
+            "
+          >
             <DropdownMenuSeparator />
             <DropdownMenuItem
               v-if="site.kind === 'parked' && parentDir"

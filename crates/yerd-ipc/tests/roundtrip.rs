@@ -281,6 +281,7 @@ fn encode_then_decode_response_roundtrip() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }],
     });
     assert_response_roundtrips(Response::Sites {
@@ -297,6 +298,7 @@ fn encode_then_decode_response_roundtrip() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         }],
     });
     let mut pinned_parked = Site::parked("bar", "/srv/bar", PhpVersion::new(8, 4)).unwrap();
@@ -317,6 +319,7 @@ fn encode_then_decode_response_roundtrip() {
             framework: None,
             added_at: None,
             lan_port: None,
+            worktree: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         let back: yerd_ipc::SiteEntry = serde_json::from_str(&json).unwrap();
@@ -325,6 +328,8 @@ fn encode_then_decode_response_roundtrip() {
     }
     for code in [
         ErrorCode::NotFound,
+        ErrorCode::WorktreeDirty,
+        ErrorCode::DatabaseKept,
         ErrorCode::AlreadyExists,
         ErrorCode::InvalidPath,
         ErrorCode::Internal,

@@ -5,11 +5,13 @@ import {
   ExternalLink,
   FolderMinus,
   FolderOpen,
+  GitBranch,
   Lock,
   LockOpen,
   SquareTerminal,
   Star,
   Trash2,
+  Wrench,
   X,
 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
@@ -23,6 +25,7 @@ import SiteLaravelAppCard from "@/components/sites/SiteLaravelAppCard.vue";
 import SiteProcessesCard from "@/components/sites/SiteProcessesCard.vue";
 import SiteEnvironmentCard from "@/components/sites/SiteEnvironmentCard.vue";
 import Button from "@/components/ui/Button.vue";
+import InfoBanner from "@/components/ui/InfoBanner.vue";
 import InspectorFooter from "@/components/ui/InspectorFooter.vue";
 import InspectorFrame from "@/components/ui/InspectorFrame.vue";
 import { DANGER_TOOL, INSPECTOR_TOOL } from "@/components/ui/styles";
@@ -31,7 +34,15 @@ import { useSiteEditor } from "@/composables/useSiteEditor";
 import { openInBrowser, openPath } from "@/ipc/client";
 import type { GroupsState, MigrationTool, SiteEntry, StatusReport } from "@/ipc/types";
 import { openTerminalAt } from "@/lib/externalAppChoice";
-import { servedPath, servingState, tildify, urlParts } from "@/lib/sites";
+import {
+  canSetUp,
+  servedPath,
+  servingState,
+  tildify,
+  urlParts,
+  worktreeRemoveCommand,
+  worktreeStatus,
+} from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
 import { cn } from "@/lib/utils";
@@ -42,7 +53,9 @@ import { cn } from "@/lib/utils";
  * Processes cards and the unpark/remove link. In `panel` mode it is a plain column beside the list (wide windows); in
  * `drawer` mode it slides over the window from the right with a backdrop,
  * closing on Escape, the backdrop or its X. Every write goes up as an event;
- * the Sites view owns the mutations.
+ * the Sites view owns the mutations. A git worktree also shows its branch and
+ * state, with Set up while it needs it, and is removed as a worktree. One Yerd
+ * did not create says which git command removes it instead.
  */
 const props = defineProps<{
   site: SiteEntry | null;
@@ -80,6 +93,9 @@ const emit = defineEmits<{
   applyProjectFile: [site: SiteEntry];
   exportProjectFile: [site: SiteEntry];
   importSettings: [site: SiteEntry];
+  addWorktree: [site: SiteEntry];
+  setUpWorktree: [site: SiteEntry];
+  removeWorktree: [site: SiteEntry];
   domainsChanged: [];
   toggleFavourite: [site: SiteEntry];
   createGroupAndMove: [site: SiteEntry, name: string];
@@ -116,6 +132,12 @@ function isLayerOpen(): boolean {
 
 const url = computed(() => (props.site ? siteUrl(props.site, props.report) : ""));
 const urlSplit = computed(() => urlParts(url.value));
+const worktreeState = computed(() =>
+  props.site?.worktree ? worktreeStatus(props.site.worktree.state) : null,
+);
+/** Whether removing the worktree is the only way offered to take the site away:
+ *  unlinking one Yerd created would leave its folder behind. */
+const removedAsWorktree = computed(() => props.site?.worktree?.created_by_yerd === true);
 const status = computed(() => (props.site ? servingState(props.site, props.report) : null));
 
 function openSite(site: SiteEntry): void {
@@ -277,6 +299,9 @@ onMounted(() => {
             @apply-project-file="(s) => emit('applyProjectFile', s)"
             @export-project-file="(s) => emit('exportProjectFile', s)"
             @import-settings="(s) => emit('importSettings', s)"
+            @add-worktree="(s) => emit('addWorktree', s)"
+            @set-up-worktree="(s) => emit('setUpWorktree', s)"
+            @remove-worktree="(s) => emit('removeWorktree', s)"
             @change-ide="changeIde"
             @choose-ide="chooseIde"
           />
@@ -310,6 +335,61 @@ onMounted(() => {
           </button>
         </div>
 
+        <div
+          v-if="site.worktree && worktreeState"
+          class="mt-4 rounded-[10px] border bg-card px-4 py-3"
+          data-testid="inspector-worktree"
+        >
+          <div class="flex items-center gap-3">
+            <GitBranch class="size-4 shrink-0 text-faint" aria-hidden="true" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-mono text-[13px] font-semibold">{{ site.worktree.branch }}</p>
+              <p class="truncate text-xs text-muted-foreground">
+                {{
+                  site.worktree.parent
+                    ? $t("sites.worktree.of", { site: site.worktree.parent })
+                    : $t("sites.worktree.ofNone")
+                }}<template v-if="site.worktree.database">
+                  · {{ $t("sites.worktree.ownDatabase", { database: site.worktree.database.name }) }}</template>
+              </p>
+            </div>
+            <span
+              :class="
+                cn(
+                  'shrink-0 text-xs font-semibold',
+                  worktreeState.tone === 'ok' && 'text-success',
+                  worktreeState.tone === 'busy' && 'text-brand',
+                  worktreeState.tone === 'warn' && 'text-warning',
+                  worktreeState.tone === 'bad' && 'text-destructive',
+                )
+              "
+            >
+              {{ worktreeState.label }}
+            </span>
+            <Button
+              v-if="canSetUp(site)"
+              size="sm"
+              data-testid="inspector-worktree-setup"
+              @click="emit('setUpWorktree', site)"
+            >
+              <Wrench /> {{ $t("sites.worktree.setUp") }}
+            </Button>
+          </div>
+          <InfoBanner
+            v-if="!site.worktree.created_by_yerd"
+            class="mt-3"
+            data-testid="inspector-worktree-foreign"
+          >
+            <i18n-t scope="global" keypath="sites.worktree.notCreated" tag="span">
+              <template #command>
+                <code class="select-text font-mono text-foreground [overflow-wrap:anywhere]">{{
+                  worktreeRemoveCommand(site.document_root)
+                }}</code>
+              </template>
+            </i18n-t>
+          </InfoBanner>
+        </div>
+
         <div class="mt-7 space-y-7">
           <SiteEnvironmentCard
             :site="site"
@@ -337,9 +417,21 @@ onMounted(() => {
           <SiteProcessesCard ref="processesCard" :site="site" @processes-changed="refreshLaravelApp" />
         </div>
 
-        <InspectorFooter v-if="(site.kind === 'parked' && parentDir) || site.kind === 'linked'">
+        <InspectorFooter
+          v-if="site.worktree || (site.kind === 'parked' && parentDir) || site.kind === 'linked'"
+        >
           <Button
-            v-if="site.kind === 'parked' && parentDir"
+            v-if="site.worktree"
+            variant="outline"
+            :class="DANGER_TOOL"
+            :disabled="busy || !site.worktree.created_by_yerd"
+            data-testid="inspector-remove-worktree"
+            @click="emit('removeWorktree', site)"
+          >
+            <Trash2 /> {{ $t("sites.worktree.removeItem") }}
+          </Button>
+          <Button
+            v-if="!removedAsWorktree && site.kind === 'parked' && parentDir"
             variant="outline"
             :class="DANGER_TOOL"
             data-testid="inspector-footer-action"
@@ -349,7 +441,7 @@ onMounted(() => {
             <FolderMinus /> {{ $t("sites.inspector.unpark") }}
           </Button>
           <Button
-            v-else
+            v-else-if="!removedAsWorktree && site.kind === 'linked'"
             variant="outline"
             :class="DANGER_TOOL"
             :disabled="busy"

@@ -30,6 +30,7 @@ fn site_entry(name: &str, root: &Path) -> SiteEntry {
         framework: None,
         added_at: None,
         lan_port: None,
+        worktree: None,
     }
 }
 

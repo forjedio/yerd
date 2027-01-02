@@ -41,6 +41,7 @@ yerd [--json] <COMMAND> [ARGS...]
 | [路由规则](./routes) | `route add`、`route remove`、`route list` |
 | [响应头](./headers) | `header set`、`header remove`、`header list` |
 | [进程](./processes) | `processes list`、`add`、`edit`、`remove`、`start`、`stop`、`restart`、`logs`、`settings`、`defaults` |
+| [工作树](./worktree) | `worktree add`、`worktree list`、`worktree remove`、`worktree wait`、`worktree setup`、`worktree db isolate`、`worktree db share`、`worktree location` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`、`laravel-rust on`、`laravel-rust off`、`laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`、`laravel-go on`、`laravel-go off`、`laravel-go status` |
 | [HTTPS](./https) | `secure`、`unsecure` |
@@ -74,6 +75,8 @@ yerd [--json] <COMMAND> [ARGS...]
 | `2` | 客户端用法错误（站点名称有误、域名无效、PHP 版本无效、PHP 设置未知或无效）。 |
 | `69` | 无法连接守护进程（适用于 `doctor` 以外的命令）。 |
 | `74` | 其他传输或 I/O 故障。 |
+
+`yerd worktree wait` 另外增加三个退出码：文件夹不是 Yerd 管理的工作树时为 `3`，初始化失败或尚未运行时为 `4`，时间已到时为 `5`；参见 [`worktree wait`](./worktree#wait)。
 
 在 `elevate`/`unelevate` 路径上可能出现更多退出码：未以 root 运行时为 `77`，无法获取守护进程信息时为 `69`，找不到同目录下的 helper/守护进程二进制文件时为 `74`，任何特权步骤失败时为 `1`。`yerd tld` 使用相同的退出码，另外在 TLD 无效时返回 `2`，在需要检查变更结果时返回 `74`；参见[更改 TLD](./elevation#changing-the-tld)。
 
