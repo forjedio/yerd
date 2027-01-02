@@ -1621,6 +1621,7 @@
       "settingUp": "{branch} opzetten",
       "ready": "{branch} is klaar",
       "setupFailed": "Kan {branch} niet opzetten",
+      "cancelFailed": "Kon het opzetten niet annuleren",
       "branch": "Branch",
       "branchHint": "Een bestaande branch wordt uitgecheckt. Elke andere naam maakt een nieuwe aan.",
       "base": "Basis",

@@ -1,6 +1,7 @@
 //! Decisions about a worktree: what a reconcile pass does, which database it
 //! gets, and what goes in its `.env`.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
@@ -376,6 +377,9 @@ pub enum UnsupportedDatabase {
     Url(&'static str),
     /// `DB_SOCKET` is set, which overrides the host and port.
     Socket,
+    /// `DB_HOST` is `localhost` for `MySQL` or `MariaDB`, which PHP reaches
+    /// through its own default socket rather than `DB_PORT`.
+    LocalhostSocket,
     /// This key's value refers to another variable.
     Interpolated(&'static str),
     /// `DB_CONNECTION` is not set, so the default depends on the project.
@@ -395,6 +399,9 @@ impl fmt::Display for UnsupportedDatabase {
         match self {
             Self::Url(key) => write!(f, "a database set by {key}"),
             Self::Socket => f.write_str("a database set by DB_SOCKET"),
+            Self::LocalhostSocket => f.write_str(
+                "the DB_HOST localhost, which PHP connects to through a socket (set DB_HOST=127.0.0.1 to use DB_PORT)",
+            ),
             Self::Interpolated(key) => write!(f, "a {key} that refers to another variable"),
             Self::NoConnection => f.write_str("no DB_CONNECTION"),
             Self::UnknownDriver(driver) => write!(f, "the unsupported driver {driver:?}"),
@@ -443,13 +450,13 @@ fn read_database(env: &str) -> Result<EnvDatabase, UnsupportedDatabase> {
     }
     let connection = literal(env, "DB_CONNECTION")?.ok_or(UnsupportedDatabase::NoConnection)?;
     let database = literal(env, "DB_DATABASE")?;
-    let driver = match connection {
+    let driver = match connection.as_ref() {
         "sqlite" => {
             return match database {
                 Some(path) if path.contains(":memory:") || path.contains("mode=memory") => {
                     Err(UnsupportedDatabase::InMemory)
                 }
-                path => Ok(EnvDatabase::Sqlite(path.map(str::to_owned))),
+                path => Ok(EnvDatabase::Sqlite(path.map(Cow::into_owned))),
             };
         }
         "mysql" => SqlDriver::MySql,
@@ -460,23 +467,29 @@ fn read_database(env: &str) -> Result<EnvDatabase, UnsupportedDatabase> {
     if driver != SqlDriver::Postgres && setting(env, "DB_SOCKET").is_some() {
         return Err(UnsupportedDatabase::Socket);
     }
+    let host = literal(env, "DB_HOST")?.unwrap_or(Cow::Borrowed("127.0.0.1"));
+    if driver != SqlDriver::Postgres && host.eq_ignore_ascii_case("localhost") {
+        return Err(UnsupportedDatabase::LocalhostSocket);
+    }
     let port = match literal(env, "DB_PORT")? {
         Some(port) => port
             .parse()
-            .map_err(|_| UnsupportedDatabase::InvalidPort(port.to_owned()))?,
+            .map_err(|_| UnsupportedDatabase::InvalidPort(port.into_owned()))?,
         None => driver.default_port(),
     };
     Ok(EnvDatabase::Sql(SqlConnection {
         driver,
-        host: literal(env, "DB_HOST")?.unwrap_or("127.0.0.1").to_owned(),
+        host: host.into_owned(),
         port,
-        database: database.ok_or(UnsupportedDatabase::NoDatabase)?.to_owned(),
+        database: database
+            .ok_or(UnsupportedDatabase::NoDatabase)?
+            .into_owned(),
     }))
 }
 
 /// The value of `key`, treating Laravel's spellings of null and empty as
 /// absent.
-fn setting<'a>(env: &'a str, key: &str) -> Option<&'a str> {
+fn setting<'a>(env: &'a str, key: &str) -> Option<Cow<'a, str>> {
     env_value(env, key).filter(|value| {
         !["", "null", "(null)", "empty", "(empty)"]
             .iter()
@@ -484,7 +497,10 @@ fn setting<'a>(env: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-fn literal<'a>(env: &'a str, key: &'static str) -> Result<Option<&'a str>, UnsupportedDatabase> {
+fn literal<'a>(
+    env: &'a str,
+    key: &'static str,
+) -> Result<Option<Cow<'a, str>>, UnsupportedDatabase> {
     match setting(env, key) {
         Some(value) if value.contains("${") => Err(UnsupportedDatabase::Interpolated(key)),
         value => Ok(value),
@@ -530,7 +546,10 @@ pub fn sqlite_placement(
     let path = Path::new(value.unwrap_or(DEFAULT_SQLITE));
     let absolute = path.is_absolute();
     let full = normalise(&parent_root.join(path));
-    if let Ok(inside) = full.strip_prefix(worktree_root) {
+    let already_own = absolute
+        .then(|| full.strip_prefix(worktree_root).ok())
+        .flatten();
+    if let Some(inside) = already_own {
         return SqlitePlacement::Own {
             source: parent_root.join(inside),
             target: full.clone(),
@@ -1008,8 +1027,16 @@ mod tests {
                 sql(SqlDriver::MySql, "127.0.0.1", 3306, "shop"),
             ),
             (
-                "DB_CONNECTION=mariadb\nDB_HOST=localhost\nDB_PORT=3307\nDB_DATABASE=\"shop\"\n",
-                sql(SqlDriver::MariaDb, "localhost", 3307, "shop"),
+                "DB_CONNECTION=mariadb\nDB_HOST=127.0.0.1\nDB_PORT=3307\nDB_DATABASE=\"shop\"\n",
+                sql(SqlDriver::MariaDb, "127.0.0.1", 3307, "shop"),
+            ),
+            (
+                "DB_CONNECTION=mysql\nDB_HOST=LocalHost\nDB_DATABASE=shop\n",
+                unsupported(U::LocalhostSocket),
+            ),
+            (
+                "DB_CONNECTION=pgsql\nDB_HOST=localhost\nDB_DATABASE=shop\n",
+                sql(SqlDriver::Postgres, "localhost", 5432, "shop"),
             ),
             (
                 "export DB_CONNECTION = pgsql\nDB_DATABASE=shop\nDB_URL=null\nDB_SOCKET=\n",
@@ -1117,6 +1144,16 @@ mod tests {
                 Some("/code/shop/shop-a/db.sqlite"),
                 false,
                 own("/code/shop/db.sqlite", "/code/shop/shop-a/db.sqlite", false),
+            ),
+            (
+                "relative into the worktree's folder",
+                Some("shop-a/db.sqlite"),
+                false,
+                own(
+                    "/code/shop/shop-a/db.sqlite",
+                    "/code/shop/shop-a/shop-a/db.sqlite",
+                    false,
+                ),
             ),
             (
                 "absolute outside",

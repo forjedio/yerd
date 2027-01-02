@@ -29,6 +29,8 @@ export interface WorktreeJobSnapshot {
   /** The main checkout's site, when it is known. */
   parent?: string;
   branch: string;
+  /** The worktree's folder, known up front for a setup only. */
+  path?: string;
   phases: string[];
 }
 
@@ -40,6 +42,9 @@ export interface WorktreeJobOptions {
 }
 
 const OPERATION_ID = "worktree-setup";
+const POLL_MS = 600;
+/** Failed polls in a row before the job counts as lost. */
+const MAX_POLL_FAILURES = 5;
 
 const state = ref<JobState>("running");
 const phase = ref("Starting");
@@ -54,6 +59,7 @@ const startedAt = ref<number | null>(null);
 const finishedAt = ref<number | null>(null);
 const snapshot = ref<WorktreeJobSnapshot | null>(null);
 let cursor = 0;
+let pollFailures = 0;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 let viewer: WorktreeJobOptions | null = null;
@@ -73,6 +79,7 @@ function clear(): void {
   started.value = false;
   jobId.value = null;
   cursor = 0;
+  pollFailures = 0;
   state.value = "running";
   phase.value = "Starting";
   log.value = [];
@@ -107,23 +114,32 @@ async function finish(final: JobState, message: string | null): Promise<void> {
   }
 }
 
+/** Follow the job. A poll that fails is tried again, since the job goes on
+ *  without it, unless the daemon no longer knows the job. */
 async function poll(): Promise<void> {
   const id = jobId.value;
   if (!id) return;
   try {
     const r = await jobStatus(id, cursor);
     if (jobId.value !== id) return;
+    pollFailures = 0;
     log.value.push(...r.log);
     cursor = r.next_cursor;
     if (r.phase !== DONE_PHASE) phase.value = r.phase;
     if (r.state === "running") {
       useOperations().update(OPERATION_ID, { detail: phaseLabel(phase.value) });
-      pollTimer = setTimeout(() => void poll(), 600);
+      pollTimer = setTimeout(() => void poll(), POLL_MS);
       return;
     }
     await finish(r.state, r.error);
   } catch (e) {
-    if (jobId.value === id) await finish("failed", (e as IpcError).message);
+    if (jobId.value !== id) return;
+    pollFailures += 1;
+    if ((e as IpcError).code !== "not_found" && pollFailures < MAX_POLL_FAILURES) {
+      pollTimer = setTimeout(() => void poll(), POLL_MS);
+      return;
+    }
+    await finish("failed", (e as IpcError).message);
   }
 }
 
@@ -171,13 +187,24 @@ function add(spec: WorktreeAddSpec): Promise<void> {
 
 /** Set up the worktree at `path` as its unfinished setup asked for. */
 function setUp(path: string, branch: string, parent?: string): Promise<void> {
-  return start({ kind: "setup", parent, branch, phases: SETUP_PHASES }, () => worktreeSetup(path));
+  return start({ kind: "setup", parent, branch, path, phases: SETUP_PHASES }, () =>
+    worktreeSetup(path),
+  );
 }
 
+/** Ask the daemon to stop the job. When it can't be asked, the button works
+ *  again. */
 async function cancel(): Promise<void> {
-  if (!jobId.value || cancelRequested.value) return;
+  const id = jobId.value;
+  if (!id || cancelRequested.value) return;
   cancelRequested.value = true;
-  await jobCancel(jobId.value).catch(() => undefined);
+  try {
+    await jobCancel(id);
+  } catch (e) {
+    if (jobId.value !== id || !inFlight.value) return;
+    cancelRequested.value = false;
+    useToast().error(t("sites.worktree.cancelFailed"), (e as IpcError).message);
+  }
 }
 
 /**

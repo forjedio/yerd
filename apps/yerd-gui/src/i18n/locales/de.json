@@ -1621,6 +1621,7 @@
       "settingUp": "{branch} wird eingerichtet",
       "ready": "{branch} ist bereit",
       "setupFailed": "{branch} konnte nicht eingerichtet werden",
+      "cancelFailed": "Die Einrichtung konnte nicht abgebrochen werden",
       "branch": "Branch",
       "branchHint": "Ein vorhandener Branch wird ausgecheckt. Jeder andere Name legt einen neuen an.",
       "base": "Basis",

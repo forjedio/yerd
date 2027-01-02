@@ -296,9 +296,7 @@ async fn removing_during_the_add_waits_for_its_rollback() {
     let block = format!("touch '{}'; sleep 60", started.display());
     kill_adds(&world.repo, &block);
     let (path, job) = world.start_add(World::spec("a", None)).await;
-    while !started.exists() {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    world.until(&job, || started.exists()).await;
     let (database, _) = removed(remove(&path, false, false, &world.state).await);
     assert_eq!(database, WorktreeDatabaseOutcome::None);
     assert!(world.listed().is_empty());

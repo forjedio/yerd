@@ -211,9 +211,7 @@ async fn a_cancel_after_the_checkout_keeps_the_worktree() {
         &format!("touch '{}'; exec sleep 60", started.display()),
     );
     let (path, job) = world.start_add(World::spec("a", None)).await;
-    while !started.exists() {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    world.until(&job, || started.exists()).await;
     world.state.jobs.cancel(&job).await;
     assert_eq!(world.wait(&job).await.0, JobState::Cancelled);
     assert_eq!(
@@ -535,6 +533,32 @@ async fn packages_are_seeded_only_for_the_same_lockfile() {
 }
 
 #[tokio::test]
+async fn packages_that_no_longer_match_the_main_checkouts_are_installed_again() {
+    let world = World::new().await;
+    for file in ["node_modules/.package-lock.json", "node_modules/pkg/a.js"] {
+        write(&world.repo.join(file), "{}");
+    }
+    let path = world.add("a", None).await;
+    for (marker, installs) in [("{}", false), ("{\"old\":1}", true)] {
+        write(&path.join("node_modules/.package-lock.json"), marker);
+        world.steps.clear();
+        world.succeeds(&setup_again(&world, &path).await).await;
+        let ran = world.steps.labels().contains(&"npm ci".to_owned());
+        assert_eq!(ran, installs, "{marker}");
+    }
+}
+
+#[tokio::test]
+async fn packages_are_not_seeded_when_the_checkouts_use_different_lockfiles() {
+    let world = World::new().await;
+    world.commit_on("shrunk", &[("npm-shrinkwrap.json", "{\"new\":1}")]);
+    write(&world.repo.join("node_modules/.package-lock.json"), "{}");
+    let path = world.add("shrunk", None).await;
+    assert!(!path.join("node_modules").exists());
+    assert!(world.steps.labels().contains(&"npm ci".to_owned()));
+}
+
+#[tokio::test]
 async fn a_copy_that_fails_leaves_no_partial_folder() {
     let world = World::new().await;
     write(&world.repo.join("vendor/composer/installed.json"), "{}");
@@ -552,7 +576,12 @@ async fn a_copy_that_fails_leaves_no_partial_folder() {
         .iter()
         .any(|line| line.contains("could not copy vendor")));
     assert!(!path.join("vendor").exists());
-    assert!(!path.join("vendor.yerd-partial").exists());
+    let left = std::fs::read_dir(&path).unwrap().flatten();
+    let left: Vec<_> = left
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.contains("yerd-partial"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 #[tokio::test]
@@ -724,9 +753,55 @@ async fn artisan_never_runs_when_an_override_points_elsewhere() {
         assert!(!artisan_ran(&world), "{override_line}");
         assert_eq!(
             state_of(&world, &path).await.1.as_deref(),
-            Some("Migrating")
+            Some("Preparing database")
         );
+        let unmigrated = WorktreeAddSpec {
+            migrate: false,
+            ..World::spec(&format!("{branch}-2"), Some(WorktreeDbMode::CloneMain))
+        };
+        let (path, job) = world.start_add(unmigrated).await;
+        world.fails(&job).await;
+        assert_eq!(world.entry(&path).await.unwrap().database, None);
+        assert!(world.databases.calls().is_empty(), "{override_line}");
     }
+}
+
+#[tokio::test]
+async fn a_sqlite_copy_is_refused_when_the_worktree_uses_an_engine() {
+    let world = World::new().await;
+    let path = world.add("a", None).await;
+    write(&world.repo.join(".env"), "DB_CONNECTION=sqlite\n");
+    write(&world.repo.join("database/database.sqlite"), "main");
+    for mode in [WorktreeDbMode::CloneMain, WorktreeDbMode::Reset] {
+        let message = world.fails(&switch(&world, &path, mode).await).await;
+        assert!(message.contains("\"shop\""), "{message}");
+        assert!(!path.join("database/database.sqlite").exists());
+        assert_eq!(state_of(&world, &path).await, (WorktreeState::Ready, None));
+    }
+}
+
+#[tokio::test]
+async fn a_switch_that_fails_after_recording_the_database_is_finished_by_setup() {
+    let world = World::new().await;
+    let path = world.add("a", None).await;
+    let env = path.join(".env");
+    let outside = world.tmp.path().join("outside.env");
+    std::fs::rename(&env, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &env).unwrap();
+    let job = switch(&world, &path, WorktreeDbMode::CloneMain).await;
+    world.fails(&job).await;
+    let entry = world.entry(&path).await.unwrap();
+    assert_eq!(entry.state, WorktreeState::Failed);
+    assert_eq!(entry.request.db, Some(WorktreeDbMode::CloneMain));
+    let untouched = std::fs::read_to_string(&outside).unwrap();
+    assert!(untouched.contains("DB_DATABASE=shop\n"), "{untouched}");
+
+    std::fs::remove_file(&env).unwrap();
+    std::fs::rename(&outside, &env).unwrap();
+    world.succeeds(&setup_again(&world, &path).await).await;
+    assert_eq!(World::env(&path, "DB_DATABASE").as_deref(), Some("shop_a"));
+    assert_eq!(world.databases.calls(), ["copy shop shop_a"]);
+    assert_eq!(state_of(&world, &path).await, (WorktreeState::Ready, None));
 }
 
 #[tokio::test]
@@ -892,12 +967,9 @@ async fn user_jobs_pass_and_replace_the_watchers_queue() {
     for path in &detected[..2] {
         jobs.push(detect(&world, path).await);
     }
-    let both_running = async {
-        while world.steps.labels().len() < 2 {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    };
-    both_running.await;
+    world
+        .until(&jobs[1], || world.steps.labels().len() >= 2)
+        .await;
     for path in &detected[2..] {
         jobs.push(detect(&world, path).await);
         let served = served_at(&*world.state.router.read().await, path);

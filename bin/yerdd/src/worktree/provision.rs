@@ -1026,14 +1026,14 @@ impl Phases {
     }
 
     /// Gives the worktree its database, unless an earlier run already did.
-    async fn prepare_database(&mut self, dropped: &mut bool) -> Result<(), StepError> {
+    async fn prepare_database(&mut self, changed: &mut bool) -> Result<(), StepError> {
         self.enter("Preparing database").await?;
         let checkout = self.checkout().await?;
         let request = &checkout.entry.request;
         if request.database_done {
             return Ok(());
         }
-        database::prepare(&mut self.job, &checkout, request.db.as_ref(), dropped).await?;
+        database::prepare(&mut self.job, &checkout, request.db.as_ref(), changed).await?;
         self.edit(|entry| entry.request.database_done = true).await
     }
 
@@ -1062,15 +1062,16 @@ impl Phases {
     }
 
     /// Changes the database of a ready worktree. A switch that fails before it
-    /// dropped anything leaves the worktree ready with the database it had.
+    /// changed anything leaves the worktree ready with the database it had; a
+    /// later failure keeps the request, so setup can finish it.
     async fn switch_database(&mut self) -> Result<(), StepError> {
-        let mut dropped = false;
+        let mut changed = false;
         let switched = match self.resolve_auto_mode().await {
-            Ok(()) => self.prepare_database(&mut dropped).await,
+            Ok(()) => self.prepare_database(&mut changed).await,
             Err(e) => Err(e),
         };
         if let Err(e) = switched {
-            if !dropped {
+            if !changed {
                 self.ready().await?;
             }
             return Err(e);

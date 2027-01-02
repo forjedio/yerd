@@ -62,11 +62,12 @@ impl PackageManager {
         }
     }
 
-    /// The lockfile names, preferred first.
+    /// The lockfile names, in the order the manager prefers them: npm ignores
+    /// `package-lock.json` when there is an `npm-shrinkwrap.json`.
     #[must_use]
     pub fn lockfiles(self) -> &'static [&'static str] {
         match self {
-            Self::Npm => &["package-lock.json", "npm-shrinkwrap.json"],
+            Self::Npm => &["npm-shrinkwrap.json", "package-lock.json"],
             Self::Pnpm => &["pnpm-lock.yaml"],
             Self::YarnClassic | Self::YarnBerry => &["yarn.lock"],
             Self::Bun => &["bun.lock", "bun.lockb"],
@@ -221,6 +222,10 @@ mod tests {
             ),
             (&["package.json"], None, None),
         ];
+        assert_eq!(
+            PackageManager::Npm.lockfiles().first(),
+            Some(&"npm-shrinkwrap.json")
+        );
         for (files, yarn_lock, want) in cases {
             let got = PackageManager::detect(|name| files.contains(&name), *yarn_lock);
             assert_eq!(got, *want, "{files:?}");

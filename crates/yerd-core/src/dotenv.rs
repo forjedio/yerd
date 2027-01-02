@@ -5,10 +5,13 @@
 //! `export KEY=value`, and when a key appears more than once the last line
 //! wins, which is the one Laravel uses.
 
+use std::borrow::Cow;
+
 /// The value of `key` in `env` (the text of a `.env` file), without its quotes
-/// or trailing comment. `None` when no active line sets it.
+/// or trailing comment and with the escapes of a double-quoted value decoded.
+/// `None` when no active line sets it.
 #[must_use]
-pub fn env_value<'a>(env: &'a str, key: &str) -> Option<&'a str> {
+pub fn env_value<'a>(env: &'a str, key: &str) -> Option<Cow<'a, str>> {
     env.lines()
         .rev()
         .find_map(|line| assigned_value(line, key))
@@ -29,7 +32,7 @@ pub fn is_valid_env_key(key: &str) -> bool {
 /// `env` with each `(key, value)` written as `KEY=value`: the last active
 /// assignment of the key is replaced, keeping its line ending and any
 /// `export ` prefix, and an absent key is appended on a new line. A value that
-/// holds whitespace or a `#` is quoted.
+/// holds whitespace or a `#`, or starts with a quote, is quoted.
 #[must_use]
 pub fn set_env_values(env: &str, pairs: &[(&str, &str)]) -> String {
     let mut lines: Vec<String> = env.split_inclusive('\n').map(str::to_owned).collect();
@@ -65,12 +68,13 @@ fn assigned_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 
 /// A `.env` value with its quotes and any trailing ` # comment` removed. A `#`
 /// inside quotes, or one not preceded by whitespace, is part of the value.
-fn dotenv_value(raw: &str) -> &str {
+fn dotenv_value(raw: &str) -> Cow<'_, str> {
     let raw = raw.trim();
-    for quote in ['"', '\''] {
-        if let Some(rest) = raw.strip_prefix(quote) {
-            return rest.split_once(quote).map_or(rest, |(inner, _)| inner);
-        }
+    if let Some(rest) = raw.strip_prefix('"') {
+        return double_quoted(rest);
+    }
+    if let Some(rest) = raw.strip_prefix('\'') {
+        return Cow::Borrowed(rest.split_once('\'').map_or(rest, |(inner, _)| inner));
     }
     let end = raw
         .char_indices()
@@ -81,14 +85,44 @@ fn dotenv_value(raw: &str) -> &str {
                     .is_some_and(|before| before.ends_with(char::is_whitespace))
         })
         .map_or(raw.len(), |(i, _)| i);
-    raw.get(..end).unwrap_or(raw).trim_end()
+    Cow::Borrowed(raw.get(..end).unwrap_or(raw).trim_end())
+}
+
+/// The value in `rest`, the text after an opening `"`, up to the first quote
+/// that is not escaped. `\\`, `\"`, `\$` and the usual control escapes are
+/// decoded as Laravel does; any other backslash is kept.
+fn double_quoted(rest: &str) -> Cow<'_, str> {
+    if !rest.contains('\\') {
+        return Cow::Borrowed(rest.split_once('"').map_or(rest, |(inner, _)| inner));
+    }
+    let mut out = String::with_capacity(rest.len());
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => break,
+            '\\' => match chars.next() {
+                Some(escaped @ ('"' | '\\' | '$')) => out.push(escaped),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                other => {
+                    out.push('\\');
+                    out.extend(other);
+                }
+            },
+            other => out.push(other),
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// `value` ready to follow `KEY=`. Double quotes are preferred because they
 /// keep `${OTHER}` references working; single quotes hold a value that itself
 /// contains a `"` or `\`.
 fn quoted(value: &str) -> String {
-    if !value.contains(|c: char| c.is_whitespace() || c == '#') {
+    let needs_quotes =
+        value.starts_with(['"', '\'']) || value.contains(|c: char| c.is_whitespace() || c == '#');
+    if !needs_quotes {
         return value.to_owned();
     }
     if !value.contains(['"', '\\']) {
@@ -147,11 +181,20 @@ mod tests {
             ("crlf", "A=1\r\nB=2\r\n", Some("1")),
             ("no final newline", "B=2\nA=1", Some("1")),
             ("empty value", "A=\n", Some("")),
+            (
+                "escaped quote",
+                r#"A="it's \"y\" # z""#,
+                Some(r#"it's "y" # z"#),
+            ),
+            ("escaped backslash", r#"A="C:\\x\\" # one"#, Some(r"C:\x\")),
+            ("unknown escape", r#"A="a\d""#, Some(r"a\d")),
+            ("backslash in single quotes", r"A='a\\b'", Some(r"a\\b")),
+            ("backslash without quotes", r"A=a\\b", Some(r"a\\b")),
             ("longer key", "AB=1\n", None),
             ("absent", "", None),
         ];
         for (label, env, want) in cases {
-            assert_eq!(env_value(env, "A"), *want, "{label}");
+            assert_eq!(env_value(env, "A").as_deref(), *want, "{label}");
         }
     }
 
@@ -216,6 +259,7 @@ mod tests {
                 &[("A", "it's \"y\"")],
                 "A=\"it's \\\"y\\\"\"\n",
             ),
+            ("leading quote", "", &[("A", "\"x")], "A='\"x'\n"),
             ("empty value", "A=0\n", &[("A", "")], "A=\n"),
         ];
         for (label, env, pairs, want) in cases {
@@ -225,9 +269,22 @@ mod tests {
 
     #[test]
     fn written_values_read_back() {
-        for value in ["plain", "x y", "/a b/c#d", "say \"hi\" now", ""] {
+        for value in [
+            "plain",
+            "x y",
+            "/a b/c#d",
+            "say \"hi\" now",
+            "it's \"y\" \\ z",
+            "ends with \\",
+            "\"quoted\"",
+            "'quoted'",
+            "'",
+            "a\"b",
+            r"C:\new",
+            "",
+        ] {
             let env = set_env_values("export A = old # note\n", &[("A", value)]);
-            assert_eq!(env_value(&env, "A"), Some(value), "{env}");
+            assert_eq!(env_value(&env, "A").as_deref(), Some(value), "{env}");
         }
     }
 

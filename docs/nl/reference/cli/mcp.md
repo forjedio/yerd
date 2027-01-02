@@ -72,8 +72,8 @@ werk, en geldt voor sessies die daarna starten.
 Dat de tijd om is, is een normaal resultaat en geen fout: `provisioned` of
 `ready` is dan nog false, en de agent kan `wait_worktree` aanroepen.
 
-`remove_worktree` is de **enige tool die bestanden of een database verwijdert**.
-Hij weigert een worktree die Yerd niet heeft aangemaakt, en niet-gecommitte
+`remove_worktree` is de **enige destructieve tool**: hij verwijdert de map van de
+worktree. Hij weigert een worktree die Yerd niet heeft aangemaakt, en niet-gecommitte
 wijzigingen tenzij de agent `force` meegeeft. Hij bewaart de branch, en bewaart
 de database tenzij de agent `drop_database` meegeeft. Een SQLite-bestand in de
 map wordt mee verwijderd.

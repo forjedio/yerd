@@ -1246,9 +1246,22 @@ mod tests {
         drop(keep_alive);
     }
 
-    /// Git by absolute path and without the machine's own settings.
+    /// Git by absolute path, without the machine's own settings or a
+    /// repository the environment names.
     fn git(dir: &std::path::Path, args: &[&str]) {
-        let status = std::process::Command::new("/usr/bin/git")
+        let mut command = std::process::Command::new("/usr/bin/git");
+        for name in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_NAMESPACE",
+        ] {
+            command.env_remove(name);
+        }
+        let status = command
             .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
             .args(["-c", "commit.gpgsign=false"])
             .args(args)

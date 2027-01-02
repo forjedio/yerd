@@ -57,7 +57,7 @@ complete = true
 
 **Migration from v45:** bare version bump - everything reads as empty or default when absent.
 
-**To downgrade to v45:** stop the daemon, delete `worktree_location`, `scanned_repos`, every `[worktrees.*]` table and every `[[worktree_databases]]` entry, and change `version = 46` to `version = 45` (a v45 daemon rejects the unknown keys under `deny_unknown_fields`). Sites that Yerd linked for worktrees keep working as ordinary linked sites. Worktree folders, their `.env` files and their databases are not touched.
+**To downgrade to v45:** stop the daemon, delete `worktree_location`, `scanned_repos`, every `[worktrees.*]` table and every `[[worktree_databases]]` entry, and change `version = 46` to `version = 45` (a v45 daemon rejects the unknown keys under `deny_unknown_fields`). The older version rejects unknown keys in project files too, so also delete `[worktrees]` and `[worktrees.env]` from each project's `.yerd.toml`, and `db_isolated` from any `.yerd.local.toml`. Sites that Yerd linked for worktrees keep working as ordinary linked sites. Worktree folders, their `.env` files and their databases are not touched.
 
 ### v45
 

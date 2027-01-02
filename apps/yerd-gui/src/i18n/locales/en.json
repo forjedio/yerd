@@ -1621,6 +1621,7 @@
       "settingUp": "Setting up {branch}",
       "ready": "{branch} is ready",
       "setupFailed": "Couldn't set up {branch}",
+      "cancelFailed": "Couldn't cancel the setup",
       "branch": "Branch",
       "branchHint": "An existing branch is checked out. Any other name creates a new one.",
       "base": "Base",

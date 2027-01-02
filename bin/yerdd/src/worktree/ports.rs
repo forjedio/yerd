@@ -236,7 +236,8 @@ pub trait Databases: Send + Sync {
         job: &mut StepJob,
     ) -> Result<(), StepError>;
 
-    /// Drops a database and its record.
+    /// Drops a database Yerd created and finished, and its record. Refuses,
+    /// leaving both alone, when there is no complete record of it any more.
     async fn drop_database(
         &self,
         service: &str,

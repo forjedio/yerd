@@ -482,6 +482,9 @@ fn later_reason_message(reason: ValidateErrorReason) -> &'static str {
         ValidateErrorReason::SiteProcessUnknownSite => {
             "a site process references a linked site that does not exist"
         }
+        ValidateErrorReason::LaravelRustUnknownSite => {
+            "a laravel_rust port references a linked site that does not exist"
+        }
         ValidateErrorReason::LaravelGoUnknownSite => {
             "a laravel_go port references a linked site that does not exist"
         }
@@ -557,6 +560,22 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn unknown_site_reasons_name_their_section() {
+        for (reason, section) in [
+            (ValidateErrorReason::SiteProcessUnknownSite, "site process"),
+            (ValidateErrorReason::LaravelRustUnknownSite, "laravel_rust"),
+            (ValidateErrorReason::LaravelGoUnknownSite, "laravel_go"),
+            (ValidateErrorReason::LanPortUnknownSite, "lan_ports"),
+        ] {
+            let message = reason.to_string();
+            assert!(
+                message.contains(section) && message.contains("does not exist"),
+                "{reason:?}: {message}"
+            );
+        }
+    }
 
     #[test]
     fn display_validate_each_variant_non_empty() {

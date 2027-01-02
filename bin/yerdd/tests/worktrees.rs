@@ -95,8 +95,21 @@ fn git_program() -> &'static Path {
     })
 }
 
+/// Runs git in `dir`, ignoring any repository the environment names.
 fn git(dir: &Path, args: &[&str]) {
-    let output = std::process::Command::new(git_program())
+    let mut command = std::process::Command::new(git_program());
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    ] {
+        command.env_remove(name);
+    }
+    let output = command
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(["-c", "commit.gpgsign=false"])
         .args(args)

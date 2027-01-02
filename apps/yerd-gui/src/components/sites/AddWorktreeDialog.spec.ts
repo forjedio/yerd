@@ -201,6 +201,15 @@ describe("AddWorktreeDialog", () => {
     expect(w.text()).toContain("Use Set up on it to carry on.");
   });
 
+  it("finds the site it set up after its branch changed", async () => {
+    const target = worktreeSite("needs_setup");
+    const renamed = worktreeSite("ready");
+    if (renamed.worktree) renamed.worktree.branch = "renamed";
+    const twin = { ...target, name: "twin", document_root: "/code/twin", primary_domain: "twin.test" };
+    const w = await mountDialog({ site: null, setup: target, sites: [SHOP, twin, renamed] });
+    expect(w.get('[data-testid="ns-done"]').text()).toContain("feature-x.shop.test");
+  });
+
   it("shows the running job again when it is reopened", async () => {
     mocks.jobStatus.mockResolvedValue({
       log: [],

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use yerd_config::{Config, ServiceInstance, WorktreeEntry};
+use yerd_config::{Config, ServiceInstance, WorktreeDatabaseRef, WorktreeEntry};
 use yerd_core::PhpVersion;
 use yerd_ipc::{JobId, JobState, Response, WorktreeAddSpec, WorktreeDbMode};
 
@@ -191,6 +191,13 @@ impl Databases for FakeDatabases {
         name: &str,
         state: &DaemonState,
     ) -> Result<(), String> {
+        let database = WorktreeDatabaseRef {
+            service: service.to_owned(),
+            name: name.to_owned(),
+        };
+        if !db_clone::is_owned(&*state.config.lock().await, &database) {
+            return Err(format!("{name} is not one of Yerd's"));
+        }
         self.start(format!("drop {name}"))?;
         let existed = {
             let mut names = self.names.lock().unwrap();
@@ -199,8 +206,7 @@ impl Databases for FakeDatabases {
         if !existed {
             return Err(format!("no database {name}"));
         }
-        db_clone::forget_database(state, service, name).await;
-        Ok(())
+        db_clone::forget_database(state, service, name).await
     }
 }
 
@@ -216,9 +222,14 @@ pub fn manager(steps: Arc<FakeSteps>, databases: Arc<FakeDatabases>) -> Arc<Work
     ))
 }
 
-/// Runs git in `dir` with a fixed identity and none of the user's config.
+/// Runs git in `dir` with a fixed identity, none of the user's config and no
+/// repository taken from the environment.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
+    let mut command = std::process::Command::new("git");
+    for name in super::git::REPOSITORY_ENV {
+        command.env_remove(name);
+    }
+    let output = command
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(["-c", "commit.gpgsign=false"])
         .args(args)
@@ -464,6 +475,18 @@ impl World {
         }
     }
 
+    /// Waits for `reached` while `job` runs, and shows how the job is doing when
+    /// it takes too long.
+    pub async fn until(&self, job: &str, reached: impl Fn() -> bool) {
+        for _ in 0..12_000 {
+            if reached() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        panic!("never reached: {:#?}", self.state.jobs.poll(job, 0).await);
+    }
+
     /// Waits until the steps run so far include `label`.
     pub async fn reaches(&self, label: &str) {
         let limit = std::time::Duration::from_secs(60);
@@ -497,6 +520,6 @@ impl World {
     /// The value of `key` in the `.env` of `root`.
     pub fn env(root: &Path, key: &str) -> Option<String> {
         let text = std::fs::read_to_string(root.join(".env")).unwrap();
-        yerd_core::dotenv::env_value(&text, key).map(str::to_owned)
+        yerd_core::dotenv::env_value(&text, key).map(std::borrow::Cow::into_owned)
     }
 }

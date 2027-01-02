@@ -78,8 +78,8 @@ démarrées ensuite.
 Dépasser le délai est un résultat normal, pas une erreur : `provisioned` ou
 `ready` vaut encore false, et l'agent peut appeler `wait_worktree`.
 
-`remove_worktree` est le **seul outil qui supprime des fichiers ou une base de
-données**. Il refuse un worktree que Yerd n'a pas créé, ainsi que des
+`remove_worktree` est le **seul outil destructeur** : il supprime le dossier du
+worktree. Il refuse un worktree que Yerd n'a pas créé, ainsi que des
 modifications non commitées sauf si l'agent passe `force`. Il conserve la
 branche, et conserve la base de données sauf si l'agent passe `drop_database`.
 Un fichier SQLite présent dans le dossier est supprimé avec lui.

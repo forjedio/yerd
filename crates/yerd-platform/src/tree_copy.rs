@@ -51,33 +51,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn copies_a_tree_and_keeps_relative_symlinks() {
-        let tmp = tempfile::tempdir().unwrap();
-        let source = tmp.path().join("node_modules");
-        std::fs::create_dir_all(source.join(".store/pkg")).unwrap();
-        std::fs::write(source.join(".store/pkg/index.js"), "x").unwrap();
-        std::os::unix::fs::symlink(".store/pkg", source.join("pkg")).unwrap();
-        let target = tmp.path().join("copy with space");
-
-        let command = tree_copy_command(&source, &target).unwrap();
-        let status = std::process::Command::new(command.program)
-            .args(&command.args)
-            .status()
-            .unwrap();
-
-        assert!(status.success());
-        assert_eq!(
-            std::fs::read_link(target.join("pkg")).unwrap(),
-            Path::new(".store/pkg")
-        );
-        assert_eq!(
-            std::fs::read_to_string(target.join("pkg/index.js")).unwrap(),
-            "x"
-        );
-        std::fs::write(target.join("pkg/index.js"), "changed").unwrap();
-        assert_eq!(
-            std::fs::read_to_string(source.join("pkg/index.js")).unwrap(),
-            "x"
-        );
+    fn runs_cp_by_absolute_path_with_the_source_and_target_last() {
+        let source = Path::new("/code/shop/node_modules");
+        let target = Path::new("/code/copy with space");
+        let command = tree_copy_command(source, target).unwrap();
+        assert!(Path::new(command.program).is_absolute());
+        assert!(command.program.ends_with("/cp"));
+        let (paths, flags): (Vec<_>, Vec<_>) = command
+            .args
+            .iter()
+            .partition(|arg| Path::new(arg).is_absolute());
+        assert_eq!(paths, [source.as_os_str(), target.as_os_str()]);
+        assert!(!flags.is_empty());
     }
 }

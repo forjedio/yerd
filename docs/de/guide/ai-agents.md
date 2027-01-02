@@ -115,7 +115,10 @@ Jedes Werkzeug trägt MCP-Annotationen (ob es nur liest, ob es destruktiv ist un
 ob es ins Internet geht), sodass ein Client Lesezugriffe ohne Rückfrage ausführen und vor einer
 Änderung trotzdem nachfragen kann.
 
-**Nichts, was ein Agent tun kann, schickt deine Daten von deinem Rechner weg.**
+**Mit einer Ausnahme schickt nichts, was ein Agent tun kann, deine Daten von deinem Rechner weg.**
+Die Ausnahme ist `add_worktree`: Es führt ohne Rückfrage die Composer- und
+npm-Skripte des Branches aus, wie es das [Einrichten eines Worktrees](./worktrees)
+immer tut, und ein Skript kann jeden Server kontaktieren.
 Proxy-Upstreams sind auf diesen Rechner beschränkt (`localhost`,
 `127.0.0.0/8`, `::1`), obwohl `yerd proxy add` selbst jeden Host akzeptiert.
 Eine Proxy-Regel, die eine `.test`-Site auf einen entfernten Server zeigen

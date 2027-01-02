@@ -1621,6 +1621,7 @@
       "settingUp": "Configuration de {branch}",
       "ready": "{branch} est prêt",
       "setupFailed": "Impossible de configurer {branch}",
+      "cancelFailed": "Impossible d'annuler la configuration",
       "branch": "Branche",
       "branchHint": "Une branche existante est extraite. Tout autre nom en crée une nouvelle.",
       "base": "Base",

@@ -1621,6 +1621,7 @@
       "settingUp": "Configurando {branch}",
       "ready": "{branch} está listo",
       "setupFailed": "No se pudo configurar {branch}",
+      "cancelFailed": "No se pudo cancelar la configuración",
       "branch": "Rama",
       "branchHint": "Si la rama ya existe, se hace checkout de ella. Cualquier otro nombre crea una nueva.",
       "base": "Base",

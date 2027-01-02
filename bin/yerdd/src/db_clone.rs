@@ -5,7 +5,7 @@
 //! database that was already there is never claimed. It is cleared as soon as
 //! the database may be someone else's: when it is dropped or created through
 //! Yerd, when a running engine no longer lists it, and when its engine is
-//! uninstalled or purged.
+//! uninstalled, purged or moved to a version with a data folder of its own.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,7 +19,8 @@ use yerd_services::database::{self, SqlFileFormat};
 use yerd_services::ServiceRegistry;
 
 use crate::db_admin::{
-    dump_to, error_message, lock_db, prepare, replay, run_client, DbCtx, PartGuard, ReplayMode,
+    drop_on, dump_to, error_message, lock_db, prepare, replay, run_client, DbCtx, PartGuard,
+    ReplayMode,
 };
 use crate::state::DaemonState;
 use crate::worktree::ports::{Databases, StepError, StepJob};
@@ -94,11 +95,34 @@ impl Databases for EngineDatabases {
         name: &str,
         state: &DaemonState,
     ) -> Result<(), String> {
-        match crate::db_admin::drop(service, name, state).await {
-            Response::Ok => Ok(()),
-            other => Err(error_message(other)),
-        }
+        let ctx = prepare(service, state).await.map_err(error_message)?;
+        drop_owned(&ctx, name, state).await
     }
+}
+
+/// Drops the database `name` if it is still Yerd's own once its operation lock
+/// is held, since it may have been replaced by the user's after the caller
+/// looked.
+async fn drop_owned(ctx: &DbCtx, name: &str, state: &DaemonState) -> Result<(), String> {
+    let _guard = lock_db(state, ctx, name).map_err(error_message)?;
+    let database = WorktreeDatabaseRef {
+        service: ctx.service_id.clone(),
+        name: name.to_owned(),
+    };
+    if !is_owned(&*state.config.lock().await, &database) {
+        return Err(tr!(state.lang(), "daemon-worktree-database-not-owned"));
+    }
+    match drop_on(ctx, name, state).await {
+        Response::Ok => Ok(()),
+        other => Err(error_message(other)),
+    }
+}
+
+/// Whether Yerd created the database and finished filling it.
+pub(crate) fn is_owned(cfg: &Config, database: &WorktreeDatabaseRef) -> bool {
+    cfg.worktree_databases
+        .iter()
+        .any(|record| record.complete && record.database == *database)
 }
 
 /// Creates the empty database `name` and records it. Fails, recording nothing,
@@ -190,7 +214,11 @@ async fn load(ctx: &DbCtx, source: &str, target: &str) -> Result<(), String> {
 /// offered again or dropped.
 async fn undo_create(ctx: &DbCtx, name: &str, state: &DaemonState) {
     match run_client(ctx, &database::drop_if_exists_sql(ctx.engine, name)).await {
-        Ok(_) => forget_database(state, &ctx.service_id, name).await,
+        Ok(_) => {
+            if let Err(error) = forget_database(state, &ctx.service_id, name).await {
+                warn_kept(&error);
+            }
+        }
         Err(e) => tracing::warn!(
             service = %ctx.service_id,
             database = %name,
@@ -224,34 +252,49 @@ pub(crate) async fn record(
     .await
 }
 
-/// Clears the record of `name`, if there is one.
-pub(crate) async fn forget_database(state: &DaemonState, service: &str, name: &str) {
+/// Clears the record of `name`, if there is one. On an error the record is
+/// still there, so a database the user now has under that name would pass for
+/// Yerd's.
+pub(crate) async fn forget_database(
+    state: &DaemonState,
+    service: &str,
+    name: &str,
+) -> Result<(), String> {
     forget_where(state, |database| {
         database.service == service && database.name == name
     })
-    .await;
+    .await
 }
 
 /// Clears the records of databases a running `service` no longer has.
 pub(crate) async fn forget_unlisted(state: &DaemonState, service: &str, listed: &[String]) {
-    forget_where(state, |database| {
+    let cleared = forget_where(state, |database| {
         database.service == service && !listed.contains(&database.name)
-    })
-    .await;
+    });
+    if let Err(error) = cleared.await {
+        warn_kept(&error);
+    }
 }
 
 /// Clears every record on `service`.
 pub(crate) async fn forget_service(state: &DaemonState, service: &str) {
-    forget_where(state, |database| database.service == service).await;
+    if let Err(error) = forget_where(state, |database| database.service == service).await {
+        warn_kept(&error);
+    }
 }
 
-async fn forget_where(state: &DaemonState, matches: impl Fn(&WorktreeDatabaseRef) -> bool) {
-    let edited = edit_records(state, |records| {
+async fn forget_where(
+    state: &DaemonState,
+    matches: impl Fn(&WorktreeDatabaseRef) -> bool,
+) -> Result<(), String> {
+    edit_records(state, |records| {
         records.retain(|record| !matches(&record.database));
-    });
-    if let Err(error) = edited.await {
-        tracing::warn!(error = %error, "couldn't clear a worktree database record");
-    }
+    })
+    .await
+}
+
+fn warn_kept(error: &str) {
+    tracing::warn!(error = %error, "couldn't clear a worktree database record");
 }
 
 /// Edits the records and saves the config when that changed anything.
@@ -431,6 +474,44 @@ mod tests {
             assert!(matches!(response, Response::Ok), "{response:?}");
             assert_eq!(f.records().await, [("shop_b".to_owned(), true)]);
         }
+    }
+
+    /// Makes every save of the config fail.
+    fn block_saves(f: &Fixture) {
+        let _ = std::fs::remove_file(&f.state.config_path);
+        std::fs::create_dir_all(f.state.config_path.join("blocked")).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_create_that_cannot_clear_an_old_record_is_undone() {
+        let f = Fixture::new(EXISTS, DUMP_OK);
+        f.client("true", "true");
+        record(&f.state, "mysql", "shop_a", &owner(), true)
+            .await
+            .unwrap();
+        block_saves(&f);
+        let response = create_on(&f.ctx, "shop_a", &f.state).await;
+        assert!(matches!(response, Response::Error { .. }), "{response:?}");
+        assert_eq!(calls(f.tmp.path()), ["create", "drop"]);
+    }
+
+    #[tokio::test]
+    async fn only_a_free_database_with_a_complete_record_is_dropped_as_yerds_own() {
+        let f = Fixture::new(EXISTS, DUMP_OK);
+        f.client("true", "true");
+        assert!(drop_owned(&f.ctx, "shop_a", &f.state).await.is_err());
+        for complete in [false, true] {
+            record(&f.state, "mysql", "shop_a", &owner(), complete)
+                .await
+                .unwrap();
+            let held = lock_db(&f.state, &f.ctx, "shop_a").ok().unwrap();
+            assert!(drop_owned(&f.ctx, "shop_a", &f.state).await.is_err());
+            drop(held);
+            let dropped = drop_owned(&f.ctx, "shop_a", &f.state).await;
+            assert_eq!(dropped.is_ok(), complete, "{dropped:?}");
+        }
+        assert_eq!(calls(f.tmp.path()), ["drop"]);
+        assert!(f.records().await.is_empty());
     }
 
     #[tokio::test]

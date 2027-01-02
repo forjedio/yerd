@@ -210,20 +210,39 @@ fn daemon_errors_render_as_failed_tool_results() {
 /// The daemon offers people `reset`, which agents don't have.
 #[test]
 fn a_kept_database_offers_only_what_an_agent_can_ask_for() {
-    let reply = complete(
-        "add_worktree",
-        json!({ "site": "app", "branch": "a", "db": "empty" }),
-        Ok(Response::Error {
-            code: ErrorCode::DatabaseKept,
-            message: "use mode reuse, or reset to start it over".into(),
-        }),
-    );
-    assert!(is_error(&reply));
-    let body = text(&reply);
-    for needle in ["`reuse`", "`share`", "only the user", "database_kept"] {
-        assert!(body.contains(needle), "{needle}: {body}");
+    for (tool, arguments, command) in [
+        (
+            "add_worktree",
+            json!({ "site": "app", "branch": "a", "db": "empty" }),
+            "`yerd worktree add <branch> --site <site> --db reset`",
+        ),
+        (
+            "isolate_worktree_database",
+            json!({ "path": "/w", "db": "empty" }),
+            "`yerd worktree setup --db reset`",
+        ),
+    ] {
+        let reply = complete(
+            tool,
+            arguments,
+            Ok(Response::Error {
+                code: ErrorCode::DatabaseKept,
+                message: "use mode reuse, or reset to start it over".into(),
+            }),
+        );
+        assert!(is_error(&reply));
+        let body = text(&reply);
+        for needle in [
+            "`reuse`",
+            "`share`",
+            "only the user",
+            "database_kept",
+            command,
+        ] {
+            assert!(body.contains(needle), "{needle}: {body}");
+        }
+        assert!(!body.contains("use mode reuse"), "{body}");
     }
-    assert!(!body.contains("use mode reuse"), "{body}");
 }
 
 /// Running out of time is a normal result, with what an agent needs to go on.

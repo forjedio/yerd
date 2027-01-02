@@ -1621,6 +1621,7 @@
       "settingUp": "正在配置 {branch}",
       "ready": "{branch} 已就绪",
       "setupFailed": "无法配置 {branch}",
+      "cancelFailed": "无法取消配置",
       "branch": "分支",
       "branchHint": "已有的分支会被检出，其他名称则会新建分支。",
       "base": "基点",

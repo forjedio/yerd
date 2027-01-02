@@ -109,7 +109,10 @@ Cada herramienta lleva anotaciones MCP (si solo lee, si es destructiva y si acce
 que un cliente puede ejecutar las lecturas sin preguntar y seguir preguntando
 antes de un cambio.
 
-**Nada de lo que puede hacer un agente envía tus datos fuera de la máquina.** Los destinos de los proxies
+**Con una excepción, nada de lo que puede hacer un agente envía tus datos fuera de la máquina.**
+La excepción es `add_worktree`: ejecuta sin preguntar los scripts de Composer y de
+npm de la rama, como hace siempre la [configuración de un worktree](./worktrees), y
+un script puede contactar con cualquier servidor. Los destinos de los proxies
 están restringidos a esta máquina (`localhost`, `127.0.0.0/8`, `::1`), aunque
 `yerd proxy add` en sí acepta cualquier host. Una regla de proxy que apunte un sitio `.test` a
 un servidor remoto haría que tu navegador entregara a ese servidor las cookies y los

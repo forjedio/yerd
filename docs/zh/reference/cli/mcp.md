@@ -51,7 +51,7 @@ claude mcp add --scope user yerd -- yerd mcp
 
 超时是正常结果，而不是错误：`provisioned` 或 `ready` 仍为 false，智能体可以调用 `wait_worktree`。
 
-`remove_worktree` 是**唯一会删除文件或数据库的工具**。它会拒绝不是由 Yerd 创建的工作树，也会拒绝存在未提交更改的工作树，除非智能体传入 `force`。它会保留分支，并保留数据库，除非智能体传入 `drop_database`。文件夹中的 SQLite 文件会随之删除。
+`remove_worktree` 是**唯一的破坏性工具**：它会删除工作树的文件夹。它会拒绝不是由 Yerd 创建的工作树，也会拒绝存在未提交更改的工作树，除非智能体传入 `force`。它会保留分支，并保留数据库，除非智能体传入 `drop_database`。文件夹中的 SQLite 文件会随之删除。
 
 `reset` 和 `reseed` 这两种会替换现有数据库的数据库模式，在 MCP 上会被拒绝。如果该分支保留了数据库，智能体可以选择 `reuse` 或 `share`。
 

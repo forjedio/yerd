@@ -72,8 +72,8 @@ progress, and applies to sessions started afterwards.
 Running out of time is a normal result, not an error: `provisioned` or `ready` is
 still false, and the agent can call `wait_worktree`.
 
-`remove_worktree` is the **only tool that deletes files or a database**. It
-refuses a worktree Yerd didn't create, and uncommitted changes unless the agent
+`remove_worktree` is the **one destructive tool**: it deletes the worktree's
+folder. It refuses a worktree Yerd didn't create, and uncommitted changes unless the agent
 passes `force`. It keeps the branch, and keeps the database unless the agent passes `drop_database`.
 A SQLite file in the folder is deleted with it.
 

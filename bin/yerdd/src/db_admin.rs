@@ -68,7 +68,9 @@ pub(crate) async fn list_on(ctx: &DbCtx, state: &DaemonState) -> Response {
 
 /// `create database <svc> <name>`. Holds the database's operation lock, so a
 /// create cannot land while a restore of the same name is running. The new
-/// database is the user's, so a worktree record left under its name is cleared.
+/// database is the user's, so a worktree record left under its name is cleared;
+/// when that fails the database is dropped again, so it can never be taken for
+/// one of Yerd's.
 pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Response {
     match prepare(service_id, state).await {
         Ok(ctx) => create_on(&ctx, name, state).await,
@@ -87,12 +89,23 @@ pub(crate) async fn create_on(ctx: &DbCtx, name: &str, state: &DaemonState) -> R
         Ok(g) => g,
         Err(r) => return r,
     };
-    match run_client(ctx, &database::create_sql(ctx.engine, name)).await {
-        Ok(_) => {
-            crate::db_clone::forget_database(state, &ctx.service_id, name).await;
-            Response::Ok
-        }
-        Err(r) => r,
+    if let Err(r) = run_client(ctx, &database::create_sql(ctx.engine, name)).await {
+        return r;
+    }
+    let Err(message) = crate::db_clone::forget_database(state, &ctx.service_id, name).await else {
+        return Response::Ok;
+    };
+    if let Err(r) = run_client(ctx, &database::drop_sql(ctx.engine, name)).await {
+        tracing::warn!(
+            service = %ctx.service_id,
+            database = %name,
+            error = %error_message(r),
+            "couldn't drop a new database whose old worktree record could not be cleared"
+        );
+    }
+    Response::Error {
+        code: ErrorCode::Internal,
+        message,
     }
 }
 
@@ -124,7 +137,10 @@ pub(crate) async fn drop_on(ctx: &DbCtx, name: &str, state: &DaemonState) -> Res
     }
     match run_client(ctx, &database::drop_sql(ctx.engine, name)).await {
         Ok(_) => {
-            crate::db_clone::forget_database(state, &ctx.service_id, name).await;
+            if let Err(error) = crate::db_clone::forget_database(state, &ctx.service_id, name).await
+            {
+                tracing::warn!(error = %error, "couldn't clear a worktree database record");
+            }
             Response::Ok
         }
         Err(r) => r,

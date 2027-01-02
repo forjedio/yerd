@@ -20,9 +20,10 @@ use yerd_core::Language;
 use yerd_i18n::tr;
 use yerd_ipc::{ErrorCode, Response};
 
+use super::files::Staging;
 use super::ports::{StepError, StepJob};
 use super::{edit_entry, env, error, resolve, resolves_inside, Checkout};
-use crate::db_clone::{self, DatabaseOwner};
+use crate::db_clone::{self, is_owned, DatabaseOwner};
 use crate::state::DaemonState;
 
 const DATABASE_KEY: &str = "DB_DATABASE";
@@ -138,13 +139,6 @@ pub(super) fn used_by_another(cfg: &Config, key: &str, database: &WorktreeDataba
     cfg.worktrees
         .iter()
         .any(|(path, entry)| path != key && entry.database.as_ref() == Some(database))
-}
-
-/// Whether Yerd created the database and finished filling it.
-pub(super) fn is_owned(cfg: &Config, database: &WorktreeDatabaseRef) -> bool {
-    cfg.worktree_databases
-        .iter()
-        .any(|record| record.complete && record.database == *database)
 }
 
 /// Plans `mode` for the worktree `key` from the registry and the records,
@@ -353,13 +347,14 @@ fn migrations(root: &Path) -> BTreeSet<String> {
 }
 
 /// Gives the worktree the database `mode` asks for and points its `.env` at
-/// it. `dropped` is set once an existing database has been dropped or emptied,
-/// after which a failure can no longer leave things as they were.
+/// it. `changed` is set once an existing database has been dropped or emptied
+/// or the worktree's entry or `.env` names another one, after which a failure
+/// can no longer leave things as they were.
 pub(super) async fn prepare(
     job: &mut StepJob,
     checkout: &Checkout,
     mode: Option<&WorktreeDbMode>,
-    dropped: &mut bool,
+    changed: &mut bool,
 ) -> Result<(), StepError> {
     let lang = job.state.lang();
     if mode.is_some() {
@@ -375,17 +370,17 @@ pub(super) async fn prepare(
     };
     match parent_database(&parent_env) {
         EnvDatabase::Sqlite(parent_value) => {
-            sqlite(job, checkout, mode, parent_value, dropped).await
+            sqlite(job, checkout, mode, parent_value, changed).await
         }
         EnvDatabase::Sql(connection) => match mode {
             None => Ok(()),
-            Some(mode) => server(job, checkout, mode, &connection, dropped).await,
+            Some(mode) => server(job, checkout, mode, &connection, changed).await,
         },
         EnvDatabase::Unsupported(reason) => match mode {
             None => Ok(()),
             Some(WorktreeDbMode::Share) => {
                 let value = env_value(&parent_env, DATABASE_KEY).unwrap_or_default();
-                share(job, checkout, value).await
+                share(job, checkout, &value, changed).await
             }
             Some(_) => Err(tr!(
                 lang,
@@ -399,12 +394,18 @@ pub(super) async fn prepare(
 
 /// Points the worktree back at the main checkout's database `value`. Its own
 /// one is kept, so it can be used again.
-async fn share(job: &StepJob, checkout: &Checkout, value: &str) -> Result<(), StepError> {
+async fn share(
+    job: &StepJob,
+    checkout: &Checkout,
+    value: &str,
+    changed: &mut bool,
+) -> Result<(), StepError> {
     if env::is_tracked(job, checkout).await? {
         job.warn(&tr!(job.state.lang(), "daemon-worktree-env-tracked"))
             .await;
     } else if env::read(&checkout.root)?.is_some() {
         env::set(job, checkout, &[(DATABASE_KEY, value)]).await?;
+        *changed = true;
     }
     edit_entry(&job.state, &checkout.key, |entry| entry.database = None).await?;
     set_isolated(job, checkout, false).await;
@@ -416,12 +417,12 @@ async fn server(
     checkout: &Checkout,
     mode: &WorktreeDbMode,
     connection: &SqlConnection,
-    dropped: &mut bool,
+    changed: &mut bool,
 ) -> Result<(), StepError> {
     let state = Arc::clone(&job.state);
     let lang = state.lang();
     if *mode == WorktreeDbMode::Share {
-        return share(job, checkout, &connection.database).await;
+        return share(job, checkout, &connection.database, changed).await;
     }
     if env::is_tracked(job, checkout).await? {
         return Err(tr!(lang, "daemon-worktree-database-env-tracked").into());
@@ -433,6 +434,7 @@ async fn server(
             database = connection.to_string()
         )
     })?;
+    refuse_other_engine(lang, checkout, &engine)?;
     let databases = &state.worktrees.databases;
     databases.ensure_running(engine.service, job).await?;
     job.check_cancelled()?;
@@ -462,12 +464,16 @@ async fn server(
         }
     };
     let forget = match &plan {
-        ServerPlan::Share => return share(job, checkout, &connection.database).await,
-        ServerPlan::Use(name) => return adopt(job, checkout, engine.service, name).await,
+        ServerPlan::Share => {
+            return share(job, checkout, &connection.database, changed).await;
+        }
+        ServerPlan::Use(name) => {
+            return adopt(job, checkout, engine.service, name, changed).await;
+        }
         ServerPlan::Create { forget, .. } | ServerPlan::Copy { forget, .. } => forget,
     };
     for name in forget {
-        db_clone::forget_database(&state, engine.service, name).await;
+        db_clone::forget_database(&state, engine.service, name).await?;
     }
     let new_name = |taken: &[String]| {
         let base = database_name(&connection.database, &entry.branch);
@@ -481,7 +487,7 @@ async fn server(
             databases
                 .drop_database(engine.service, name, &state)
                 .await?;
-            *dropped = true;
+            *changed = true;
             name.clone()
         }
         _ => new_name(&listed),
@@ -495,7 +501,35 @@ async fn server(
             .create(engine.service, &name, &owner, &state)
             .await?;
     }
-    adopt(job, checkout, engine.service, &name).await
+    adopt(job, checkout, engine.service, &name, changed).await
+}
+
+fn unexpected(lang: Language, found: &str) -> StepError {
+    StepError::Failed(tr!(
+        lang,
+        "daemon-worktree-database-unexpected",
+        found = found
+    ))
+}
+
+/// Refuses when the worktree's own `.env` would not reach `engine` even with a
+/// new `DB_DATABASE`, because it or an override names another host, port or
+/// driver. The database would be created where the worktree never looks.
+fn refuse_other_engine(
+    lang: Language,
+    checkout: &Checkout,
+    engine: &Engine,
+) -> Result<(), StepError> {
+    const NEW: &str = "worktree";
+    let own = env::read(&checkout.root)?.unwrap_or_default();
+    let own = set_env_values(&own, &[(DATABASE_KEY, NEW)]);
+    let expected = ExpectedDatabase::Sql {
+        driver: engine.driver,
+        port: engine.port,
+        database: NEW,
+    };
+    guard_database(&own, expected, &checkout.root)
+        .map_err(|e| unexpected(lang, &e.found.to_string()))
 }
 
 /// Records `name` as the worktree's database and writes it into `.env`, which
@@ -505,6 +539,7 @@ async fn adopt(
     checkout: &Checkout,
     service: &str,
     name: &str,
+    changed: &mut bool,
 ) -> Result<(), StepError> {
     let database = WorktreeDatabaseRef {
         service: service.to_owned(),
@@ -514,6 +549,7 @@ async fn adopt(
         entry.database = Some(database);
     })
     .await?;
+    *changed = true;
     env::set(job, checkout, &[(DATABASE_KEY, name)]).await?;
     set_isolated(job, checkout, true).await;
     Ok(())
@@ -524,20 +560,26 @@ async fn sqlite(
     checkout: &Checkout,
     mode: Option<&WorktreeDbMode>,
     parent_value: Option<String>,
-    dropped: &mut bool,
+    changed: &mut bool,
 ) -> Result<(), StepError> {
     let lang = job.state.lang();
     let tracked = env::is_tracked(job, checkout).await?;
     if mode == Some(&WorktreeDbMode::Share) {
         let value = parent_value.unwrap_or_else(|| "database/database.sqlite".to_owned());
         let file = checkout.repo.join(value);
-        return share(job, checkout, &file.to_string_lossy()).await;
+        return share(job, checkout, &file.to_string_lossy(), changed).await;
     }
     let fresh = mode.is_some_and(is_fresh);
     if fresh && tracked {
         return Err(tr!(lang, "daemon-worktree-database-env-tracked").into());
     }
     let own_env = env::read(&checkout.root)?;
+    if let (Some(_), Some(own)) = (mode, &own_env) {
+        let found = parent_database(own);
+        if !matches!(found, EnvDatabase::Sqlite(_)) {
+            return Err(unexpected(lang, &found.to_string()));
+        }
+    }
     let placement = place_sqlite(
         own_env.as_deref(),
         parent_value,
@@ -568,7 +610,7 @@ async fn sqlite(
             let kept = Refusal::Kept(target.display().to_string());
             return Err(super::message_of(kept.into_response(lang)).into());
         }
-        *dropped = holds_data(&target);
+        *changed = holds_data(&target);
         empty_sqlite(&target).map_err(|e| sqlite_failed(&target, &e))?;
     } else if target.symlink_metadata().is_err() {
         let source = match mode {
@@ -590,7 +632,9 @@ async fn sqlite(
             .await;
             return Ok(());
         }
-        copy_sqlite(&source, &target).map_err(|e| sqlite_failed(&target, &e))?;
+        copy_sqlite(&source, &target)
+            .await
+            .map_err(|e| sqlite_failed(&target, &e))?;
     }
     if rewrite {
         env::set(job, checkout, &[(DATABASE_KEY, &target.to_string_lossy())]).await?;
@@ -623,25 +667,34 @@ fn empty_sqlite(target: &Path) -> std::io::Result<()> {
     std::fs::write(target, "")
 }
 
-/// Copies a database and the changes still in its write-ahead log. The
-/// database gets its real name last, so an interrupted copy is never used.
-fn copy_sqlite(source: &Path, target: &Path) -> std::io::Result<()> {
+/// Copies a database and the changes still in its write-ahead log, through a
+/// [`Staging`] folder. The database gets its real name last, so an interrupted
+/// copy is never used, and a log left by one is not mistaken for this copy's.
+async fn copy_sqlite(source: &Path, target: &Path) -> std::io::Result<()> {
     if let Some(folder) = target.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let partial = beside(target, ".yerd-partial");
-    let wal = beside(target, "-wal");
-    let copied = std::fs::copy(source, &partial)
-        .and_then(|_| match std::fs::copy(beside(source, "-wal"), &wal) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        })
-        .and_then(|()| std::fs::rename(&partial, target));
-    if copied.is_err() {
-        let _ = std::fs::remove_file(&partial);
-        let _ = std::fs::remove_file(&wal);
-    }
+    let staging = Staging::beside(target).await?;
+    let copied = copy_sqlite_through(source, target, &staging);
+    let _ = staging.clear().await;
     copied
+}
+
+fn copy_sqlite_through(source: &Path, target: &Path, staging: &Staging) -> std::io::Result<()> {
+    let database = staging.path("database");
+    let log = staging.path("log");
+    std::fs::copy(source, &database)?;
+    let target_log = beside(target, "-wal");
+    match std::fs::copy(beside(source, "-wal"), &log) {
+        Ok(_) => std::fs::rename(&log, &target_log)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let _ = std::fs::remove_file(&target_log);
+        }
+        Err(e) => return Err(e),
+    }
+    std::fs::rename(&database, target).inspect_err(|_| {
+        let _ = std::fs::remove_file(&target_log);
+    })
 }
 
 /// Notes in the worktree's `.yerd.local.toml` whether its database is its own.
@@ -704,17 +757,11 @@ pub(super) async fn guard(job: &StepJob, checkout: &Checkout) -> Result<(), Step
         return Err(tr!(lang, "daemon-worktree-database-env-tracked").into());
     }
     let mut text = env::read(&checkout.root)?.unwrap_or_default();
-    let refused = |found: String| {
-        StepError::Failed(tr!(
-            lang,
-            "daemon-worktree-database-unexpected",
-            found = found
-        ))
-    };
     if let EnvDatabase::Sqlite(value) = parent_database(&text) {
         let value = value.unwrap_or_else(|| "database/database.sqlite".to_owned());
         let file = checkout.root.join(value);
-        let resolved = resolve(&file).ok_or_else(|| refused(file.display().to_string()))?;
+        let resolved =
+            resolve(&file).ok_or_else(|| unexpected(lang, &file.display().to_string()))?;
         text = set_env_values(&text, &[(DATABASE_KEY, &resolved.to_string_lossy())]);
     }
     let found = parent_database(&text).to_string();
@@ -730,9 +777,10 @@ pub(super) async fn guard(job: &StepJob, checkout: &Checkout) -> Result<(), Step
                 port: engine.port,
                 database: &database.name,
             })
-            .ok_or_else(|| refused(found))?,
+            .ok_or_else(|| unexpected(lang, &found))?,
     };
-    guard_database(&text, expected, &checkout.root).map_err(|e| refused(e.found.to_string()))
+    guard_database(&text, expected, &checkout.root)
+        .map_err(|e| unexpected(lang, &e.found.to_string()))
 }
 
 #[cfg(all(test, unix))]

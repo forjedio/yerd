@@ -112,7 +112,10 @@ Elke tool draagt MCP-annotaties (alleen lezen of niet, destructief of niet, en
 of hij het internet op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een
 wijziging toch vraagt.
 
-**Niets wat een agent kan doen, stuurt je data van je machine af.** Proxy-upstreams
+**Op één uitzondering na stuurt niets wat een agent kan doen je data van je machine af.**
+De uitzondering is `add_worktree`: die draait zonder te vragen de Composer- en
+npm-scripts van de branch, zoals het [opzetten van een worktree](./worktrees)
+altijd doet, en een script kan met elke server contact maken. Proxy-upstreams
 zijn beperkt tot deze machine (`localhost`, `127.0.0.0/8`, `::1`), ook al
 accepteert `yerd proxy add` zelf elke host. Een proxyregel die een `.test`-site
 naar een externe server laat wijzen, zou je browser de cookies en tokens van die

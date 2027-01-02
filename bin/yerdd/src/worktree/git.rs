@@ -20,6 +20,17 @@ use crate::state::DaemonState;
 /// not know there, and deletes the directory with the worktree.
 const MARKER: &str = "yerd";
 
+/// Variables that point git at a repository other than the one it runs in.
+pub(super) const REPOSITORY_ENV: [&str; 7] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+];
+
 /// Runs the user's own `git`.
 pub struct RealGit {
     path: UserPath,
@@ -55,10 +66,10 @@ impl RealGit {
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .env_remove("GIT_INDEX_FILE")
             .kill_on_drop(true);
+        for name in REPOSITORY_ENV {
+            cmd.env_remove(name);
+        }
         cmd
     }
 

@@ -19,8 +19,9 @@ use crate::state::DaemonState;
 use crate::tools;
 
 /// Variables no command in a worktree inherits from the daemon, because Laravel
-/// prefers them to `.env`.
-pub(super) const LARAVEL_ENV: [&str; 9] = [
+/// prefers them to `.env`, reads another `.env` for `APP_ENV` and another
+/// cached config for `APP_CONFIG_CACHE`.
+pub(super) const LARAVEL_ENV: [&str; 11] = [
     "DB_DATABASE",
     "DB_URL",
     "DB_HOST",
@@ -30,6 +31,8 @@ pub(super) const LARAVEL_ENV: [&str; 9] = [
     "DB_PASSWORD",
     "DB_SOCKET",
     "DATABASE_URL",
+    "APP_ENV",
+    "APP_CONFIG_CACHE",
 ];
 
 /// The PHP, Composer and `PATH` a worktree's commands run with: the site's own
@@ -234,7 +237,9 @@ fn stored_processes(
 }
 
 /// Copies the main checkout's processes to a worktree that was not adopted,
-/// once. Vite gets a port of its own; everything else waits to be started.
+/// once. Vite gets a port of its own; everything else waits to be started. The
+/// config stays locked from reading the taken ports to saving the new one, so
+/// two worktrees never get the same port.
 pub(super) async fn copy_processes(job: &StepJob, checkout: &Checkout) -> Result<(), StepError> {
     let state = &job.state;
     let lang = state.lang();
@@ -243,29 +248,23 @@ pub(super) async fn copy_processes(job: &StepJob, checkout: &Checkout) -> Result
         return Ok(());
     }
     let parent_root = checkout.parent.document_root().to_string_lossy();
-    let (stored, taken) = {
-        let cfg = state.config.lock().await;
-        let mut taken = crate::services::reserved_ports(&cfg);
-        taken.insert(cfg.lan_setup_port);
-        taken.extend(crate::laravel_app::local_proxy_ports(&cfg));
-        taken.extend(crate::laravel_app::process_ready_ports(&cfg));
-        (
-            stored_processes(&cfg, &checkout.parent, &parent_root),
-            taken,
-        )
-    };
+    let dev_script = package_script(&checkout.root, "dev");
+    let cfg = state.config.lock().await;
+    let mut taken = crate::services::reserved_ports(&cfg);
+    taken.insert(cfg.lan_setup_port);
+    taken.extend(crate::laravel_app::local_proxy_ports(&cfg));
+    taken.extend(crate::laravel_app::process_ready_ports(&cfg));
+    let stored = stored_processes(&cfg, &checkout.parent, &parent_root);
     let port = yerd_core::laravel_app::allocate_port_in(
         VITE_PORT_RANGE,
         &taken,
         crate::laravel_app::port_is_free,
     );
-    let dev_script = package_script(&checkout.root, "dev");
     let copied = worktree_processes(&stored, port, dev_script.as_deref())
         .map_err(|e| StepError::Failed(e.to_string()))?;
     if copied.set.is_empty() {
         return Ok(());
     }
-    let cfg = state.config.lock().await;
     let mut new = cfg.clone();
     let stored = {
         let router = state.router.read().await;

@@ -76,8 +76,8 @@ a las sesiones que empiecen después.
 Quedarse sin tiempo es un resultado normal, no un error: `provisioned` o `ready`
 sigue siendo false, y el agente puede llamar a `wait_worktree`.
 
-`remove_worktree` es la **única herramienta que borra archivos o una base de
-datos**. Rechaza un worktree que Yerd no creó, y los cambios sin confirmar salvo
+`remove_worktree` es la **única herramienta destructiva**: borra la carpeta del
+worktree. Rechaza un worktree que Yerd no creó, y los cambios sin confirmar salvo
 que el agente pase `force`. Conserva la rama, y conserva la base de datos salvo
 que el agente pase `drop_database`. Un archivo SQLite de la carpeta se borra con
 ella.

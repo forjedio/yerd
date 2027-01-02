@@ -154,4 +154,52 @@ describe("useWorktreeJob", () => {
     expect(mocks.jobCancel).toHaveBeenCalledTimes(1);
     expect(mocks.jobCancel).toHaveBeenCalledWith("j1");
   });
+
+  it("can cancel again after the request failed", async () => {
+    mocks.jobStatus.mockResolvedValue(status("running", "Building"));
+    mocks.jobCancel.mockRejectedValueOnce(new IpcError("no reply"));
+    const { job } = mountJob();
+    void job.add(SPEC);
+    await flushPromises();
+    await job.cancel();
+    expect(job.cancelRequested.value).toBe(false);
+    expect(mocks.error).toHaveBeenCalledWith("Couldn't cancel the setup", "no reply");
+    await job.cancel();
+    expect(job.cancelRequested.value).toBe(true);
+    expect(mocks.jobCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps following the job through failed polls", async () => {
+    mocks.jobStatus
+      .mockRejectedValueOnce(new IpcError("no reply"))
+      .mockRejectedValueOnce(new IpcError("no reply"))
+      .mockResolvedValueOnce(status("running", "Building", ["a"]))
+      .mockResolvedValue(status("succeeded", "Done"));
+    const { job } = mountJob();
+    void job.add(SPEC);
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(job.state.value).toBe("running");
+    expect(job.log.value).toEqual(["a"]);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(job.state.value).toBe("succeeded");
+  });
+
+  it("gives up after five failed polls in a row, or at once for an unknown job", async () => {
+    for (const [code, polls] of [
+      ["internal", 5],
+      ["not_found", 1],
+    ] as const) {
+      resetWorktreeJob();
+      mocks.jobStatus.mockReset().mockRejectedValue(new IpcError("gone", code));
+      const { w, job } = mountJob();
+      void job.add(SPEC);
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(job.state.value).toBe("failed");
+      expect(job.error.value).toBe("gone");
+      expect(mocks.jobStatus).toHaveBeenCalledTimes(polls);
+      w.unmount();
+    }
+  });
 });

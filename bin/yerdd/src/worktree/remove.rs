@@ -12,6 +12,7 @@ use yerd_ipc::{ErrorCode, Response, WorktreeDatabaseName, WorktreeDatabaseOutcom
 
 use super::ports::RemoveMode;
 use super::{database, error, git, in_progress, registered, registry_path, served_at, PathClaim};
+use crate::db_clone;
 use crate::mutate::{apply_forget_worktree, purge_site_state};
 use crate::site_processes::Launch;
 use crate::state::DaemonState;
@@ -239,7 +240,7 @@ async fn release_database(
         Ok(listed) => {
             let cfg = state.config.lock().await;
             let droppable = listed.contains(&own.name)
-                && database::is_owned(&cfg, own)
+                && db_clone::is_owned(&cfg, own)
                 && !database::used_by_another(&cfg, key, own);
             (!droppable).then(|| tr!(lang, "daemon-worktree-database-not-owned"))
         }

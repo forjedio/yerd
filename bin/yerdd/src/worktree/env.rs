@@ -1,5 +1,6 @@
 //! The worktree's `.env`.
 
+use std::fs::Permissions;
 use std::path::Path;
 
 use yerd_config::{ProjectFile, PROJECT_FILE_NAME};
@@ -8,6 +9,7 @@ use yerd_core::worktree::names::redis_prefixes;
 use yerd_core::worktree::plan::{render_env_override, EnvOverrideContext};
 use yerd_i18n::tr;
 
+use super::files::Staging;
 use super::ports::{StepError, StepJob};
 use super::{resolves_inside, Checkout};
 
@@ -49,7 +51,12 @@ pub(super) async fn set(
             path = path.display().to_string()
         ));
     }
-    crate::codeigniter_url_sync::replace_file(&path, &new)
+    let replaced = async {
+        let target = std::fs::canonicalize(&path)?;
+        let permissions = std::fs::metadata(&target)?.permissions();
+        write(&target, permissions, &new).await
+    };
+    replaced
         .await
         .map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -100,6 +107,7 @@ pub(super) async fn configure(
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
     create(checkout, &set_env_values(&parent, &pairs))
+        .await
         .map_err(|e| StepError::Failed(format!("{ENV_FILE}: {e}")))
 }
 
@@ -138,15 +146,18 @@ async fn overrides(
 
 /// Creates the worktree's `.env` in one rename, with the permissions of the
 /// main checkout's.
-fn create(checkout: &Checkout, text: &str) -> std::io::Result<()> {
+async fn create(checkout: &Checkout, text: &str) -> std::io::Result<()> {
     let permissions = std::fs::metadata(checkout.repo.join(ENV_FILE))?.permissions();
-    let partial = checkout.root.join(".env.yerd-partial");
-    let written = std::fs::write(&partial, "")
+    write(&checkout.root.join(ENV_FILE), permissions, text).await
+}
+
+/// Writes `target` in one rename, through a [`Staging`] folder.
+async fn write(target: &Path, permissions: Permissions, text: &str) -> std::io::Result<()> {
+    let staging = Staging::beside(target).await?;
+    let partial = staging.path("env");
+    let written = std::fs::write(&partial, text)
         .and_then(|()| std::fs::set_permissions(&partial, permissions))
-        .and_then(|()| std::fs::write(&partial, text))
-        .and_then(|()| std::fs::rename(&partial, checkout.root.join(ENV_FILE)));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&partial);
-    }
+        .and_then(|()| std::fs::rename(&partial, target));
+    let _ = staging.clear().await;
     written
 }

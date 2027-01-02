@@ -75,7 +75,7 @@ fn is_port(s: &str) -> bool {
 pub fn local_url_keys(env: &str, tld: &str) -> Vec<&'static str> {
     URL_ENV_KEYS
         .into_iter()
-        .filter(|key| env_value(env, key).is_some_and(|value| url_host_in_tld(value, tld)))
+        .filter(|key| env_value(env, key).is_some_and(|value| url_host_in_tld(&value, tld)))
         .collect()
 }
 

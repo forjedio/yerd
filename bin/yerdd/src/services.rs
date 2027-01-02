@@ -2537,9 +2537,26 @@ async fn persist_instance(
     .await
 }
 
+/// Whether `next` has `wire` on a version that keeps its databases in another
+/// folder than the version `cfg` has, so none of the recorded ones are there.
+fn moves_to_other_data(cfg: &Config, next: &Config, wire: &str) -> bool {
+    let version = |cfg: &Config| -> Option<ServiceVersion> {
+        let instance = cfg.services.instances.get(wire)?;
+        instance.version.as_ref()?.parse().ok()
+    };
+    let scope = registry().get(wire).map(|def| def.datadir_scope());
+    match (version(cfg), version(next), scope) {
+        (Some(old), Some(new), Some(scope)) if old != new => {
+            svc_version::versions_sharing_datadir(scope, &new, &[old]).is_empty()
+        }
+        _ => false,
+    }
+}
+
 /// Like [`persist_instance`], but `f` also sees the current config and may
 /// refuse with a response; its check and the save happen under one config
 /// lock, so two concurrent calls can never both pass a check on stale state.
+/// Worktree database records are cleared when the new version has its own data.
 async fn try_persist_instance(
     state: &DaemonState,
     wire: &str,
@@ -2557,6 +2574,10 @@ async fn try_persist_instance(
             ..ServiceInstance::default()
         });
     f(&cfg, inst)?;
+    if moves_to_other_data(&cfg, &next, wire) {
+        next.worktree_databases
+            .retain(|record| record.database.service != wire);
+    }
     match save_cfg(&next, state) {
         Response::Ok => {
             *cfg = next;
@@ -3858,6 +3879,46 @@ mod tests {
         assert!(matches!(result, Err(Response::Error { .. })));
         assert_eq!(*state.config.lock().await, before);
         assert!(!state.config_path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_version_with_its_own_data_clears_the_worktree_database_records() {
+        for (wire, from, to, kept) in [
+            ("postgres", "16.4", "17.2", false),
+            ("postgres", "17.2", "17.5", true),
+            ("mysql", "8.4", "9.7", true),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            let owner = crate::db_clone::DatabaseOwner {
+                repo: "/code/shop".to_owned(),
+                branch: "a".to_owned(),
+            };
+            let set = |version: &'static str| {
+                persist_instance(&state, wire, move |inst| {
+                    inst.version = Some(version.to_owned());
+                })
+            };
+            set(from).await.unwrap();
+            for service in [wire, "mariadb"] {
+                crate::db_clone::record(&state, service, "shop_a", &owner, true)
+                    .await
+                    .unwrap();
+            }
+            set(to).await.unwrap();
+            let cfg = state.config.lock().await;
+            let services: Vec<&str> = cfg
+                .worktree_databases
+                .iter()
+                .map(|record| record.database.service.as_str())
+                .collect();
+            let want: &[&str] = if kept {
+                &[wire, "mariadb"]
+            } else {
+                &["mariadb"]
+            };
+            assert_eq!(services, want, "{wire} {from} to {to}");
+        }
     }
 
     fn overrides_of(r: Response) -> BTreeMap<String, String> {

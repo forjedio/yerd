@@ -2577,11 +2577,7 @@ fn inherit_overrides(
         added.insert(WorktreeAddition::Secure);
     }
     if parent.web_subpath() != site.web_subpath() {
-        if let Some(web_root) = parent
-            .web_subpath()
-            .to_str()
-            .filter(|root| !root.is_empty())
-        {
+        if let Some(web_root) = parent.web_subpath().to_str() {
             wanted.web_root = Some(web_root.to_owned());
             added.insert(WorktreeAddition::WebRoot);
         }
@@ -2646,9 +2642,20 @@ pub(crate) fn apply_worktree_processes(
     true
 }
 
+/// Whether `site` has the name Yerd gave the link for `entry`, which follows
+/// from the domain they were registered with.
+fn is_own_link(entry: &WorktreeEntry, site: &Site) -> bool {
+    entry
+        .domain
+        .as_str()
+        .split_once('.')
+        .is_some_and(|(label, parent)| linked_site_name(parent, label) == site.name())
+}
+
 /// Removes the worktree at `path` from the registry and undoes what
 /// [`apply_register_worktree`] added to its site, and nothing else. A link Yerd
-/// made goes with all its settings. Returns the entry and the name of the site
+/// made goes with all its settings, but one the user has since put in its place
+/// under another name stays. Returns the entry and the name of the site
 /// that served it, when there is one.
 pub(crate) fn apply_forget_worktree(
     cfg: &mut Config,
@@ -2661,7 +2668,7 @@ pub(crate) fn apply_forget_worktree(
     let linked = site.filter(|site| site.kind() == SiteKind::Linked);
     if let Some(site) = linked
         .as_ref()
-        .filter(|_| entry.added.contains(&WorktreeAddition::Link))
+        .filter(|site| entry.added.contains(&WorktreeAddition::Link) && is_own_link(&entry, site))
     {
         purge_site_state(cfg, Some(site.name()), path);
         cfg.linked.retain(|other| other.name() != site.name());
@@ -2919,6 +2926,45 @@ mod tests {
         assert_eq!(router.primary_fqdn("shop-feature-a"), "feature-a.shop.test");
 
         forget(&mut cfg, &[], path);
+        assert_eq!(cfg, before);
+    }
+
+    #[test]
+    fn a_link_the_user_made_in_place_of_yerds_is_kept() {
+        let mut cfg = shop_config();
+        let path = "/code/shop/.worktrees/a";
+        register(&mut cfg, &[], path, "a", false);
+        let router = worktree_router(&cfg, &[]);
+        apply_unlink(&mut cfg, &router, "shop-a").unwrap();
+        cfg.linked
+            .push(Site::linked("mine", path, v(8, 4)).unwrap());
+        cfg.response_headers
+            .linked
+            .insert("mine".into(), Vec::new());
+        forget(&mut cfg, &[], path);
+        assert!(cfg.worktrees.is_empty());
+        assert!(cfg.linked.iter().any(|site| site.name() == "mine"));
+        assert!(cfg.response_headers.linked.contains_key("mine"));
+    }
+
+    #[test]
+    fn a_parked_worktree_gets_a_parents_web_root_at_the_project_folder() {
+        let mut cfg = shop_config();
+        cfg.linked.first_mut().unwrap().set_web_subpath("");
+        let parked = [("shop-a", "/code/shop-a")];
+        let mut router_sites = cfg.linked.clone();
+        let mut own = Site::parked("shop-a", "/code/shop-a", v(8, 4)).unwrap();
+        own.set_web_subpath("public");
+        router_sites.push(own);
+        let router = crate::site_domains::build(&cfg, router_sites, Vec::new());
+        let request = WorktreeRequest::default();
+        let worktree = worktree_at("/code/shop-a", "a", &request);
+        let before = cfg.clone();
+        apply_register_worktree(&mut cfg, &router, &worktree).unwrap();
+        cfg.validate().unwrap();
+        let stored = &cfg.overrides["/code/shop-a"];
+        assert_eq!(stored.web_root.as_deref(), Some(""));
+        forget(&mut cfg, &parked, "/code/shop-a");
         assert_eq!(cfg, before);
     }
 

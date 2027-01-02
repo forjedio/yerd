@@ -200,14 +200,16 @@ async function add(): Promise<void> {
   step.value = "form";
 }
 
-/** The worktree's site, once the daemon serves it. */
+/** The worktree's site, once the daemon serves it. A setup is matched by its
+ *  folder, since the branch and the parent's name can change meanwhile. */
 const served = computed(() => {
   const snap = snapshot.value;
   if (!snap) return null;
-  return (
-    props.sites.find((s) => s.worktree?.branch === snap.branch && s.worktree.parent === snap.parent) ??
-    null
-  );
+  const matches = (s: SiteEntry) =>
+    snap.path === undefined
+      ? s.worktree?.branch === snap.branch && s.worktree.parent === snap.parent
+      : s.document_root === snap.path;
+  return props.sites.find(matches) ?? null;
 });
 const domain = computed(() =>
   served.value ? siteHost(served.value, props.tld) : (snapshot.value?.branch ?? ""),

@@ -106,7 +106,10 @@ Every tool is labelled with MCP annotations (read-only or not, destructive or
 not, and whether it reaches the internet), so a client can let reads run without asking while still
 asking before a change.
 
-**Nothing an agent can do sends your data off the machine.** Proxy upstreams are
+**With one exception, nothing an agent can do sends your data off the machine.**
+The exception is `add_worktree`: it runs the Composer and npm scripts of the
+branch without asking, as [setting up a worktree](./worktrees) always does, and
+a script can contact any server. Proxy upstreams are
 restricted to this machine (`localhost`, `127.0.0.0/8`, `::1`), even though
 `yerd proxy add` itself accepts any host. A proxy rule pointing a `.test` site at
 a remote server would make your browser hand that server the site's cookies and

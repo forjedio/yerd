@@ -870,7 +870,7 @@ impl Config {
     /// never resolved under `old`; among legacy spellings of one host, the
     /// already-normal key wins. The result is validated, so a
     /// proxy target that would loop under `new` is refused, and every stored
-    /// domain delta and the Adminer domain must still form a valid FQDN.
+    /// domain delta, the Adminer domain and each worktree's domain must still form a valid FQDN.
     pub fn with_tld(&self, new: &Tld) -> Result<Self, crate::ConfigError> {
         let mut next = self.clone();
         next.tld = new.clone();
@@ -886,7 +886,8 @@ impl Config {
             .chain(next.domains.proxy.values());
         let domains = deltas
             .flat_map(|d| d.added.iter().chain(&d.suppressed).chain(&d.primary))
-            .chain(&next.web_tools.adminer.domain);
+            .chain(&next.web_tools.adminer.domain)
+            .chain(next.worktrees.values().map(|entry| &entry.domain));
         for domain in domains {
             Domain::parse(&domain.to_fqdn(new.as_str()), new.as_str())?;
         }
@@ -1503,6 +1504,33 @@ mod tests {
         );
         let mut c = Config::default();
         c.web_tools.adminer.domain = Some(Domain::parse_subpart(&sub).unwrap());
+        assert!(c.with_tld(&tld("test")).is_ok());
+        assert!(c.with_tld(&tld("internal")).is_err());
+    }
+
+    #[test]
+    fn with_tld_refuses_over_long_worktree_domain() {
+        let domain = format!(
+            "{}.{}.{}.{}",
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(55)
+        );
+        let entry = WorktreeEntry {
+            repo: "/code/shop".to_owned(),
+            branch: "a".to_owned(),
+            domain: Domain::parse_subpart(&domain).unwrap(),
+            created: false,
+            added: BTreeSet::new(),
+            state: WorktreeState::Ready,
+            state_before_missing: None,
+            failure: None,
+            database: None,
+            request: WorktreeRequest::default(),
+        };
+        let mut c = Config::default();
+        c.worktrees.insert("/code/shop-a".to_owned(), entry);
         assert!(c.with_tld(&tld("test")).is_ok());
         assert!(c.with_tld(&tld("internal")).is_err());
     }

@@ -13,9 +13,59 @@ use yerd_i18n::tr;
 use super::ports::{Step, StepError, StepJob};
 use super::{resolve, resolves_inside, Checkout};
 
-/// Copies go to this name first, so a folder under its real name is always
-/// complete.
-const PARTIAL_SUFFIX: &str = ".yerd-partial";
+/// The start of a [`Staging`] folder's name, before its random digits.
+const STAGING_PREFIX: &str = ".yerd-partial-";
+const STAGING_DIGITS: usize = 16;
+
+/// A new, private folder beside a file or folder that is being built, so that
+/// what has its real name is always complete. Its random name is never one
+/// that exists, so nothing the project holds is overwritten or followed.
+pub(super) struct Staging(PathBuf);
+
+impl Staging {
+    /// Creates the folder beside `target`, after deleting any that an
+    /// interrupted run left there.
+    pub(super) async fn beside(target: &Path) -> std::io::Result<Self> {
+        let parent = target.parent().unwrap_or(target);
+        for left in std::fs::read_dir(parent)?.flatten() {
+            let is_folder = left.file_type().is_ok_and(|kind| kind.is_dir());
+            if is_folder && left.file_name().to_str().is_some_and(is_staging_name) {
+                clear(&left.path()).await?;
+            }
+        }
+        let digits: u64 = rand::random();
+        let folder = parent.join(format!("{STAGING_PREFIX}{digits:0STAGING_DIGITS$x}"));
+        create_private_folder(&folder)?;
+        Ok(Self(folder))
+    }
+
+    /// Where to build `name` before it is moved into place.
+    pub(super) fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    /// Deletes the folder and what is still in it. When that fails, the next
+    /// [`Staging::beside`] tries again.
+    pub(super) async fn clear(self) -> std::io::Result<()> {
+        clear(&self.0).await
+    }
+}
+
+fn is_staging_name(name: &str) -> bool {
+    name.strip_prefix(STAGING_PREFIX).is_some_and(|digits| {
+        digits.len() == STAGING_DIGITS && digits.chars().all(|c| c.is_ascii_hexdigit())
+    })
+}
+
+fn create_private_folder(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
 
 pub(super) async fn copy(job: &mut StepJob, checkout: &Checkout) -> Result<(), StepError> {
     seed(
@@ -27,7 +77,7 @@ pub(super) async fn copy(job: &mut StepJob, checkout: &Checkout) -> Result<(), S
     )
     .await?;
     if let Some(manager) = package_manager(&checkout.root) {
-        if let Some(lock) = lockfile(&checkout.root, manager) {
+        if let Some(lock) = shared_lockfile(checkout, manager) {
             seed(
                 job,
                 checkout,
@@ -52,17 +102,35 @@ fn lockfile(root: &Path, manager: PackageManager) -> Option<&'static str> {
     names.into_iter().find(|name| root.join(name).is_file())
 }
 
+/// The lockfile `manager` uses in both checkouts. `None` when it uses a
+/// different one in each.
+fn shared_lockfile(checkout: &Checkout, manager: PackageManager) -> Option<&'static str> {
+    lockfile(&checkout.root, manager)
+        .filter(|lock| lockfile(&checkout.repo, manager) == Some(*lock))
+}
+
 /// Whether the worktree already holds exactly the packages the main checkout
-/// has installed for the same lockfile.
+/// has installed for the same lockfile, going by the manager's own record of
+/// what it installed.
 pub(super) fn has_seeded_packages(checkout: &Checkout, manager: PackageManager) -> bool {
-    lockfile(&checkout.root, manager).is_some_and(|lock| {
-        checkout.root.join(manager.install_marker()).exists() && same_lock(checkout, lock)
+    let marker = manager.install_marker();
+    let installed = |root: &Path| std::fs::read(root.join(marker)).ok();
+    shared_lockfile(checkout, manager).is_some_and(|lock| {
+        matches_installed(checkout, lock, marker)
+            && installed(&checkout.root).is_some()
+            && installed(&checkout.root) == installed(&checkout.repo)
     })
 }
 
-fn same_lock(checkout: &Checkout, lock: &str) -> bool {
-    let parent = std::fs::read(checkout.repo.join(lock)).ok();
-    parent.is_some() && parent == std::fs::read(checkout.root.join(lock)).ok()
+/// Whether what the main checkout has installed matches the worktree's `lock`.
+fn matches_installed(checkout: &Checkout, lock: &str, marker: &str) -> bool {
+    let modified = |path: PathBuf| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    should_seed(
+        std::fs::read(checkout.repo.join(lock)).ok().as_deref(),
+        std::fs::read(checkout.root.join(lock)).ok().as_deref(),
+        modified(checkout.repo.join(lock)),
+        modified(checkout.repo.join(marker)),
+    )
 }
 
 /// Starts the worktree's `folder` from a copy of the main checkout's when what
@@ -75,15 +143,8 @@ async fn seed(
     marker: &str,
     folder: &str,
 ) -> Result<(), StepError> {
-    let modified = |path: PathBuf| std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let target = checkout.root.join(folder);
-    let wanted = should_seed(
-        std::fs::read(checkout.repo.join(lock)).ok().as_deref(),
-        std::fs::read(checkout.root.join(lock)).ok().as_deref(),
-        modified(checkout.repo.join(lock)),
-        modified(checkout.repo.join(marker)),
-    );
-    if !wanted || target.symlink_metadata().is_ok() {
+    if !matches_installed(checkout, lock, marker) || target.symlink_metadata().is_ok() {
         return Ok(());
     }
     match copy_tree(job, &checkout.repo.join(folder), &target).await {
@@ -146,14 +207,25 @@ async fn copy_includes(job: &mut StepJob, checkout: &Checkout) -> Result<(), Ste
     Ok(())
 }
 
-/// Copies the file or folder `source` to `target` through a partial name that
-/// is removed when the copy does not finish.
+/// Copies the file or folder `source` to `target` through a [`Staging`] folder,
+/// which is removed again even when the copy does not finish.
 async fn copy_tree(job: &mut StepJob, source: &Path, target: &Path) -> Result<(), StepError> {
     let failed = |error: std::io::Error| StepError::Failed(error.to_string());
-    let mut name = target.file_name().unwrap_or_default().to_os_string();
-    name.push(PARTIAL_SUFFIX);
-    let partial = target.with_file_name(name);
-    clear(&partial).await.map_err(failed)?;
+    let staging = Staging::beside(target).await.map_err(failed)?;
+    let copied = copy_through(job, source, target, &staging).await;
+    if let Err(e) = staging.clear().await {
+        job.warn(&format!("{}: {e}", target.display())).await;
+    }
+    copied
+}
+
+async fn copy_through(
+    job: &mut StepJob,
+    source: &Path,
+    target: &Path,
+    staging: &Staging,
+) -> Result<(), StepError> {
+    let partial = staging.path("copy");
     let command = yerd_platform::tree_copy_command(source, &partial)
         .map_err(|e| StepError::Failed(e.to_string()))?;
     let step = Step {
@@ -164,25 +236,87 @@ async fn copy_tree(job: &mut StepJob, source: &Path, target: &Path) -> Result<()
         ..Step::default()
     };
     let steps = std::sync::Arc::clone(&job.state.worktrees.steps);
-    let copied = match steps.run(step, job).await {
-        Ok(()) => tokio::fs::rename(&partial, target).await.map_err(failed),
-        Err(e) => Err(e),
-    };
-    if copied.is_err() {
-        if let Err(e) = clear(&partial).await {
-            job.warn(&format!("{}: {e}", partial.display())).await;
-        }
-    }
-    copied
+    steps.run(step, job).await?;
+    tokio::fs::rename(&partial, target)
+        .await
+        .map_err(|e| StepError::Failed(e.to_string()))
 }
 
 async fn clear(path: &Path) -> std::io::Result<()> {
     let Ok(metadata) = path.symlink_metadata() else {
         return Ok(());
     };
-    if metadata.is_dir() {
-        tokio::fs::remove_dir_all(path).await
-    } else {
-        tokio::fs::remove_file(path).await
+    if !metadata.is_dir() {
+        return tokio::fs::remove_file(path).await;
+    }
+    if tokio::fs::remove_dir_all(path).await.is_ok() {
+        return Ok(());
+    }
+    let owned = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        open_folders(&owned);
+        std::fs::remove_dir_all(&owned)
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
+/// Makes every folder under `path` readable and writable by its owner. `cp`
+/// keeps a source folder's mode, so a copy that stopped at an unreadable
+/// folder leaves one that cannot be listed, and so cannot be removed.
+fn open_folders(path: &Path) {
+    let Ok(metadata) = path.symlink_metadata() else {
+        return;
+    };
+    if !metadata.is_dir() {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut permissions = metadata.permissions();
+        permissions.set_mode(permissions.mode() | 0o700);
+        let _ = std::fs::set_permissions(path, permissions);
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        open_folders(&entry.path());
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn staging_deletes_only_folders_it_could_have_left() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let left = root.join(".yerd-partial-0123456789abcdef");
+        let linked = root.join(".yerd-partial-fedcba9876543210");
+        let kept = [
+            root.join(".yerd-partial-mine"),
+            root.join("vendor.yerd-partial"),
+            root.join("outside"),
+        ];
+        for folder in kept.iter().chain([&left]) {
+            std::fs::create_dir(folder).unwrap();
+            std::fs::write(folder.join("a"), "a").unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("outside"), &linked).unwrap();
+
+        let staging = Staging::beside(&root.join("vendor")).await.unwrap();
+        assert!(!left.exists());
+        assert!(linked.symlink_metadata().is_ok());
+        std::fs::write(staging.path("copy"), "b").unwrap();
+        let folder = staging.0.clone();
+        staging.clear().await.unwrap();
+        assert!(!folder.exists());
+        for folder in kept {
+            assert!(folder.join("a").is_file(), "{}", folder.display());
+        }
     }
 }

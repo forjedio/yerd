@@ -78,8 +78,8 @@ gestartete Sitzungen.
 Läuft die Zeit ab, ist das ein normales Ergebnis, kein Fehler: `provisioned` oder
 `ready` ist dann noch false, und der Agent kann `wait_worktree` aufrufen.
 
-`remove_worktree` ist das **einzige Werkzeug, das Dateien oder eine Datenbank
-löscht**. Es lehnt einen Worktree ab, den Yerd nicht angelegt hat, und nicht
+`remove_worktree` ist das **einzige destruktive Werkzeug**: Es löscht den Ordner
+des Worktrees. Es lehnt einen Worktree ab, den Yerd nicht angelegt hat, und nicht
 committete Änderungen, sofern der Agent nicht `force` übergibt. Es behält den
 Branch und behält die Datenbank, sofern der Agent nicht `drop_database` übergibt.
 Eine SQLite-Datei im Ordner wird mit ihm gelöscht.

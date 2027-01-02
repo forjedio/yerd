@@ -970,6 +970,7 @@ pub(crate) fn scan_sites(
     let mut parked: Vec<Site> = Vec::new();
     let mut watch_roots: Vec<PathBuf> = Vec::new();
 
+    let unserved = unserved_worktree_links(cfg);
     let mut found_roots: Vec<(String, PathBuf)> = Vec::new();
     for parked_root in &cfg.parked.paths {
         let entries = match std::fs::read_dir(parked_root) {
@@ -988,6 +989,7 @@ pub(crate) fn scan_sites(
         let mut found: Vec<(String, PathBuf)> = entries
             .flatten()
             .filter_map(|entry| parked_candidate(&entry).map(|folder| (folder, entry.path())))
+            .filter(|(_, path)| !unserved.contains(path.as_path()))
             .collect();
         found.sort();
         found_roots.extend(found);
@@ -1024,7 +1026,6 @@ pub(crate) fn scan_sites(
         }
     }
 
-    let unserved = unserved_worktree_links(cfg);
     let linked = cfg
         .linked
         .iter()
@@ -1041,7 +1042,7 @@ pub(crate) fn scan_sites(
 
 /// The folders of the links Yerd made for worktrees that are `missing` or
 /// still `adding`. The links stay in config with their settings but are not
-/// served.
+/// served, and neither is a parked site for the same folder.
 fn unserved_worktree_links(cfg: &yerd_config::Config) -> HashSet<&std::path::Path> {
     use yerd_core::worktree::{WorktreeAddition, WorktreeState};
     cfg.worktrees
@@ -2012,12 +2013,17 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = make_dirs(tmp.path());
         let php = PhpVersion::new(8, 3);
-        let served = |state, added: &[WorktreeAddition]| {
+        let root = tmp.path().join("code").to_string_lossy().into_owned();
+        let path = format!("{root}/a");
+        std::fs::create_dir_all(&path).unwrap();
+        let served = |state, added: &[WorktreeAddition], parked: bool| {
             let mut cfg = yerd_config::Config::default();
-            cfg.linked
-                .push(Site::linked("shop-a", "/wt/a", php).unwrap());
+            cfg.linked.push(Site::linked("shop-a", &path, php).unwrap());
+            if parked {
+                cfg.parked.paths.insert(root.clone());
+            }
             cfg.worktrees.insert(
-                "/wt/a".to_owned(),
+                path.clone(),
                 yerd_config::WorktreeEntry {
                     repo: "/code/shop".to_owned(),
                     branch: "a".to_owned(),
@@ -2041,7 +2047,10 @@ mod tests {
             (WorktreeState::Ready, &[WorktreeAddition::Link], true),
             (WorktreeState::Missing, &[WorktreeAddition::Domain], true),
         ] {
-            assert_eq!(served(state, added), expected, "{state:?} {added:?}");
+            for parked in [false, true] {
+                let got = served(state, added, parked);
+                assert_eq!(got, expected, "{state:?} {added:?} {parked}");
+            }
         }
     }
 

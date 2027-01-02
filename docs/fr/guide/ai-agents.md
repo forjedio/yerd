@@ -110,7 +110,10 @@ Chaque outil porte des annotations MCP (lecture seule ou non, destructeur ou non
 accès à Internet ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en
 demandant avant une modification.
 
-**Rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.** Les cibles de proxy sont
+**À une exception près, rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.**
+L'exception est `add_worktree` : il exécute sans demander les scripts Composer et
+npm de la branche, comme le fait toujours la [configuration d'un worktree](./worktrees),
+et un script peut contacter n'importe quel serveur. Les cibles de proxy sont
 limitées à cette machine (`localhost`, `127.0.0.0/8`, `::1`), même si
 `yerd proxy add` accepte lui-même n'importe quel hôte. Une règle de proxy faisant pointer un site `.test` vers
 un serveur distant amènerait votre navigateur à remettre à ce serveur les cookies et les

@@ -96,12 +96,14 @@ fn rebuilt(
     )
 }
 
-/// Whether `command` starts Reverb and nothing else.
+/// Whether `command` runs artisan's `reverb:start` and nothing else.
 fn is_reverb(command: &str) -> bool {
+    let words: Vec<&str> = command.split_whitespace().collect();
     !has_shell_syntax(command)
-        && command
-            .split_whitespace()
-            .any(|word| word == "reverb:start")
+        && words.windows(2).any(|pair| {
+            matches!(pair, [script, "reverb:start"]
+                if *script == "artisan" || script.ends_with("/artisan"))
+        })
 }
 
 /// `command` with a fixed port when it is a plain Vite dev server.
@@ -295,6 +297,21 @@ mod tests {
         let got = worktree_processes(&parent, Some(5200), Some("vite")).unwrap();
         assert_eq!(got.manual, ["dev"]);
         assert!(got.skipped.is_empty());
+    }
+
+    #[test]
+    fn is_reverb_table() {
+        for (command, want) in [
+            ("php artisan reverb:start", true),
+            ("php8.4 artisan reverb:start --debug", true),
+            ("./artisan reverb:start", true),
+            ("echo reverb:start", false),
+            ("php artisan queue:work", false),
+            ("php artisan queue:work --name reverb:start", false),
+            ("php artisan reverb:start & npm run dev", false),
+        ] {
+            assert_eq!(is_reverb(command), want, "{command}");
+        }
     }
 
     #[test]
