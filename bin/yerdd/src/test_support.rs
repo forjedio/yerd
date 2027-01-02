@@ -125,6 +125,108 @@ impl yerd_php::Downloader for UrlDl {
     }
 }
 
+/// A `PostgreSQL` whose server is a script, for version changes through the
+/// real install, start and save.
+#[cfg(unix)]
+pub struct FakePostgres {
+    /// The port it is configured on.
+    pub port: u16,
+    marker: PathBuf,
+}
+
+#[cfg(unix)]
+impl FakePostgres {
+    /// Configures the service at `version`, on a free port and not running.
+    pub async fn configure(state: &DaemonState, version: &str) -> Self {
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut cfg = state.config.lock().await;
+        cfg.services.instances.insert(
+            "postgres".to_owned(),
+            yerd_config::ServiceInstance {
+                version: Some(version.to_owned()),
+                port: Some(port),
+                ..Default::default()
+            },
+        );
+        cfg.save(&state.config_path).unwrap();
+        Self {
+            port,
+            marker: state.dirs.data.join("postgres-started"),
+        }
+    }
+
+    /// Whether a server was ever started.
+    pub fn started(&self) -> bool {
+        self.marker.exists()
+    }
+
+    /// Downloads and changes to `version`, whose server runs the shell command
+    /// `on_start` and then answers readiness checks
+    /// until the change is done.
+    pub async fn change_to(
+        &self,
+        state: &DaemonState,
+        version: &str,
+        on_start: &str,
+    ) -> yerd_ipc::Response {
+        let parsed: yerd_services::ServiceVersion = version.parse().unwrap();
+        let datadir = yerd_services::version::datadir(
+            &state.dirs,
+            "postgres",
+            yerd_services::DatadirScope::Major,
+            &parsed,
+        );
+        std::fs::create_dir_all(&datadir).unwrap();
+        std::fs::write(datadir.join("PG_VERSION"), parsed.major()).unwrap();
+
+        let (os, arch) = yerd_services::current_os_arch().unwrap();
+        let listing = format!(
+            r#"{{"schema":1,"services":{{"postgres":{{"versions":[{{"version":"{version}","platforms":["{}"]}}]}}}}}}"#,
+            yerd_services::platform_token(os, arch)
+        );
+        let server = format!(
+            "#!/bin/sh\n{on_start}\ntouch '{}'\nexec sleep 30\n",
+            self.marker.display()
+        );
+        let mut dl = UrlDl::default().with(&yerd_services::listing_url(), &listing);
+        dl.0.insert(
+            yerd_services::artifact_url("postgres", &parsed, os, arch),
+            tar_gz_program("bin/postgres", server.as_bytes()),
+        );
+        let change = crate::services::change_service_version("postgres", version, state, &dl);
+        tokio::select! {
+            response = change => response,
+            () = self.answer() => unreachable!(),
+        }
+    }
+
+    async fn answer(&self) {
+        use tokio::io::AsyncWriteExt as _;
+        while !self.started() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let address = (std::net::Ipv4Addr::LOCALHOST, self.port);
+        let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+        loop {
+            let (mut client, _) = listener.accept().await.unwrap();
+            let _ = client.write_all(b"R").await;
+        }
+    }
+}
+
+/// A `.tar.gz` holding the executable `name`.
+#[cfg(unix)]
+fn tar_gz_program(name: &str, body: &[u8]) -> Vec<u8> {
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut builder = tar::Builder::new(gz);
+    let mut header = tar::Header::new_gnu();
+    header.set_size(body.len() as u64);
+    header.set_mode(0o755);
+    builder.append_data(&mut header, name, body).unwrap();
+    builder.into_inner().unwrap().finish().unwrap()
+}
+
 /// A tempdir-rooted [`PlatformDirs`] for a daemon unit test - five short,
 /// disjoint subdirectories, none of which need to exist on disk beforehand.
 #[must_use]

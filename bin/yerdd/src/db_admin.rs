@@ -68,9 +68,8 @@ pub(crate) async fn list_on(ctx: &DbCtx, state: &DaemonState) -> Response {
 
 /// `create database <svc> <name>`. Holds the database's operation lock, so a
 /// create cannot land while a restore of the same name is running. The new
-/// database is the user's, so a worktree record left under its name is cleared;
-/// when that fails the database is dropped again, so it can never be taken for
-/// one of Yerd's.
+/// database is the user's, so a worktree record left under its name is cleared,
+/// and it is never created while that record could pass it for one of Yerd's.
 pub async fn create(service_id: &str, name: &str, state: &DaemonState) -> Response {
     match prepare(service_id, state).await {
         Ok(ctx) => create_on(&ctx, name, state).await,
@@ -89,24 +88,13 @@ pub(crate) async fn create_on(ctx: &DbCtx, name: &str, state: &DaemonState) -> R
         Ok(g) => g,
         Err(r) => return r,
     };
-    if let Err(r) = run_client(ctx, &database::create_sql(ctx.engine, name)).await {
+    if let Err(r) = crate::db_clone::create_unowned(ctx, name, state).await {
         return r;
     }
-    let Err(message) = crate::db_clone::forget_database(state, &ctx.service_id, name).await else {
-        return Response::Ok;
-    };
-    if let Err(r) = run_client(ctx, &database::drop_sql(ctx.engine, name)).await {
-        tracing::warn!(
-            service = %ctx.service_id,
-            database = %name,
-            error = %error_message(r),
-            "couldn't drop a new database whose old worktree record could not be cleared"
-        );
+    if let Err(error) = crate::db_clone::forget_database(state, &ctx.service_id, name).await {
+        tracing::warn!(error = %error, "couldn't clear a worktree database record");
     }
-    Response::Error {
-        code: ErrorCode::Internal,
-        message,
-    }
+    Response::Ok
 }
 
 /// `drop database <svc> <name>` - refuses system databases. Also clears the
@@ -812,7 +800,8 @@ fn file_type(path: &Path) -> Option<std::fs::FileType> {
 
 /// The databases with a restore, import or snapshot create in flight, keyed by
 /// (service id, database name), so two such operations never overlap on one
-/// database. A conflicting request is refused at once rather than queued.
+/// database. A conflicting request is refused at once rather than queued. An
+/// empty name stands for the whole service.
 #[derive(Debug, Default)]
 pub struct DbOpLocks {
     held: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
@@ -824,7 +813,7 @@ impl DbOpLocks {
     pub fn try_acquire(&self, service: &str, db: &str) -> Option<DbOpGuard> {
         let key = (service.to_owned(), db.to_owned());
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if !held.insert(key.clone()) {
+        if held.contains(&(service.to_owned(), String::new())) || !held.insert(key.clone()) {
             return None;
         }
         Some(DbOpGuard {
@@ -832,9 +821,24 @@ impl DbOpLocks {
             key,
         })
     }
+
+    /// Claim every database of `service`, or `None` when an operation holds any
+    /// of them. Until the guard is dropped, no operation on one can start.
+    pub fn try_acquire_service(&self, service: &str) -> Option<DbOpGuard> {
+        let key = (service.to_owned(), String::new());
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.iter().any(|(held, _)| held == service) {
+            return None;
+        }
+        held.insert(key.clone());
+        Some(DbOpGuard {
+            held: self.held.clone(),
+            key,
+        })
+    }
 }
 
-/// A claim on one database from [`DbOpLocks::try_acquire`], released on drop.
+/// A claim from [`DbOpLocks`], released on drop.
 #[derive(Debug)]
 pub struct DbOpGuard {
     held: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
@@ -2763,6 +2767,20 @@ pub(crate) mod tests {
         let other_service = locks.try_acquire("postgres", "app");
         assert!(other_service.is_some());
         std::mem::drop(first);
+        assert!(locks.try_acquire("mysql", "app").is_some());
+    }
+
+    #[test]
+    fn a_service_claim_excludes_its_databases_and_no_others() {
+        let locks = DbOpLocks::default();
+        let database = locks.try_acquire("mysql", "app").unwrap();
+        assert!(locks.try_acquire_service("mysql").is_none());
+        std::mem::drop(database);
+        let service = locks.try_acquire_service("mysql").unwrap();
+        assert!(locks.try_acquire_service("mysql").is_none());
+        assert!(locks.try_acquire("mysql", "app").is_none());
+        assert!(locks.try_acquire("postgres", "app").is_some());
+        std::mem::drop(service);
         assert!(locks.try_acquire("mysql", "app").is_some());
     }
 

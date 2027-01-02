@@ -364,3 +364,25 @@ async fn export_keeps_the_flag_and_the_committed_name_and_domains() {
         "{text}"
     );
 }
+
+#[tokio::test]
+async fn a_reset_after_a_change_of_engine_data_never_drops() {
+    let world = World::new().await;
+    let postgres = world.use_postgres().await;
+    let path = world.add("a", Some(WorktreeDbMode::Empty)).await;
+    assert!(world.databases.has("postgres", "shop_a"));
+
+    let changed = postgres.change_to(&world.state, "17.2", "true").await;
+    assert!(matches!(changed, Response::Ok), "{changed:?}");
+    switched(&world, &path, WorktreeDbMode::Reset).await;
+
+    let calls = world.databases.calls();
+    assert!(
+        !calls.iter().any(|call| call.starts_with("drop")),
+        "{calls:?}"
+    );
+    assert!(world.databases.has("postgres", "shop_a"));
+    let entry = world.entry(&path).await.unwrap();
+    assert_ne!(entry.database.unwrap().name, "shop_a");
+    crate::services::stop_service("postgres", &world.state).await;
+}

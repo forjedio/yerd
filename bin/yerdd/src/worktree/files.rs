@@ -16,27 +16,36 @@ use super::{resolve, resolves_inside, Checkout};
 /// The start of a [`Staging`] folder's name, before its random digits.
 const STAGING_PREFIX: &str = ".yerd-partial-";
 const STAGING_DIGITS: usize = 16;
+/// How many random names to try before giving up.
+const STAGING_ATTEMPTS: usize = 8;
 
 /// A new, private folder beside a file or folder that is being built, so that
-/// what has its real name is always complete. Its random name is never one
-/// that exists, so nothing the project holds is overwritten or followed.
+/// what has its real name is always complete. It never takes a name that
+/// exists, so nothing the project holds is overwritten, followed or deleted.
 pub(super) struct Staging(PathBuf);
 
 impl Staging {
-    /// Creates the folder beside `target`, after deleting any that an
-    /// interrupted run left there.
-    pub(super) async fn beside(target: &Path) -> std::io::Result<Self> {
-        let parent = target.parent().unwrap_or(target);
-        for left in std::fs::read_dir(parent)?.flatten() {
-            let is_folder = left.file_type().is_ok_and(|kind| kind.is_dir());
-            if is_folder && left.file_name().to_str().is_some_and(is_staging_name) {
-                clear(&left.path()).await?;
+    /// Creates the folder beside `target`. A folder an interrupted run left
+    /// there is kept, since its name does not prove that Yerd made it.
+    pub(super) fn beside(target: &Path) -> std::io::Result<Self> {
+        Self::create_in(target.parent().unwrap_or(target), rand::random)
+    }
+
+    /// Creates a folder in `parent` named after the first of `numbers` that is
+    /// not taken.
+    fn create_in(parent: &Path, mut numbers: impl FnMut() -> u64) -> std::io::Result<Self> {
+        let mut attempt = || {
+            let digits = numbers();
+            let folder = parent.join(format!("{STAGING_PREFIX}{digits:0STAGING_DIGITS$x}"));
+            create_private_folder(&folder).map(|()| Self(folder))
+        };
+        for _ in 1..STAGING_ATTEMPTS {
+            match attempt() {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                created => return created,
             }
         }
-        let digits: u64 = rand::random();
-        let folder = parent.join(format!("{STAGING_PREFIX}{digits:0STAGING_DIGITS$x}"));
-        create_private_folder(&folder)?;
-        Ok(Self(folder))
+        attempt()
     }
 
     /// Where to build `name` before it is moved into place.
@@ -44,17 +53,10 @@ impl Staging {
         self.0.join(name)
     }
 
-    /// Deletes the folder and what is still in it. When that fails, the next
-    /// [`Staging::beside`] tries again.
+    /// Deletes the folder and what is still in it.
     pub(super) async fn clear(self) -> std::io::Result<()> {
         clear(&self.0).await
     }
-}
-
-fn is_staging_name(name: &str) -> bool {
-    name.strip_prefix(STAGING_PREFIX).is_some_and(|digits| {
-        digits.len() == STAGING_DIGITS && digits.chars().all(|c| c.is_ascii_hexdigit())
-    })
 }
 
 fn create_private_folder(path: &Path) -> std::io::Result<()> {
@@ -211,7 +213,7 @@ async fn copy_includes(job: &mut StepJob, checkout: &Checkout) -> Result<(), Ste
 /// which is removed again even when the copy does not finish.
 async fn copy_tree(job: &mut StepJob, source: &Path, target: &Path) -> Result<(), StepError> {
     let failed = |error: std::io::Error| StepError::Failed(error.to_string());
-    let staging = Staging::beside(target).await.map_err(failed)?;
+    let staging = Staging::beside(target).map_err(failed)?;
     let copied = copy_through(job, source, target, &staging).await;
     if let Err(e) = staging.clear().await {
         job.warn(&format!("{}: {e}", target.display())).await;
@@ -292,31 +294,28 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn staging_deletes_only_folders_it_could_have_left() {
+    async fn staging_deletes_only_the_folder_it_created() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let left = root.join(".yerd-partial-0123456789abcdef");
+        let taken = root.join(".yerd-partial-0123456789abcdef");
         let linked = root.join(".yerd-partial-fedcba9876543210");
-        let kept = [
-            root.join(".yerd-partial-mine"),
-            root.join("vendor.yerd-partial"),
-            root.join("outside"),
-        ];
-        for folder in kept.iter().chain([&left]) {
-            std::fs::create_dir(folder).unwrap();
-            std::fs::write(folder.join("a"), "a").unwrap();
-        }
-        std::os::unix::fs::symlink(root.join("outside"), &linked).unwrap();
+        std::fs::create_dir(&taken).unwrap();
+        std::fs::write(taken.join("a"), "a").unwrap();
+        std::os::unix::fs::symlink(&taken, &linked).unwrap();
 
-        let staging = Staging::beside(&root.join("vendor")).await.unwrap();
-        assert!(!left.exists());
-        assert!(linked.symlink_metadata().is_ok());
+        let staging = Staging::beside(&root.join("vendor")).unwrap();
         std::fs::write(staging.path("copy"), "b").unwrap();
         let folder = staging.0.clone();
         staging.clear().await.unwrap();
         assert!(!folder.exists());
-        for folder in kept {
-            assert!(folder.join("a").is_file(), "{}", folder.display());
-        }
+
+        let mut numbers = [0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210, 7].into_iter();
+        let staging = Staging::create_in(root, || numbers.next().unwrap()).unwrap();
+        assert_eq!(staging.0, root.join(".yerd-partial-0000000000000007"));
+        staging.clear().await.unwrap();
+
+        assert!(Staging::create_in(root, || 0x0123_4567_89ab_cdef).is_err());
+        assert!(taken.join("a").is_file());
+        assert!(linked.symlink_metadata().is_ok());
     }
 }

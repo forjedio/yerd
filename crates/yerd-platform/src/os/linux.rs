@@ -1292,7 +1292,7 @@ impl LocaleSource for LinuxLocaleSource {
 #[allow(clippy::unnecessary_wraps)]
 pub fn tree_copy_command(source: &Path, target: &Path) -> Result<TreeCopyCommand, PlatformError> {
     Ok(TreeCopyCommand::new(
-        "cp",
+        "/bin/cp",
         &["-a", "--reflink=auto"],
         source,
         target,

@@ -674,7 +674,7 @@ async fn copy_sqlite(source: &Path, target: &Path) -> std::io::Result<()> {
     if let Some(folder) = target.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let staging = Staging::beside(target).await?;
+    let staging = Staging::beside(target)?;
     let copied = copy_sqlite_through(source, target, &staging);
     let _ = staging.clear().await;
     copied

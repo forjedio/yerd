@@ -569,6 +569,9 @@ pub async fn install_service(
 /// to the service's sidecar config on every start. The persist closure never
 /// touches it: a start reports where the instance runs, it does not restate what
 /// the user configured.
+///
+/// Worktree database records are cleared before the start when `version` keeps
+/// its databases in another folder (see [`leave_old_data`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_and_persist(
     state: &DaemonState,
@@ -581,6 +584,10 @@ pub(crate) async fn ensure_and_persist(
     cwd: Option<PathBuf>,
     overrides: BTreeMap<String, String>,
 ) -> Result<(), Response> {
+    let _leaving = match &version {
+        Some(version) => leave_old_data(state, &**def, version).await?,
+        None => None,
+    };
     {
         let mut mgr = state.service_manager.lock().await;
         mgr.ensure(
@@ -624,7 +631,63 @@ fn record_started(
     inst.site = site;
 }
 
+/// Clears the worktree database records of `def` before it starts on `new`, when
+/// that version keeps its databases in another folder than the one in use. From
+/// then on a database there is never taken for one of Yerd's, even if the start
+/// or a later save fails. Fails, and the engine must then be left as it is, when
+/// the records cannot be cleared or a database operation is running. No other
+/// can start while the returned guard is held.
+async fn leave_old_data(
+    state: &DaemonState,
+    def: &dyn ServiceDefinition,
+    new: &ServiceVersion,
+) -> Result<Option<crate::db_admin::DbOpGuard>, Response> {
+    if def.as_database().is_none() {
+        return Ok(None);
+    }
+    let running = {
+        let mut mgr = state.service_manager.lock().await;
+        let mut snapshots = mgr.snapshots().into_iter();
+        snapshots
+            .find(|s| s.service == def.id() && s.state == MgrRunState::Running)
+            .and_then(|s| s.version)
+    };
+    let configured = {
+        let cfg = state.config.lock().await;
+        let inst = cfg.services.instances.get(def.id());
+        inst.and_then(|i| i.version.as_ref()?.parse().ok())
+    };
+    let others = || {
+        installed_versions(def.id(), &state.dirs)
+            .into_iter()
+            .rfind(|v| v != new)
+    };
+    let Some(current) = running.or(configured).or_else(others) else {
+        return Ok(None);
+    };
+    if shares_data(def.datadir_scope(), &current, new) {
+        return Ok(None);
+    }
+    let guard = state.db_ops.try_acquire_service(def.id()).ok_or_else(|| {
+        err(
+            ErrorCode::AlreadyExists,
+            &tr!(state.lang(), "daemon-db-busy", name = def.display_name()),
+        )
+    })?;
+    crate::db_clone::forget_service(state, def.id())
+        .await
+        .map_err(|message| err(ErrorCode::Internal, &message))?;
+    Ok(Some(guard))
+}
+
+/// Whether two versions of an engine keep their databases in the same folder.
+fn shares_data(scope: yerd_services::DatadirScope, a: &ServiceVersion, b: &ServiceVersion) -> bool {
+    a == b || !svc_version::versions_sharing_datadir(scope, a, std::slice::from_ref(b)).is_empty()
+}
+
 /// `change-version <svc> <new>` - switch a versioned engine's installed version.
+/// When the new one keeps its databases in another folder, the worktree database
+/// records are cleared before it starts, and stay cleared if it then fails to.
 pub async fn change_service_version(
     service_id: &str,
     version: &str,
@@ -673,6 +736,10 @@ pub async fn change_service_version(
             secondary_port_of(&*def, inst),
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
+    };
+    let _leaving = match leave_old_data(state, &*def, &new_version).await {
+        Ok(guard) => guard,
+        Err(resp) => return resp,
     };
     let outcome = {
         let mut mgr = state.service_manager.lock().await;
@@ -1226,7 +1293,9 @@ pub async fn uninstall_service(
         Ok(retained) => {
             after_uninstall(&*def, retained, purge, &state.dirs);
             if last || purge {
-                crate::db_clone::forget_service(state, def.id()).await;
+                if let Err(error) = crate::db_clone::forget_service(state, def.id()).await {
+                    crate::db_clone::warn_kept(&error);
+                }
             }
             if last && forget_instance(&*def, state).await && purge {
                 if let Err(e) = service_install::remove_service_leftovers(def.id(), &state.dirs) {
@@ -2546,9 +2615,7 @@ fn moves_to_other_data(cfg: &Config, next: &Config, wire: &str) -> bool {
     };
     let scope = registry().get(wire).map(|def| def.datadir_scope());
     match (version(cfg), version(next), scope) {
-        (Some(old), Some(new), Some(scope)) if old != new => {
-            svc_version::versions_sharing_datadir(scope, &new, &[old]).is_empty()
-        }
+        (Some(old), Some(new), Some(scope)) => !shares_data(scope, &old, &new),
         _ => false,
     }
 }
@@ -2844,6 +2911,8 @@ mod tests {
     use super::*;
     use yerd_platform::PlatformDirs;
 
+    #[cfg(unix)]
+    use crate::test_support::FakePostgres;
     use crate::test_support::{dirs_in, seed_macos_service_files, state_in};
 
     fn shared(dl: impl Downloader) -> Arc<dyn Downloader> {
@@ -3919,6 +3988,85 @@ mod tests {
             };
             assert_eq!(services, want, "{wire} {from} to {to}");
         }
+    }
+
+    /// A `PostgreSQL` 16.4 with the complete record `shop_a`.
+    #[cfg(unix)]
+    async fn postgres_with_a_record(state: &DaemonState) -> FakePostgres {
+        let postgres = FakePostgres::configure(state, "16.4").await;
+        let owner = crate::db_clone::DatabaseOwner {
+            repo: "/code/shop".to_owned(),
+            branch: "a".to_owned(),
+        };
+        crate::db_clone::record(state, "postgres", "shop_a", &owner, true)
+            .await
+            .unwrap();
+        postgres
+    }
+
+    #[cfg(unix)]
+    async fn records(state: &DaemonState) -> usize {
+        state.config.lock().await.worktree_databases.len()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn records_are_cleared_before_an_engine_starts_on_other_data() {
+        for (to, kept) in [("16.9", 1), ("17.2", 0)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            let postgres = postgres_with_a_record(&state).await;
+            let busy = state.db_ops.try_acquire("postgres", "other").unwrap();
+            if kept == 0 {
+                let (code, message) = err_parts(postgres.change_to(&state, to, "true").await);
+                assert_eq!(code, ErrorCode::AlreadyExists, "{message}");
+                assert!(!postgres.started());
+                assert_eq!(records(&state).await, 1);
+                drop(busy);
+            }
+            let changed = postgres.change_to(&state, to, "true").await;
+            assert!(matches!(changed, Response::Ok), "{changed:?}");
+            assert!(postgres.started());
+            assert_eq!(records(&state).await, kept, "{to}");
+            assert_eq!(entry(&state, "postgres").await.version.as_deref(), Some(to));
+            stop_service("postgres", &state).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_engine_never_starts_on_other_data_while_records_cannot_be_cleared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let postgres = postgres_with_a_record(&state).await;
+        install_fake(&state.dirs, "postgres", "17.2");
+        std::fs::remove_file(&state.config_path).unwrap();
+        std::fs::create_dir_all(state.config_path.join("blocked")).unwrap();
+
+        let started = start_service_at("postgres", Some("17.2"), &state).await;
+        assert!(matches!(started, Response::Error { .. }), "{started:?}");
+        let changed = postgres.change_to(&state, "17.2", "true").await;
+        assert!(matches!(changed, Response::Error { .. }), "{changed:?}");
+        assert!(!postgres.started());
+        assert!(state.service_manager.lock().await.snapshots().is_empty());
+        assert_eq!(records(&state).await, 1);
+        let version = entry(&state, "postgres").await.version;
+        assert_eq!(version.as_deref(), Some("16.4"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_version_that_runs_but_cannot_be_saved_leaves_no_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let postgres = postgres_with_a_record(&state).await;
+        let config = state.config_path.display();
+        let block = format!("rm -f '{config}'; mkdir -p '{config}/blocked'");
+        let changed = postgres.change_to(&state, "17.2", &block).await;
+        assert!(matches!(changed, Response::Error { .. }), "{changed:?}");
+        assert!(runs_version(&state, "postgres", &ver("17.2")).await);
+        assert_eq!(records(&state).await, 0);
+        stop_service("postgres", &state).await;
     }
 
     fn overrides_of(r: Response) -> BTreeMap<String, String> {

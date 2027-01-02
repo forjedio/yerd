@@ -17,7 +17,7 @@ use crate::PlatformError;
 /// A program and its arguments, ready to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeCopyCommand {
-    /// The program's path or name.
+    /// The program's absolute path.
     pub program: &'static str,
     /// Its arguments.
     pub args: Vec<OsString>,

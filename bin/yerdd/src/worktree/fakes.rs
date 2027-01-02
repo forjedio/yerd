@@ -17,7 +17,7 @@ use super::ports::{Databases, ProcessSteps, Step, StepError, StepJob, StepRunner
 use super::{git::RealGit, provision, UserPath, WorktreeManager};
 use crate::db_clone::{self, DatabaseOwner};
 use crate::state::DaemonState;
-use crate::test_support::{fake_php, state_in};
+use crate::test_support::{fake_php, state_in, FakePostgres};
 
 /// What a scripted step does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,6 +350,17 @@ impl World {
             })
             .await;
         world
+    }
+
+    /// Moves the project to a `PostgreSQL` 16 that has the database `shop`.
+    pub async fn use_postgres(&self) -> FakePostgres {
+        let postgres = FakePostgres::configure(&self.state, "16.4").await;
+        self.databases.insert("postgres", "shop");
+        let env = SHOP_ENV
+            .replace("mysql", "pgsql")
+            .replace("3306", &postgres.port.to_string());
+        write(&self.repo.join(".env"), &env);
+        postgres
     }
 
     /// Changes the config the way a request would.

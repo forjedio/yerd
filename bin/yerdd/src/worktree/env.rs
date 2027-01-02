@@ -153,7 +153,7 @@ async fn create(checkout: &Checkout, text: &str) -> std::io::Result<()> {
 
 /// Writes `target` in one rename, through a [`Staging`] folder.
 async fn write(target: &Path, permissions: Permissions, text: &str) -> std::io::Result<()> {
-    let staging = Staging::beside(target).await?;
+    let staging = Staging::beside(target)?;
     let partial = staging.path("env");
     let written = std::fs::write(&partial, text)
         .and_then(|()| std::fs::set_permissions(&partial, permissions))

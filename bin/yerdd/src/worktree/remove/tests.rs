@@ -304,3 +304,19 @@ async fn removing_during_the_add_waits_for_its_rollback() {
     assert!(world.entry(&path).await.is_none());
     assert_eq!(world.wait(&job).await.0, JobState::Cancelled);
 }
+
+#[tokio::test]
+async fn removal_after_a_change_of_engine_data_keeps_the_same_name() {
+    let world = World::new().await;
+    let postgres = world.use_postgres().await;
+    let path = world.add("a", Some(WorktreeDbMode::Empty)).await;
+
+    let changed = postgres.change_to(&world.state, "17.2", "true").await;
+    assert!(matches!(changed, Response::Ok), "{changed:?}");
+    let (database, warnings) = removed(remove(&path, false, true, &world.state).await);
+
+    assert!(matches!(database, WorktreeDatabaseOutcome::Kept { .. }));
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(world.databases.has("postgres", "shop_a"));
+    crate::services::stop_service("postgres", &world.state).await;
+}

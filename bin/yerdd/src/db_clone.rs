@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use tokio::sync::watch;
 use yerd_config::{Config, WorktreeDatabase, WorktreeDatabaseRef};
 use yerd_i18n::tr;
-use yerd_ipc::Response;
+use yerd_ipc::{ErrorCode, Response};
 use yerd_services::database::{self, SqlFileFormat};
 use yerd_services::ServiceRegistry;
 
@@ -125,6 +125,57 @@ pub(crate) fn is_owned(cfg: &Config, database: &WorktreeDatabaseRef) -> bool {
         .any(|record| record.complete && record.database == *database)
 }
 
+/// Runs `CREATE DATABASE` for `name`, whose operation lock the caller holds,
+/// with any older record of that name marked incomplete first, so whatever
+/// fails from here on, that record never makes the new database Yerd's to drop.
+/// Nothing is created when that mark cannot be saved. It is taken back only when
+/// the engine says the database was there all along.
+pub(crate) async fn create_unowned(
+    ctx: &DbCtx,
+    name: &str,
+    state: &DaemonState,
+) -> Result<(), Response> {
+    let database = WorktreeDatabaseRef {
+        service: ctx.service_id.clone(),
+        name: name.to_owned(),
+    };
+    let marked = set_complete(state, &database, false)
+        .await
+        .map_err(crate::db_admin::internal)?;
+    let created = run_client(ctx, &database::create_sql(ctx.engine, name)).await;
+    let existed = matches!(
+        &created,
+        Err(Response::Error {
+            code: ErrorCode::AlreadyExists,
+            ..
+        })
+    );
+    if marked && existed {
+        if let Err(error) = set_complete(state, &database, true).await {
+            tracing::warn!(error = %error, "couldn't restore a worktree database record");
+        }
+    }
+    created.map(drop)
+}
+
+/// Sets whether the record of `database` counts as complete. Returns whether
+/// that changed one.
+async fn set_complete(
+    state: &DaemonState,
+    database: &WorktreeDatabaseRef,
+    complete: bool,
+) -> Result<bool, String> {
+    let mut changed = false;
+    edit_records(state, |records| {
+        for record in records.iter_mut().filter(|r| r.database == *database) {
+            changed |= record.complete != complete;
+            record.complete = complete;
+        }
+    })
+    .await?;
+    Ok(changed)
+}
+
 /// Creates the empty database `name` and records it. Fails, recording nothing,
 /// when it exists.
 async fn create_owned(
@@ -135,7 +186,7 @@ async fn create_owned(
 ) -> Result<(), String> {
     database::validate_db_name(name).map_err(|e| e.to_string())?;
     let _guard = lock_db(state, ctx, name).map_err(error_message)?;
-    run_client(ctx, &database::create_sql(ctx.engine, name))
+    create_unowned(ctx, name, state)
         .await
         .map_err(error_message)?;
     if let Err(message) = record(state, &ctx.service_id, name, owner, true).await {
@@ -162,7 +213,7 @@ pub(crate) async fn clone_database(
     if *cancel.borrow() {
         return Err(StepError::Cancelled);
     }
-    run_client(ctx, &database::create_sql(ctx.engine, target))
+    create_unowned(ctx, target, state)
         .await
         .map_err(error_message)?;
     let filled = async {
@@ -276,11 +327,9 @@ pub(crate) async fn forget_unlisted(state: &DaemonState, service: &str, listed: 
     }
 }
 
-/// Clears every record on `service`.
-pub(crate) async fn forget_service(state: &DaemonState, service: &str) {
-    if let Err(error) = forget_where(state, |database| database.service == service).await {
-        warn_kept(&error);
-    }
+/// Clears every record on `service`. On an error they are all still there.
+pub(crate) async fn forget_service(state: &DaemonState, service: &str) -> Result<(), String> {
+    forget_where(state, |database| database.service == service).await
 }
 
 async fn forget_where(
@@ -293,7 +342,7 @@ async fn forget_where(
     .await
 }
 
-fn warn_kept(error: &str) {
+pub(crate) fn warn_kept(error: &str) {
     tracing::warn!(error = %error, "couldn't clear a worktree database record");
 }
 
@@ -483,7 +532,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_create_that_cannot_clear_an_old_record_is_undone() {
+    async fn nothing_is_created_while_an_old_record_cannot_be_marked() {
         let f = Fixture::new(EXISTS, DUMP_OK);
         f.client("true", "true");
         record(&f.state, "mysql", "shop_a", &owner(), true)
@@ -492,7 +541,62 @@ mod tests {
         block_saves(&f);
         let response = create_on(&f.ctx, "shop_a", &f.state).await;
         assert!(matches!(response, Response::Error { .. }), "{response:?}");
-        assert_eq!(calls(f.tmp.path()), ["create", "drop"]);
+        let created = create_owned(&f.ctx, "shop_a", &owner(), &f.state).await;
+        assert!(created.is_err());
+        assert!(f.clone(&mut watch::channel(false).1).await.is_err());
+        assert!(calls(f.tmp.path()).is_empty());
+    }
+
+    /// Saving fails from the moment the engine has created the database, and so
+    /// does dropping it again.
+    #[tokio::test]
+    async fn a_failed_save_and_a_failed_drop_leave_a_new_database_unowned() {
+        for users in [true, false] {
+            let f = Fixture::new(EXISTS, DUMP_OK);
+            let config = f.state.config_path.display().to_string();
+            write_script(
+                &f.tmp.path().join("bin/fake-client"),
+                &format!(
+                    "case \"$*\" in\n*DROP*) echo drop >> '{calls}'; echo refused >&2; exit 1;;\n\
+                     *CREATE*) echo create >> '{calls}'; rm -f '{config}'; mkdir -p '{config}/blocked';;\nesac",
+                    calls = f.tmp.path().join("calls").display()
+                ),
+            );
+            record(&f.state, "mysql", "shop_a", &owner(), true)
+                .await
+                .unwrap();
+            if users {
+                let response = create_on(&f.ctx, "shop_a", &f.state).await;
+                assert!(matches!(response, Response::Ok), "{response:?}");
+                assert_eq!(calls(f.tmp.path()), ["create"]);
+            } else {
+                let created = create_owned(&f.ctx, "shop_a", &owner(), &f.state).await;
+                assert!(created.is_err());
+                assert_eq!(calls(f.tmp.path()), ["create", "drop"]);
+            }
+            let before = calls(f.tmp.path());
+            assert!(drop_owned(&f.ctx, "shop_a", &f.state).await.is_err());
+            assert_eq!(calls(f.tmp.path()), before);
+            let cfg = f.state.config.lock().await;
+            assert!(cfg.worktree_databases.iter().all(|r| !r.complete));
+        }
+    }
+
+    #[tokio::test]
+    async fn only_an_existing_database_keeps_its_record_when_a_create_fails() {
+        for (stderr, kept) in [
+            ("ERROR 1007: database exists", true),
+            ("ERROR 2013: Lost connection", false),
+        ] {
+            let f = Fixture::new(EXISTS, DUMP_OK);
+            f.client(&format!("echo '{stderr}' >&2; exit 1"), "true");
+            record(&f.state, "mysql", "shop_a", &owner(), true)
+                .await
+                .unwrap();
+            let response = create_on(&f.ctx, "shop_a", &f.state).await;
+            assert!(matches!(response, Response::Error { .. }), "{response:?}");
+            assert_eq!(f.records().await, [("shop_a".to_owned(), kept)], "{stderr}");
+        }
     }
 
     #[tokio::test]
