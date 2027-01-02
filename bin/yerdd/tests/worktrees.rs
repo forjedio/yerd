@@ -485,8 +485,7 @@ async fn a_deleted_folder_is_unserved_until_it_is_back() {
 
     let aside = path.with_file_name("aside");
     std::fs::rename(&path, &aside).unwrap();
-    sweep(&daemon.state).await;
-    assert_eq!(daemon.state_of(&path).await, Some(WorktreeState::Missing));
+    daemon.reaches(&path, WorktreeState::Missing).await;
     assert_eq!(daemon.serves("a.shop.test").await, None);
     let listed = &daemon.worktrees(None).await[0];
     assert_eq!(listed.site, None);
@@ -568,8 +567,7 @@ async fn a_relative_path_worktree_keeps_its_settings_while_missing() {
     let linked = daemon.state.config.lock().await.linked.clone();
 
     std::fs::remove_dir_all(&path).unwrap();
-    sweep(&daemon.state).await;
-    assert_eq!(daemon.state_of(&path).await, Some(WorktreeState::Missing));
+    daemon.reaches(&path, WorktreeState::Missing).await;
     let cfg = daemon.state.config.lock().await;
     assert_eq!(cfg.linked, linked);
     assert!(cfg.domains.linked.contains_key("shop-a"));
@@ -612,8 +610,7 @@ async fn nothing_changes_while_git_cannot_list() {
     assert!(daemon.serves("a.shop.test").await.is_some());
 
     std::fs::rename(&aside, &git_dir).unwrap();
-    sweep(&daemon.state).await;
-    assert_eq!(daemon.state_of(&path).await, Some(WorktreeState::Missing));
+    daemon.reaches(&path, WorktreeState::Missing).await;
     daemon.stop().await;
 }
 
