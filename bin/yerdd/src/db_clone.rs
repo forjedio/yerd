@@ -219,7 +219,7 @@ pub(crate) async fn clone_database(
     let filled = async {
         record(state, &ctx.service_id, target, owner, false).await?;
         tokio::select! {
-            loaded = load(ctx, source, target) => loaded.map_err(StepError::Failed)?,
+            loaded = load(ctx, source, target, state) => loaded.map_err(StepError::Failed)?,
             () = cancelled(cancel) => return Err(StepError::Cancelled),
         }
         record(state, &ctx.service_id, target, owner, true).await?;
@@ -238,7 +238,7 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
     }
 }
 
-async fn load(ctx: &DbCtx, source: &str, target: &str) -> Result<(), String> {
+async fn load(ctx: &DbCtx, source: &str, target: &str, state: &DaemonState) -> Result<(), String> {
     let dir = clone_dir(&ctx.data);
     let path = dir.join(format!("{}-{target}.sql.gz", ctx.service_id));
     let failed = |e: std::io::Error| {
@@ -255,9 +255,17 @@ async fn load(ctx: &DbCtx, source: &str, target: &str) -> Result<(), String> {
     dump_to(ctx, source, file, &path, SqlFileFormat::Gzip, None)
         .await
         .map_err(error_message)?;
-    replay(ctx, target, &path, ReplayMode::IntoExisting, None, None)
-        .await
-        .map_err(|e| error_message(e.into_response()))
+    replay(
+        ctx,
+        target,
+        &path,
+        ReplayMode::IntoExisting,
+        None,
+        None,
+        state,
+    )
+    .await
+    .map_err(|e| error_message(e.into_response()))
 }
 
 /// Drops a database this module created moments ago, and its record. When the
@@ -597,6 +605,41 @@ mod tests {
             assert!(matches!(response, Response::Error { .. }), "{response:?}");
             assert_eq!(f.records().await, [("shop_a".to_owned(), kept)], "{stderr}");
         }
+    }
+
+    #[tokio::test]
+    async fn replaying_a_file_into_a_missing_database_clears_its_record() {
+        for (listed, mode, kept) in [
+            ("true", ReplayMode::CreateIfMissing, false),
+            ("true", ReplayMode::Replace, false),
+            (SHOP_A, ReplayMode::CreateIfMissing, true),
+            (SHOP_A, ReplayMode::Replace, true),
+        ] {
+            let f = Fixture::new(listed, DUMP_OK);
+            let source = f.tmp.path().join("dump.sql");
+            std::fs::write(&source, "SELECT 1;").unwrap();
+            record(&f.state, "mysql", "shop_a", &owner(), true)
+                .await
+                .unwrap();
+            let replayed = replay(&f.ctx, "shop_a", &source, mode, None, None, &f.state).await;
+            assert!(replayed.is_ok());
+            assert_eq!(!f.records().await.is_empty(), kept, "{mode:?} {listed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_import_creates_nothing_while_an_old_record_cannot_be_marked() {
+        let f = Fixture::new("true", DUMP_OK);
+        let source = f.tmp.path().join("dump.sql");
+        std::fs::write(&source, "SELECT 1;").unwrap();
+        record(&f.state, "mysql", "shop_a", &owner(), true)
+            .await
+            .unwrap();
+        block_saves(&f);
+        let mode = ReplayMode::CreateIfMissing;
+        let replayed = replay(&f.ctx, "shop_a", &source, mode, None, None, &f.state).await;
+        assert!(replayed.is_err());
+        assert_eq!(calls(f.tmp.path()), ["list"]);
     }
 
     #[tokio::test]

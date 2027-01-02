@@ -82,6 +82,15 @@ where
         })
 }
 
+/// The absolute path of the first `cp` in `path`, a `PATH` value, or `/bin/cp`
+/// when there is none. Relative entries are skipped.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn cp_path(path: Option<&std::ffi::OsStr>) -> PathBuf {
+    let directories = path.into_iter().flat_map(std::env::split_paths);
+    executable_in_directories("cp", directories.filter(|dir| dir.is_absolute()))
+        .unwrap_or_else(|| PathBuf::from("/bin/cp"))
+}
+
 /// Detach a launched app from the caller: null stdio and a process group of its
 /// own, so a `yerd term` started from a shell neither dies with that shell's
 /// Ctrl-C or SIGHUP nor writes into it.
@@ -227,6 +236,48 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script]);
         command
+    }
+
+    #[test]
+    fn cp_is_the_first_executable_one_on_an_absolute_path_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = |name: &str, mode: Option<u32>| {
+            let dir = tmp.path().join(name);
+            fs::create_dir(&dir).unwrap();
+            if let Some(mode) = mode {
+                fs::write(dir.join("cp"), "").unwrap();
+                fs::set_permissions(dir.join("cp"), fs::Permissions::from_mode(mode)).unwrap();
+            }
+            dir
+        };
+        let none = dir("none", None);
+        let plain = dir("plain", Some(0o644));
+        let nix = dir("nix", Some(0o755));
+        let later = dir("later", Some(0o755));
+        let up = std::env::current_dir()
+            .unwrap()
+            .components()
+            .skip(1)
+            .count();
+        let relative: PathBuf = (0..up)
+            .map(|_| PathBuf::from(".."))
+            .chain([later.strip_prefix("/").unwrap().to_path_buf()])
+            .collect();
+        assert!(relative.join("cp").is_file());
+
+        let fallback = PathBuf::from("/bin/cp");
+        let empty = PathBuf::new();
+        for (path, expected) in [
+            (vec![&none, &plain, &nix, &later], nix.join("cp")),
+            (vec![&relative, &empty, &nix], nix.join("cp")),
+            (vec![&relative], fallback.clone()),
+            (vec![&none, &plain], fallback.clone()),
+            (vec![&empty], fallback.clone()),
+        ] {
+            let joined = std::env::join_paths(&path).unwrap();
+            assert_eq!(cp_path(Some(&joined)), expected, "{path:?}");
+        }
+        assert_eq!(cp_path(None), fallback);
     }
 
     #[test]

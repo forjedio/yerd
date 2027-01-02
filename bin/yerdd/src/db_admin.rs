@@ -279,7 +279,7 @@ pub async fn restore(
     } else {
         None
     };
-    match replay(&ctx, name, path, mode, safety.as_ref(), None).await {
+    match replay(&ctx, name, path, mode, safety.as_ref(), None, state).await {
         Ok(()) => Response::Ok,
         Err(e) if e.touched => with_partial_warning(ctx.lang, name, e.response),
         Err(e) => e.response,
@@ -665,12 +665,22 @@ async fn start_replay_job(
     let db = name.to_owned();
     let on_cancel = OnCancel::WarnPartial(db.clone());
     spawn_db_job(
-        state,
+        Arc::clone(&state),
         guard,
         "Preparing",
         on_cancel,
         move |job| async move {
-            match replay(&ctx, &db, &source, mode, safety.as_ref(), Some(&job)).await {
+            match replay(
+                &ctx,
+                &db,
+                &source,
+                mode,
+                safety.as_ref(),
+                Some(&job),
+                &state,
+            )
+            .await
+            {
                 Ok(()) => Ok(()),
                 Err(e) => {
                     if e.touched {
@@ -1313,6 +1323,7 @@ pub(crate) async fn replay(
     mode: ReplayMode,
     safety: Option<&SafetyPlan>,
     job: Option<&JobCtx>,
+    state: &DaemonState,
 ) -> Result<(), ReplayError> {
     if ctx.engine.archive() == ArchiveKind::NativeZip {
         return crate::db_native::replay_native(ctx, db, source, mode, safety, job).await;
@@ -1333,7 +1344,7 @@ pub(crate) async fn replay(
         _ => None,
     };
     let applied = async {
-        recreate_replay_target(ctx, db, exists, mode, job).await?;
+        recreate_replay_target(ctx, db, exists, mode, job, state).await?;
         if let Some(job) = job {
             job.phase(match mode {
                 ReplayMode::Replace | ReplayMode::IntoExisting => "Restoring",
@@ -1374,31 +1385,33 @@ pub(crate) async fn check_replay_target(
 }
 
 /// Drop and recreate an existing target in `Replace` mode, or create a missing
-/// one. A failed CREATE of a database that did not exist touched nothing.
+/// one. A failed CREATE of a database that did not exist touched nothing. A
+/// missing one that is created is the user's, so an old worktree record of its
+/// name is cleared; one that is replaced stays whoever's it was.
 async fn recreate_replay_target(
     ctx: &DbCtx,
     db: &str,
     exists: bool,
     mode: ReplayMode,
     job: Option<&JobCtx>,
+    state: &DaemonState,
 ) -> Result<(), ReplayError> {
-    if exists && mode == ReplayMode::Replace {
+    if !exists {
         mark_touched(job);
-        run_client(ctx, &database::drop_sql(ctx.engine, db))
+        crate::db_clone::create_unowned(ctx, db, state)
             .await
-            .map_err(ReplayError::after)?;
-    }
-    if !exists || mode == ReplayMode::Replace {
+            .map_err(ReplayError::before)?;
+        if let Err(error) = crate::db_clone::forget_database(state, &ctx.service_id, db).await {
+            crate::db_clone::warn_kept(&error);
+        }
+    } else if mode == ReplayMode::Replace {
         mark_touched(job);
-        run_client(ctx, &database::create_sql(ctx.engine, db))
-            .await
-            .map_err(|r| {
-                if exists {
-                    ReplayError::after(r)
-                } else {
-                    ReplayError::before(r)
-                }
-            })?;
+        for sql in [
+            database::drop_sql(ctx.engine, db),
+            database::create_sql(ctx.engine, db),
+        ] {
+            run_client(ctx, &sql).await.map_err(ReplayError::after)?;
+        }
     }
     Ok(())
 }
@@ -2420,6 +2433,20 @@ pub(crate) mod tests {
             Response::Error { code, message } => (code, message),
             other => panic!("expected Response::Error, got {other:?}"),
         }
+    }
+
+    /// [`super::replay`] with a daemon that has no worktree records.
+    async fn replay(
+        ctx: &DbCtx,
+        db: &str,
+        source: &Path,
+        mode: ReplayMode,
+        safety: Option<&SafetyPlan>,
+        job: Option<&JobCtx>,
+    ) -> Result<(), ReplayError> {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        super::replay(ctx, db, source, mode, safety, job, &state).await
     }
 
     #[tokio::test]

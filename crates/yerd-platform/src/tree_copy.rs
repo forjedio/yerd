@@ -10,7 +10,7 @@
 //! logged and cancelled like any other step.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::PlatformError;
 
@@ -18,14 +18,14 @@ use crate::PlatformError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeCopyCommand {
     /// The program's absolute path.
-    pub program: &'static str,
+    pub program: PathBuf,
     /// Its arguments.
     pub args: Vec<OsString>,
 }
 
 impl TreeCopyCommand {
     /// `program <flags> <source> <target>`.
-    pub(crate) fn new(program: &'static str, flags: &[&str], source: &Path, target: &Path) -> Self {
+    pub(crate) fn new(program: PathBuf, flags: &[&str], source: &Path, target: &Path) -> Self {
         let args = flags
             .iter()
             .map(OsString::from)
@@ -55,8 +55,8 @@ mod tests {
         let source = Path::new("/code/shop/node_modules");
         let target = Path::new("/code/copy with space");
         let command = tree_copy_command(source, target).unwrap();
-        assert!(Path::new(command.program).is_absolute());
-        assert!(command.program.ends_with("/cp"));
+        assert!(command.program.is_absolute());
+        assert!(command.program.ends_with("cp"));
         let (paths, flags): (Vec<_>, Vec<_>) = command
             .args
             .iter()

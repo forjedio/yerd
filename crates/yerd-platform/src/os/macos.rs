@@ -1119,7 +1119,7 @@ impl LocaleSource for MacosLocaleSource {
 #[allow(clippy::unnecessary_wraps)]
 pub fn tree_copy_command(source: &Path, target: &Path) -> Result<TreeCopyCommand, PlatformError> {
     Ok(TreeCopyCommand::new(
-        "/bin/cp",
+        PathBuf::from("/bin/cp"),
         &["-c", "-R", "-p"],
         source,
         target,

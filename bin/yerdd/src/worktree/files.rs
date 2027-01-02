@@ -232,7 +232,7 @@ async fn copy_through(
         .map_err(|e| StepError::Failed(e.to_string()))?;
     let step = Step {
         label: format!("cp {}", source.display()),
-        program: PathBuf::from(command.program),
+        program: command.program,
         args: command.args,
         cwd: target.parent().unwrap_or(target).to_path_buf(),
         ..Step::default()

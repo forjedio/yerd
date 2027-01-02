@@ -668,6 +668,16 @@ async fn leave_old_data(
     if shares_data(def.datadir_scope(), &current, new) {
         return Ok(None);
     }
+    disown_databases(state, def).await.map(Some)
+}
+
+/// Clears the worktree database records of `def` and saves that, before its
+/// data is left or deleted. Fails when they cannot be cleared or a database
+/// operation is running. No other can start while the returned guard is held.
+async fn disown_databases(
+    state: &DaemonState,
+    def: &dyn ServiceDefinition,
+) -> Result<crate::db_admin::DbOpGuard, Response> {
     let guard = state.db_ops.try_acquire_service(def.id()).ok_or_else(|| {
         err(
             ErrorCode::AlreadyExists,
@@ -677,7 +687,7 @@ async fn leave_old_data(
     crate::db_clone::forget_service(state, def.id())
         .await
         .map_err(|message| err(ErrorCode::Internal, &message))?;
-    Ok(Some(guard))
+    Ok(guard)
 }
 
 /// Whether two versions of an engine keep their databases in the same folder.
@@ -1240,8 +1250,11 @@ fn remove_superseded(
 /// also removes its logs and config files. A failed config save there only
 /// warns, keeps the entry and leftover files, and still reports success because
 /// files were already removed; a retry won't clear the entry (the version is
-/// no longer installed), but `yerd service remove <id>` does. Either of the last
-/// version or a purge also clears the engine's worktree database records.
+/// no longer installed), but `yerd service remove <id>` does.
+///
+/// Uninstalling the last version, or a purge, first clears the engine's worktree
+/// database records. It is refused, with nothing stopped or removed, when that
+/// cannot be saved or an operation on one of the engine's databases is running.
 pub async fn uninstall_service(
     service_id: &str,
     version: &str,
@@ -1269,6 +1282,14 @@ pub async fn uninstall_service(
         }
     }
     let last = uninstalls_last_version(&*def, &version, &state.dirs);
+    let _leaving = if (last || purge) && def.as_database().is_some() {
+        match disown_databases(state, &*def).await {
+            Ok(guard) => Some(guard),
+            Err(resp) => return resp,
+        }
+    } else {
+        None
+    };
     let mut mgr = state.service_manager.lock().await;
     let running = running_instance(&mut mgr, &*def, &state.dirs);
     if last && running.is_some() {
@@ -1292,11 +1313,6 @@ pub async fn uninstall_service(
     match outcome {
         Ok(retained) => {
             after_uninstall(&*def, retained, purge, &state.dirs);
-            if last || purge {
-                if let Err(error) = crate::db_clone::forget_service(state, def.id()).await {
-                    crate::db_clone::warn_kept(&error);
-                }
-            }
             if last && forget_instance(&*def, state).await && purge {
                 if let Err(e) = service_install::remove_service_leftovers(def.id(), &state.dirs) {
                     tracing::warn!(service = def.id(), error = %e,
@@ -4066,6 +4082,51 @@ mod tests {
         assert!(matches!(changed, Response::Error { .. }), "{changed:?}");
         assert!(runs_version(&state, "postgres", &ver("17.2")).await);
         assert_eq!(records(&state).await, 0);
+        stop_service("postgres", &state).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_purge_is_refused_untouched_until_the_records_are_cleared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        postgres_with_a_record(&state).await;
+        install_fake(&state.dirs, "postgres", "16.4");
+        let scope = def_of("postgres").datadir_scope();
+        let data = svc_version::datadir(&state.dirs, "postgres", scope, &ver("16.4"));
+        std::fs::create_dir_all(&data).unwrap();
+        let untouched =
+            || data.is_dir() && installed_versions("postgres", &state.dirs) == vec![ver("16.4")];
+
+        let busy = state.db_ops.try_acquire("postgres", "other").unwrap();
+        for purge in [true, false] {
+            let (code, _) = err_parts(uninstall_service("postgres", "16.4", purge, &state).await);
+            assert_eq!(code, ErrorCode::AlreadyExists);
+            assert!(untouched());
+        }
+        drop(busy);
+
+        let saved = std::fs::read(&state.config_path).unwrap();
+        std::fs::remove_file(&state.config_path).unwrap();
+        std::fs::create_dir_all(state.config_path.join("blocked")).unwrap();
+        for purge in [true, false] {
+            let (code, _) = err_parts(uninstall_service("postgres", "16.4", purge, &state).await);
+            assert_eq!(code, ErrorCode::Internal);
+            assert!(untouched());
+            assert_eq!(records(&state).await, 1);
+        }
+        std::fs::remove_dir_all(&state.config_path).unwrap();
+        std::fs::write(&state.config_path, saved).unwrap();
+
+        let purged = uninstall_service("postgres", "16.4", true, &state).await;
+        assert!(matches!(purged, Response::Ok), "{purged:?}");
+        assert!(!data.exists());
+        let postgres = FakePostgres::configure(&state, "16.4").await;
+        let installed = postgres.change_to(&state, "16.4", "true").await;
+        assert!(matches!(installed, Response::Ok), "{installed:?}");
+        assert_eq!(records(&state).await, 0);
+        let saved = Config::load(&state.config_path).unwrap();
+        assert!(saved.worktree_databases.is_empty());
         stop_service("postgres", &state).await;
     }
 
